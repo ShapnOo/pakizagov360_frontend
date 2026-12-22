@@ -121,6 +121,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const meta = MODE_META[mode];
 
   const handleAddOrg = () => {
+    if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+      toast.error(isBn ? "শুধুমাত্র অ্যাডমিন শাখা যোগ করতে পারবেন।" : "Permission denied: only Admin can add sections.");
+      return;
+    }
     if (!orgNameEn.trim()) return;
     const node: OrganogramNode = {
       id: `sec-${Date.now()}`,
@@ -151,6 +155,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   };
 
   const handleAddRemark = () => {
+    if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+      toast.error(isBn ? "শুধুমাত্র অ্যাডমিন সিদ্ধান্তবাক্য যোগ করতে পারবেন।" : "Permission denied: only Admin can modify canned remarks.");
+      return;
+    }
     if (!newRemarkEn.trim()) return;
     const item = {
       id: `r-${Date.now()}`,
@@ -164,6 +172,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   };
 
   const handleRemoveRemark = (id: string) => {
+    if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+      toast.error(isBn ? "শুধুমাত্র অ্যাডমিন সিদ্ধান্তবাক্য মুছতে পারবেন।" : "Permission denied: only Admin can modify canned remarks.");
+      return;
+    }
     updateMockDb((curr) => ({
       ...curr,
       cannedRemarks: curr.cannedRemarks.filter((r) => r.id !== id),
@@ -171,6 +183,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   };
 
   const handleSaveNumbering = () => {
+    if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+      toast.error(isBn ? "শুধুমাত্র অ্যাডমিন নম্বর সেটআপ পরিবর্তন করতে পারবেন।" : "Permission denied: only Admin can update numbering configuration.");
+      return;
+    }
     if (!/^\d{2}$/.test(numCfg.ministryCode.trim())) {
       toast.error(isBn ? "মন্ত্রণালয় কোড অবশ্যই ২ সংখ্যার হতে হবে।" : "Ministry Code must be exactly 2 digits.");
       return;
