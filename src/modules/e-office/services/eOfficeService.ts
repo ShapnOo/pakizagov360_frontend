@@ -225,7 +225,7 @@ export async function addNoteAndActOnNothi(params: {
   actor: PostHolder;
   toPost?: PostHolder;
   decisionReason?: string;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; nextHolderName?: string; nextHolderDesignation?: string }> {
   await delay();
   const db = getMockDb();
   const nothi = db.nothis.find((n) => n.id === params.nothiId);
@@ -349,7 +349,12 @@ export async function addNoteAndActOnNothi(params: {
     ),
   );
 
-  return { ok: true };
+  const nextHolderObj = db.postHolders.find((p) => p.postId === nextHolder);
+  return {
+    ok: true,
+    nextHolderName: nextHolderObj?.nameEn,
+    nextHolderDesignation: nextHolderObj?.designationEn,
+  };
 }
 
 export async function closeNothi(
