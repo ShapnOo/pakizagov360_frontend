@@ -42,6 +42,7 @@ import {
   getActiveDelegatedPostIds,
   getNextChainStep,
   isDakMaskedForUser,
+  isNothiMaskedForUser,
   resolveApprovalChain,
 } from "@/modules/e-office/utils/delegation";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
@@ -219,6 +220,7 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
 
   const isDakMasked = (d: (typeof linkedDaks)[number]) =>
     isDakMaskedForUser(d, activeRole, profile.postId);
+  const isNothiMasked = isNothiMaskedForUser(nothi, db.daks, activeRole, profile.postId);
   const isAuthorizedHolder =
     activeRole === "SUPER_ADMIN" ||
     activeRole === "ADMIN" ||
@@ -700,7 +702,15 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
 
                     <div className="rounded-lg bg-muted/30 border border-border/60 px-4 py-3 space-y-2.5">
                       <p className="text-[12.5px] leading-relaxed text-foreground whitespace-pre-wrap">
-                        {note.contentHtml}
+                        {isNothiMasked ? (
+                          <span className="italic text-muted-foreground">
+                            {isBn
+                              ? "গোপনীয় নোটের বিবরণ সংরক্ষিত — শুধুমাত্র দায়িত্বপ্রাপ্ত কর্মকর্তা বা অ্যাডমিন দেখতে পারবেন।"
+                              : "Note content masked — restricted to the current desk holder or Admin."}
+                          </span>
+                        ) : (
+                          note.contentHtml
+                        )}
                       </p>
 
                       {note.decisionReason && (
