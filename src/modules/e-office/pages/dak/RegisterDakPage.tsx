@@ -46,13 +46,17 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
   const today = new Date().toISOString().slice(0, 10);
 
   const [category, setCategory] = useState<"OFFICIAL" | "CITIZEN">("OFFICIAL");
+  const [dakType, setDakType] = useState<"ROUTINE" | "APPLICATION" | "GRIEVANCE" | "RTI" | "APPEAL">("ROUTINE");
   const [receiptMode, setReceiptMode] = useState<
     "HAND" | "POST" | "COURIER" | "EMAIL" | "PORTAL" | "D_NOTHI"
   >("POST");
   const [receivedDate, setReceivedDate] = useState(today);
   const [senderName, setSenderName] = useState("");
+  const [senderDesignation, setSenderDesignation] = useState("");
   const [senderOrg, setSenderOrg] = useState("");
   const [senderContact, setSenderContact] = useState("");
+  const [citizenNid, setCitizenNid] = useState("");
+  const [enclosureCount, setEnclosureCount] = useState("");
   const [originalRefNo, setOriginalRefNo] = useState("");
   const [originalDate, setOriginalDate] = useState("");
   const [subject, setSubject] = useState("");
@@ -65,12 +69,23 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
   const [primaryFiles, setPrimaryFiles] = useState<File[]>([]);
   const [enclosures, setEnclosures] = useState<File[]>([]);
   const [remarks, setRemarks] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const dueDate = useMemo(
-    () => calculateDueDateIso(receivedDate, priority),
-    [receivedDate, priority],
-  );
+  const duplicateRefDak = useMemo(() => {
+    const ref = originalRefNo.trim().toLowerCase();
+    if (!ref) return undefined;
+    return db.daks.find((d) => d.originalRefNo?.toLowerCase() === ref);
+  }, [db.daks, originalRefNo]);
+
+  const dueDate = useMemo(() => {
+    if (dakType === "RTI") {
+      const dt = new Date(`${receivedDate}T00:00:00Z`);
+      dt.setUTCDate(dt.getUTCDate() + 28); // ~20 working days under RTI Act 2009
+      return dt.toISOString().slice(0, 10);
+    }
+    return calculateDueDateIso(receivedDate, priority);
+  }, [dakType, receivedDate, priority]);
   const banglaDate = useMemo(() => toBanglaDate(receivedDate), [receivedDate]);
   const previewDiaryNo = useMemo(
     () => formatDiaryNumber(new Date().getFullYear(), db.numbering.nextDakSerial),
@@ -110,28 +125,44 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
   );
 
   const submitForm = async (forwardImmediately: boolean) => {
-    if (!senderName.trim() || !senderOrg.trim() || subject.trim().length < 5) {
-      toast.error(
-        isBn
-          ? "প্রেরকের নাম, অফিস/ঠিকানা এবং বিষয় (কমপক্ষে ৫ অক্ষর) পূরণ করুন।"
-          : "Please fill sender name, organization, and subject (min 5 chars).",
-      );
-      return;
+    const nextErrors: Record<string, string> = {};
+    if (receivedDate > today) {
+      nextErrors.receivedDate = isBn
+        ? "প্রাপ্তির তারিখ ভবিষ্যতের হতে পারবে না।"
+        : "Received date cannot be in the future.";
     }
-    if (category === "CITIZEN" && !senderContact.trim()) {
-      toast.error(
-        isBn
-          ? "নাগরিক ডাকের জন্য মোবাইল নম্বর বা ইমেইল আবশ্যক।"
-          : "Mobile or email is required for Citizen Dak.",
-      );
-      return;
+    if (!senderName.trim()) {
+      nextErrors.senderName = isBn ? "প্রেরকের নাম আবশ্যক।" : "Sender name is required.";
+    }
+    if (!senderOrg.trim()) {
+      nextErrors.senderOrg = isBn ? "প্রেরক অফিস/ঠিকানা আবশ্যক।" : "Sender organization is required.";
+    }
+    if (subject.trim().length < 5) {
+      nextErrors.subject = isBn ? "বিষয় কমপক্ষে ৫ অক্ষরের হতে হবে।" : "Subject must be at least 5 characters.";
+    }
+    const contact = senderContact.trim();
+    if (category === "CITIZEN" && !contact) {
+      nextErrors.senderContact = isBn
+        ? "নাগরিক ডাকের জন্য মোবাইল বা ইমেইল আবশ্যক।"
+        : "Mobile or email is required for Citizen Dak.";
+    } else if (contact) {
+      const normalized = contact.replace(/[-\s]/g, "");
+      const isPhone = /^(\+?88)?01[3-9]\d{8}$/.test(normalized);
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+      if (!isPhone && !isEmail) {
+        nextErrors.senderContact = isBn
+          ? "সঠিক বাংলাদেশি মোবাইল নম্বর (01XXXXXXXXX) অথবা ইমেইল লিখুন।"
+          : "Enter a valid BD mobile number (01XXXXXXXXX) or email address.";
+      }
     }
     if (forwardImmediately && !assignedPostId) {
-      toast.error(
-        isBn
-          ? "সরাসরি প্রেরণের জন্য প্রাপক কর্মকর্তা নির্বাচন করুন।"
-          : "Please select a recipient officer to forward immediately.",
-      );
+      nextErrors.assignedPostId = isBn
+        ? "সরাসরি প্রেরণের জন্য প্রাপক কর্মকর্তা নির্বাচন করুন।"
+        : "Select a recipient officer to forward immediately.";
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      toast.error(Object.values(nextErrors)[0]);
       return;
     }
 
@@ -140,11 +171,15 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
       const created = await registerDak(
         {
           category,
+          dakType,
           receiptMode,
           receivedDate,
           senderName: senderName.trim(),
+          senderDesignation: senderDesignation.trim() || undefined,
           senderOrg: senderOrg.trim(),
           senderContact: senderContact.trim() || undefined,
+          citizenNid: citizenNid.trim() || undefined,
+          enclosureCount: enclosureCount ? Number(enclosureCount) : enclosures.length,
           originalRefNo: originalRefNo.trim() || undefined,
           originalDate: originalDate || undefined,
           subject: subject.trim(),
@@ -162,7 +197,7 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
             name: f.name,
             mimeType: f.type || "application/pdf",
             sizeBytes: f.size,
-            url: "#mock-pdf",
+            url: typeof URL !== "undefined" ? URL.createObjectURL(f) : "#mock-pdf",
             uploadedByPostId: actor.postId,
             uploadedAt: new Date().toISOString(),
           })),
@@ -253,21 +288,33 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               label={isBn ? "প্রেরকের নাম" : "Sender Name"}
               required
               value={senderName}
-              onChange={(e) => setSenderName(e.target.value)}
+              error={errors.senderName}
+              onChange={(e) => {
+                setSenderName(e.target.value);
+                if (errors.senderName) setErrors((p) => ({ ...p, senderName: "" }));
+              }}
               placeholder={isBn ? "যেমন: মোঃ আনোয়ারুল হক" : "e.g. Md. Anwarul Haque"}
             />
             <FormInput
               label={isBn ? "প্রেরক অফিস / ঠিকানা" : "Sender Organization / Address"}
               required
               value={senderOrg}
-              onChange={(e) => setSenderOrg(e.target.value)}
+              error={errors.senderOrg}
+              onChange={(e) => {
+                setSenderOrg(e.target.value);
+                if (errors.senderOrg) setErrors((p) => ({ ...p, senderOrg: "" }));
+              }}
               placeholder={isBn ? "যেমন: অর্থ মন্ত্রণালয়" : "e.g. Ministry of Finance"}
             />
             <FormInput
               label={isBn ? "মোবাইল / ই-মেইল" : "Sender Mobile / Email"}
               required={category === "CITIZEN"}
               value={senderContact}
-              onChange={(e) => setSenderContact(e.target.value)}
+              error={errors.senderContact}
+              onChange={(e) => {
+                setSenderContact(e.target.value);
+                if (errors.senderContact) setErrors((p) => ({ ...p, senderContact: "" }));
+              }}
               placeholder="01711-XXXXXX / email@gov.bd"
             />
             <FormInput
@@ -275,11 +322,54 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               value={originalRefNo}
               onChange={(e) => setOriginalRefNo(e.target.value)}
               placeholder="07.00.0000.104.20..."
+              error={
+                duplicateRefDak
+                  ? isBn
+                    ? `সতর্কতা: এই স্মারক ইতোমধ্যে ${duplicateRefDak.diaryNo}-এ নিবন্ধিত আছে।`
+                    : `Warning: ref already registered under ${duplicateRefDak.diaryNo}.`
+                  : undefined
+              }
             />
             <FormDateField
               label={isBn ? "মূল পত্রের তারিখ" : "Original Letter Date"}
               value={originalDate}
               onChange={(e) => setOriginalDate(e.target.value)}
+            />
+            <FormSelect
+              label={isBn ? "ডাকের ধরন (RTI সহ)" : "Dak Type (incl. RTI)"}
+              value={dakType}
+              onChange={(e) =>
+                setDakType(
+                  e.target.value as "ROUTINE" | "APPLICATION" | "GRIEVANCE" | "RTI" | "APPEAL",
+                )
+              }
+              options={[
+                { value: "ROUTINE", label: isBn ? "সাধারণ / রুটিন" : "Routine Correspondence" },
+                { value: "APPLICATION", label: isBn ? "আবেদন" : "Application" },
+                { value: "GRIEVANCE", label: isBn ? "অভিযোগ" : "Grievance" },
+                { value: "RTI", label: isBn ? "তথ্য অধিকার (RTI — ২০ কার্যদিবস)" : "RTI Request (20 working days SLA)" },
+                { value: "APPEAL", label: isBn ? "আপিল" : "Appeal" },
+              ]}
+            />
+            <FormInput
+              label={isBn ? "প্রেরকের পদবি (ঐচ্ছিক)" : "Sender Designation (Optional)"}
+              value={senderDesignation}
+              onChange={(e) => setSenderDesignation(e.target.value)}
+              placeholder={isBn ? "যেমন: উপসচিব" : "e.g. Deputy Secretary"}
+            />
+            <FormInput
+              label={isBn ? "নাগরিক NID (ঐচ্ছিক)" : "Citizen NID (Optional)"}
+              value={citizenNid}
+              onChange={(e) => setCitizenNid(e.target.value)}
+              placeholder="10 / 13 / 17 digits"
+            />
+            <FormInput
+              label={isBn ? "সংযুক্তির সংখ্যা" : "Enclosure Count"}
+              type="number"
+              min={0}
+              value={enclosureCount}
+              onChange={(e) => setEnclosureCount(e.target.value)}
+              placeholder="0"
             />
           </FormSectionCard>
 
@@ -297,7 +387,11 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               required
               colSpan={2}
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              error={errors.subject}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                if (errors.subject) setErrors((p) => ({ ...p, subject: "" }));
+              }}
               placeholder={isBn ? "পত্রের সংক্ষিপ্ত বিষয় লিখুন..." : "Enter concise subject of the Dak..."}
             />
             <FormSelect
