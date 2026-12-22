@@ -11,6 +11,7 @@ import { DataTableRowActions } from "@/components/shared/data-table/DataTableRow
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -850,6 +851,24 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
               };
             })}
           />
+          {retentionClass && (
+            <div className="rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-[11px] font-semibold text-foreground">
+              {(() => {
+                const yrs = getRetYears(retentionClass);
+                if (!yrs) {
+                  return isBn
+                    ? "পর্যালোচনা / বিনষ্ট তারিখ: স্থায়ী সংরক্ষণ (কখনো বিনষ্ট হবে না)।"
+                    : "Review / Disposal Date: Permanent retention (never weeded).";
+                }
+                const target = new Date();
+                target.setFullYear(target.getFullYear() + yrs);
+                const iso = target.toISOString().slice(0, 10);
+                return isBn
+                  ? `আনুমানিক পর্যালোচনা তারিখ: ${iso} (${yrs} বছর সংরক্ষণ)`
+                  : `Projected Review / Disposal Date: ${iso} (${yrs}-year retention)`;
+              })()}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <FormInput label={isBn ? "রেকর্ড রুম" : "Record Room"} value={recordRoom} onChange={(e) => setRecordRoom(e.target.value)} />
             <FormInput label={isBn ? "আলমারি নং" : "Almirah No"} value={almirahNo} onChange={(e) => setAlmirahNo(e.target.value)} />
@@ -889,7 +908,7 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
               d.archivedNothiIds.includes(viewingArchive.nothiNo),
           );
           return (
-            <div className="space-y-4 text-xs">
+            <div className="a4-printable space-y-4 text-xs">
               <div className="rounded-lg bg-muted/30 border border-border/75 p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Section</span><strong>{sec ? (isBn ? sec.nameBn : sec.nameEn) : "—"}</strong></div>
                 <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Retention Class</span><strong className="text-primary">{isBn ? retMeta.labelBn : retMeta.labelEn}</strong></div>
@@ -922,6 +941,7 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                   ))}
                 </div>
               )}
+              <PrintMetaFooter classification={`ARCHIVE • ${viewingArchive.retentionClass}`} />
             </div>
           );
         })()}
@@ -965,19 +985,46 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
         subtitle="Statutory Destruction Certificate (Appendix-12)"
         size="lg"
         footer={
-          <button type="button" onClick={() => window.print()} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-            <Printer className="size-3.5" />
-            Print Certificate
-          </button>
+          viewingCert && (() => {
+            const bothApproved =
+              viewingCert.approver1Status === "APPROVED" &&
+              viewingCert.approver2Status === "APPROVED";
+            return (
+              <div className="flex items-center gap-3">
+                {!bothApproved && (
+                  <span className="text-[11px] font-semibold text-amber-700 dark:text-warning">
+                    {isBn
+                      ? "উভয় অনুমোদনকারীর স্বাক্ষর ছাড়া প্রিন্ট করা যাবে না।"
+                      : "Printing blocked until both committee approvers sign."}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={!bothApproved}
+                  onClick={() => window.print()}
+                  className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Printer className="size-3.5" />
+                  Print Certificate
+                </button>
+              </div>
+            );
+          })()
         }
       >
         {viewingCert && (
-          <div className="rounded-xl bg-white text-slate-900 border border-slate-200 p-6 space-y-5 text-xs">
+          <div className="a4-printable rounded-xl bg-white text-slate-900 border border-slate-200 p-6 space-y-5 text-xs">
             <div className="text-center space-y-1 border-b border-slate-200 pb-4">
               <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-12 mx-auto object-contain" />
               <div className="text-sm font-extrabold">Destruction Certificate (Appendix-12)</div>
               <div className="text-[11px] text-slate-600">Certificate No: {viewingCert.certificateNo} • Date: {viewingCert.proposedDate}</div>
             </div>
+            {(viewingCert.approver1Status !== "APPROVED" ||
+              viewingCert.approver2Status !== "APPROVED") && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+                PENDING SIGNATURES — This draft certificate cannot be printed or treated as official until both Approver 1 and Approver 2 have approved.
+              </div>
+            )}
             <div><strong>Files Approved for Weeding:</strong> {viewingCert.archivedNothiIds.join(", ")}</div>
             <div><strong>Reason:</strong> {viewingCert.proposalReason}</div>
             <div className="grid grid-cols-2 gap-6 pt-8 text-center">
@@ -990,6 +1037,7 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                 <div className="text-[10px] text-slate-600">Approver 2 ({viewingCert.approver2Status})</div>
               </div>
             </div>
+            <PrintMetaFooter classification="APPENDIX-12 DESTRUCTION CERTIFICATE" />
           </div>
         )}
       </ViewModal>
