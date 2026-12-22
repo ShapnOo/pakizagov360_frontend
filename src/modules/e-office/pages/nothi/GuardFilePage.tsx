@@ -36,7 +36,7 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
   const [category, setCategory] = useState<GuardFile["category"]>("RULE");
   const [referenceNo, setReferenceNo] = useState("");
   const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10));
-  const [issuingAuthority, setIssuingAuthority] = useState("Ministry of Public Administration");
+  const [issuingAuthority, setIssuingAuthority] = useState("");
   const [files, setFiles] = useState<File[]>([]);
 
   const authorities = Array.from(new Set(db.guardFiles.map((g) => g.issuingAuthority)));
@@ -54,8 +54,12 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
       toast.error(isBn ? "Viewer / Auditor রোল গার্ড ফাইল আপলোড করতে পারবেন না।" : "Read-only role: Auditors cannot upload Guard Files.");
       return;
     }
-    if (!title.trim() || !referenceNo.trim()) {
-      toast.error(isBn ? "শিরোনাম ও স্মারক নং আবশ্যক।" : "Title and Reference No are required.");
+    if (!title.trim() || !referenceNo.trim() || !issuingAuthority.trim()) {
+      toast.error(
+        isBn
+          ? "শিরোনাম, স্মারক নং ও জারিকারী কর্তৃপক্ষ আবশ্যক।"
+          : "Title, Reference No, and Issuing Authority are required.",
+      );
       return;
     }
     const newItem: GuardFile = {
