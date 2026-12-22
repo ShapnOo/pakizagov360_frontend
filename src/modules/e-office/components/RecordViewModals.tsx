@@ -34,6 +34,7 @@ import { daysSince } from "@/modules/e-office/utils/slaCalculator";
 import {
   getActiveDelegatedPostIds,
   isDakMaskedForUser,
+  isNothiMaskedForUser,
 } from "@/modules/e-office/utils/delegation";
 import type { DakItem, NothiItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
@@ -256,7 +257,11 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
                           {isBn ? "জাতীয় পরিচয়পত্র (NID)" : "Citizen NID"}
                         </span>
                         <div className="font-bold text-foreground tabular-nums mt-0.5">
-                          {dak.citizenNid || "—"}
+                          {dak.citizenNid
+                            ? dak.citizenNid.length > 6
+                              ? `${dak.citizenNid.slice(0, 3)}${"•".repeat(Math.max(dak.citizenNid.length - 6, 3))}${dak.citizenNid.slice(-3)}`
+                              : dak.citizenNid
+                            : "—"}
                         </div>
                       </div>
                       <div>
@@ -674,6 +679,9 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
         delegatedFromIds.includes(nothi.currentHolderPostId)),
   );
   const lastNote = nothi?.notes[nothi.notes.length - 1];
+  const isNothiMasked = Boolean(
+    nothi && isNothiMaskedForUser(nothi, db.daks, activeRole, profile.postId),
+  );
   const selfBlocked = Boolean(lastNote && lastNote.authorPostId === actor.postId);
 
   const handleQuickDecision = async (action: "APPROVE" | "RETURN" | "REJECT") => {
@@ -736,7 +744,13 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
         }
       }}
       title={nothi?.nothiNo || ""}
-      subtitle={nothi?.subject}
+      subtitle={
+        isNothiMasked
+          ? isBn
+            ? "গোপনীয় নথি — সীমিত প্রবেশাধিকার"
+            : "Confidential / Restricted Nothi — Access Masked"
+          : nothi?.subject
+      }
       badge={nothi ? <StatusPill status={nothi.status} language={language} /> : undefined}
       size="xl"
       footer={
