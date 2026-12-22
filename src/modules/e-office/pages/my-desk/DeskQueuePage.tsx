@@ -26,8 +26,8 @@ import {
   StatusPill,
   type GenericStatus,
 } from "@/components/shared/feedback/StatusPill";
-import { DetailSheet } from "@/components/shared/feedback/DetailSheet";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { DakViewModal, NothiViewModal } from "@/modules/e-office/components/RecordViewModals";
 import { DakForwardModal } from "@/modules/e-office/components/DakForwardModal";
 import type { DakItem, NothiItem } from "@/modules/e-office/types/eOfficeTypes";
@@ -226,14 +226,14 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           );
           return {
             id: n.id,
-            entityType: "NOTHI",
+            entityType: "NOTHI" as const,
             refNo: n.nothiNo,
             subject: n.subject,
             subtitle: isDelegated ? "[Acting / Delegated]" : undefined,
             fromName: sender?.nameEn || "Section Office",
             fromPost: sender?.designationEn || "Desk",
-            dateIso: n.lastMovedAt.slice(0, 10),
-            agingDays: daysSince(n.lastMovedAt),
+            dateIso: n.createdAt.slice(0, 10),
+            agingDays: daysSince(n.createdAt.slice(0, 10)),
             priority: n.priority,
             status: n.status,
             targetRoute: `/e-office/nothi/${n.id}`,
@@ -329,13 +329,13 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           const sender = findPostHolder(n.previousSenderPostId || n.createdByPostId);
           return {
             id: n.id,
-            entityType: "NOTHI",
+            entityType: "NOTHI" as const,
             refNo: n.nothiNo,
             subject: n.subject,
             fromName: sender?.nameEn || "Section Officer",
             fromPost: sender?.designationEn || "SAS",
-            dateIso: n.lastMovedAt.slice(0, 10),
-            agingDays: daysSince(n.lastMovedAt),
+            dateIso: n.createdAt.slice(0, 10),
+            agingDays: daysSince(n.createdAt.slice(0, 10)),
             priority: n.priority,
             status: n.status,
             targetRoute: `/e-office/nothi/${n.id}`,
@@ -393,14 +393,14 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           const sender = findPostHolder(n.previousSenderPostId || lastNote?.authorPostId);
           return {
             id: n.id,
-            entityType: "NOTHI",
+            entityType: "NOTHI" as const,
             refNo: n.nothiNo,
             subject: n.subject,
             subtitle: lastNote?.decisionReason || "Returned for revision.",
             fromName: sender?.nameEn || "Approving Authority",
             fromPost: sender?.designationEn || "Officer",
-            dateIso: n.lastMovedAt.slice(0, 10),
-            agingDays: daysSince(n.lastMovedAt),
+            dateIso: n.createdAt.slice(0, 10),
+            agingDays: daysSince(n.createdAt.slice(0, 10)),
             priority: n.priority,
             status: n.status,
             targetRoute: `/e-office/nothi/${n.id}`,
@@ -465,7 +465,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           const canPullBack = Boolean(lastMv && !lastMv.seenAt && n.previousSenderPostId);
           return {
             id: n.id,
-            entityType: "NOTHI",
+            entityType: "NOTHI" as const,
             refNo: n.nothiNo,
             subject: n.subject,
             subtitle: lastMv?.seenAt ? "Seen by recipient" : "Unseen — eligible for Pull Back",
@@ -498,19 +498,24 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           const holder = findPostHolder(n.currentHolderPostId);
           return {
             id: n.id,
-            entityType: "NOTHI",
+            entityType: "NOTHI" as const,
             refNo: n.nothiNo,
             subject: n.subject,
             fromName: holder?.nameEn || profile.nameEn,
             fromPost: holder?.designationEn || profile.designationEn,
-            dateIso: n.lastMovedAt.slice(0, 10),
-            agingDays: daysSince(n.lastMovedAt),
+            dateIso: n.createdAt.slice(0, 10),
+            agingDays: daysSince(n.createdAt.slice(0, 10)),
             priority: n.priority,
             status: n.status,
             callUpDate: n.callUpDate || "",
             targetRoute: `/e-office/nothi/${n.id}`,
           };
-        });
+        })
+        .sort(
+          (a, b) =>
+            PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] ||
+            b.agingDays - a.agingDays,
+        );
     }
 
     return [];
@@ -607,6 +612,10 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
   };
 
   const handleSaveDelegation = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল দায়িত্ব হস্তান্তর তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot create delegations.");
+      return;
+    }
     if (!delToUserId) {
       toast.error(isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা নির্বাচন করুন।" : "Please select an acting officer.");
       return;
@@ -821,11 +830,15 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           statPills={[
             { label: isBn ? "সক্রিয়" : "Active", value: db.delegations.filter((d) => d.active).length, tone: "primary" },
           ]}
-          primaryAction={{
-            label: isBn ? "দায়িত্ব হস্তান্তর করুন" : "Setup Delegation",
-            icon: Plus,
-            onClick: () => setDelegationOpen(true),
-          }}
+          primaryAction={
+            activeRole !== "AUD"
+              ? {
+                  label: isBn ? "দায়িত্ব হস্তান্তর করুন" : "Setup Delegation",
+                  icon: Plus,
+                  onClick: () => setDelegationOpen(true),
+                }
+              : undefined
+          }
         />
 
         <SegmentFilter
@@ -877,12 +890,16 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           )}
         />
 
-        <DetailSheet
+        <ViewModal
           open={delegationOpen}
           onOpenChange={setDelegationOpen}
           title={isBn ? "দায়িত্ব হস্তান্তর / অতিরিক্ত দায়িত্ব" : "Setup Delegation / Acting Charge"}
-          subtitle={isBn ? "পদের দায়িত্ব অস্থায়ীভাবে অন্য কর্মকর্তাকে প্রদান করুন" : "Temporarily delegate queue access to another officer"}
-          size="md"
+          subtitle={
+            isBn
+              ? "পদের দায়িত্ব অস্থায়ীভাবে অন্য কর্মকর্তাকে প্রদান করুন ও অনুমতির পরিধি নির্ধারণ করুন।"
+              : "Temporarily assign desk authority to another officer with date bounds and explicit scope."
+          }
+          size="xl"
           footer={
             <>
               <button
@@ -897,50 +914,116 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
                 onClick={handleSaveDelegation}
                 className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
               >
-                {isBn ? "সংরক্ষণ" : "Save Delegation"}
+                {isBn ? "হস্তান্তর সংরক্ষণ করুন" : "Save Delegation"}
               </button>
             </>
           }
         >
-          <div className="space-y-4">
-            <FormRadioGroup
-              label={isBn ? "ধরন" : "Delegation Type"}
-              name="delType"
-              value={delType}
-              onChange={setDelType}
-              options={[
-                { value: "DELEGATION", label: isBn ? "দায়িত্ব হস্তান্তর" : "Delegation" },
-                { value: "ADDITIONAL_CHARGE", label: isBn ? "অতিরিক্ত দায়িত্ব" : "Additional Charge" },
-              ]}
-            />
-            <FormSelect
-              label={isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা" : "Assign To Officer"}
-              required
-              value={delToUserId}
-              onChange={(e) => setDelToUserId(e.target.value)}
-              options={db.postHolders
-                .filter((p) => p.userId !== profile.userId)
-                .map((p) => ({ value: p.userId, label: `${p.nameEn} (${p.designationEn})` }))}
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <FormDateField label={isBn ? "শুরুর তারিখ" : "Start Date"} required value={delStart} onChange={(e) => setDelStart(e.target.value)} />
-              <FormDateField label={isBn ? "শেষ তারিখ" : "End Date"} required value={delEnd} onChange={(e) => setDelEnd(e.target.value)} />
+          <div className="space-y-4 text-xs">
+            <div className="rounded-lg bg-primary/[0.04] border border-primary/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-bold text-primary">
+                  {isBn ? "হস্তান্তরকারী পদ:" : "From:"} {profile.designationEn}
+                </span>
+                <span className="text-muted-foreground">→</span>
+                <span className="font-semibold text-foreground">
+                  {delToUserId
+                    ? db.postHolders.find((p) => p.userId === delToUserId)?.nameEn || delToUserId
+                    : isBn ? "কর্মকর্তা নির্বাচিত হয়নি" : "Officer not selected"}
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-card border border-border text-[10px] font-bold">
+                {delScope.replace(/_/g, " ")}
+              </span>
             </div>
-            <FormSelect
-              label={isBn ? "অনুমতির পরিধি" : "Scope"}
-              required
-              value={delScope}
-              onChange={(e) => setDelScope(e.target.value)}
-              options={[
-                { value: "VIEW_AND_NOTE", label: "View & Note Only" },
-                { value: "APPROVAL_EXCLUDED", label: "Approval Excluded" },
-                { value: "FULL", label: "Full Charge" },
-              ]}
-            />
-            <FormInput label={isBn ? "অফিস আদেশ নং" : "Order Ref No"} value={delOrderRef} onChange={(e) => setDelOrderRef(e.target.value)} placeholder="ORD-2026-089" />
-            <FormTextarea label={isBn ? "কারণ" : "Reason"} required colSpan={1} value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Official tour / leave..." />
+
+            {delStart && delEnd && db.delegations.some(
+              (d) =>
+                d.active &&
+                (d.fromPostId === profile.postId || (delToUserId && d.toUserId === delToUserId)) &&
+                d.startDate <= delEnd &&
+                d.endDate >= delStart,
+            ) && (
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                {isBn
+                  ? "সতর্কতা: নির্বাচিত তারিখসীমা একটি সক্রিয় দায়িত্ব হস্তান্তরের সাথে ওভারল্যাপ করছে।"
+                  : "Overlap warning: this date window overlaps an existing active delegation."}
+              </div>
+            )}
+
+            <div className="rounded-lg bg-card border border-border/80 p-4 space-y-3.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-foreground">
+                {isBn ? "১. দায়িত্বের ধরন ও অনুমতির পরিধি" : "1. Charge Type & Permission Scope"}
+              </div>
+              <FormRadioGroup
+                label={isBn ? "ধরন" : "Delegation Type"}
+                name="delType"
+                value={delType}
+                onChange={setDelType}
+                options={[
+                  { value: "DELEGATION", label: isBn ? "দায়িত্ব হস্তান্তর (Leave / Tour)" : "Delegation (Leave / Tour)" },
+                  { value: "ADDITIONAL_CHARGE", label: isBn ? "অতিরিক্ত দায়িত্ব (Acting Charge)" : "Additional Charge (Acting)" },
+                ]}
+              />
+              <FormSelect
+                label={isBn ? "অনুমতির পরিধি" : "Authority Scope"}
+                required
+                value={delScope}
+                onChange={(e) => setDelScope(e.target.value)}
+                options={[
+                  { value: "VIEW_AND_NOTE", label: isBn ? "শুধু দেখা ও নোট লেখা (অনুমোদন নয়)" : "View & Note Only (No Approval)" },
+                  { value: "APPROVAL_EXCLUDED", label: isBn ? "অনুমোদন ব্যতীত সব কার্যক্রম" : "Approval Excluded (Forward / Reply)" },
+                  { value: "FULL", label: isBn ? "পূর্ণ ক্ষমতা (অনুমোদনসহ)" : "Full Charge (Includes Approval & Sign-off)" },
+                ]}
+              />
+            </div>
+
+            <div className="rounded-lg bg-card border border-border/80 p-4 space-y-3.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-foreground">
+                {isBn ? "২. কর্মকর্তা, সময়সীমা ও অফিস আদেশ" : "2. Officer, Date Window & Office Order"}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <FormSelect
+                  label={isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা" : "Assign To Officer"}
+                  required
+                  value={delToUserId}
+                  onChange={(e) => setDelToUserId(e.target.value)}
+                  options={db.postHolders
+                    .filter((p) => p.userId !== profile.userId)
+                    .map((p) => ({ value: p.userId, label: `${p.nameEn} (${p.designationEn})` }))}
+                />
+                <FormInput
+                  label={isBn ? "অফিস আদেশ নং" : "Office Order Ref No"}
+                  value={delOrderRef}
+                  onChange={(e) => setDelOrderRef(e.target.value)}
+                  placeholder="ORD-2026-089"
+                />
+                <FormDateField
+                  label={isBn ? "শুরুর তারিখ" : "Start Date"}
+                  required
+                  value={delStart}
+                  onChange={(e) => setDelStart(e.target.value)}
+                />
+                <FormDateField
+                  label={isBn ? "শেষ তারিখ" : "End Date"}
+                  required
+                  value={delEnd}
+                  onChange={(e) => setDelEnd(e.target.value)}
+                />
+                <div className="md:col-span-2">
+                  <FormTextarea
+                    label={isBn ? "কারণ / মন্তব্য" : "Reason / Handover Notes"}
+                    required
+                    colSpan={1}
+                    value={delReason}
+                    onChange={(e) => setDelReason(e.target.value)}
+                    placeholder={isBn ? "দাপ্তরিক সফর / ছুটি ও জরুরি নির্দেশনা..." : "Official tour / leave dates and handover instructions..."}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-        </DetailSheet>
+        </ViewModal>
       </div>
     );
   }
@@ -962,7 +1045,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           },
         ]}
         primaryAction={
-          mode === "INBOX"
+          mode === "INBOX" && activeRole !== "AUD"
             ? {
                 label: isBn ? "ডাক নিবন্ধন" : "Register Dak",
                 icon: Plus,
