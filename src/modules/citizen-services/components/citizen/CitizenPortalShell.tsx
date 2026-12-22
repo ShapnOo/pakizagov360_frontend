@@ -3,8 +3,10 @@ import {
   Accessibility,
   Award,
   CheckCircle2,
+  CreditCard,
   FileSearch,
   FileText,
+  HelpCircle,
   Home,
   LayoutGrid,
   PhoneCall,
@@ -15,6 +17,8 @@ import { useAppStore } from "@/stores/useAppStore";
 interface CitizenPortalShellProps {
   currentPath: string;
   onNavigate: (to: string) => void;
+  portalLang?: "bn" | "en";
+  onTogglePortalLang?: () => void;
   children: ReactNode;
 }
 
@@ -24,17 +28,22 @@ const NAV_LINKS = [
   { to: "/portal/track", en: "Track", bn: "অবস্থা জানুন", icon: FileSearch },
   { to: "/portal/verify", en: "Verify QR", bn: "সনদ যাচাই", icon: CheckCircle2 },
   { to: "/portal/my-applications", en: "My Apps", bn: "আমার আবেদন", icon: FileText },
+  { to: "/portal/payments", en: "Payments", bn: "পেমেন্ট", icon: CreditCard },
   { to: "/portal/my-certificates", en: "Certificates", bn: "আমার সনদ", icon: Award },
+  { to: "/portal/help", en: "Help", bn: "সাহায্য", icon: HelpCircle },
   { to: "/portal/profile", en: "Profile", bn: "প্রোফাইল", icon: User },
 ];
 
 export function CitizenPortalShell({
   currentPath,
   onNavigate,
+  portalLang,
+  onTogglePortalLang,
   children,
 }: CitizenPortalShellProps) {
   const { language, toggleLanguage } = useAppStore();
-  const isBn = language === "bn";
+  const isBn = (portalLang ?? language) === "bn";
+  const handleToggleLang = onTogglePortalLang ?? toggleLanguage;
   const [a11yOpen, setA11yOpen] = useState(false);
   const [fontScale, setFontScale] = useState<number>(100);
   const [highContrast, setHighContrast] = useState(false);
@@ -81,7 +90,7 @@ export function CitizenPortalShell({
             </div>
           </button>
 
-          <nav aria-label="Citizen navigation" className="hidden lg:flex items-center gap-1">
+          <nav aria-label="Citizen navigation" className="hidden md:flex items-center gap-0.5 overflow-x-auto max-w-[68vw]">
             {NAV_LINKS.map((item) => {
               const active = currentPath === item.to;
               return (
@@ -113,17 +122,10 @@ export function CitizenPortalShell({
             </button>
             <button
               type="button"
-              onClick={toggleLanguage}
+              onClick={handleToggleLang}
               className="h-8.5 px-2.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
             >
               {isBn ? "EN" : "বাং"}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("/citizen-services/dashboard")}
-              className="h-8.5 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer hidden sm:inline-flex items-center"
-            >
-              {isBn ? "অফিসার ডেস্ক" : "Officer Desk"}
             </button>
 
             {a11yOpen && (
