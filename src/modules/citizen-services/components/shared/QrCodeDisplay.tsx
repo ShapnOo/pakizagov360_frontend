@@ -1,57 +1,80 @@
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+
 interface QrCodeDisplayProps {
   value: string;
+  kind?: "CERT" | "TRACK" | "RAW";
   size?: number;
   className?: string;
 }
 
 /**
- * Deterministic lightweight SVG QR-style matrix for frontend prototype verification slips.
+ * Renders a real, phone-scannable QR code encoding a verification URL.
  */
-export function QrCodeDisplay({ value, size = 96, className = "" }: QrCodeDisplayProps) {
-  const cells = 15;
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
+export function QrCodeDisplay({
+  value,
+  kind,
+  size = 96,
+  className = "",
+}: QrCodeDisplayProps) {
+  const [dataUrl, setDataUrl] = useState<string>("");
 
-  const isFinder = (r: number, c: number) => {
-    const inCorner = (rr: number, cc: number) =>
-      rr >= 0 && rr < 4 && cc >= 0 && cc < 4;
-    if (inCorner(r, c) || inCorner(r, cells - 1 - c) || inCorner(cells - 1 - r, c)) {
-      const lr = r < 4 ? r : cells - 1 - r;
-      const lc = c < 4 ? c : cells - 1 - c;
-      return lr === 0 || lr === 3 || lc === 0 || lc === 3 || (lr >= 1 && lr <= 2 && lc >= 1 && lc <= 2);
-    }
-    return null;
-  };
+  const resolvedKind =
+    kind ||
+    (value.toUpperCase().startsWith("CERT")
+      ? "CERT"
+      : value.toUpperCase().startsWith("CSP") || value.toUpperCase().startsWith("TRK")
+        ? "TRACK"
+        : "RAW");
 
-  const rects: Array<{ r: number; c: number }> = [];
-  for (let r = 0; r < cells; r += 1) {
-    for (let c = 0; c < cells; c += 1) {
-      const finder = isFinder(r, c);
-      if (finder !== null) {
-        if (finder) rects.push({ r, c });
-        continue;
-      }
-      const seed = (hash ^ Math.imul(r + 11, 313) ^ Math.imul(c + 7, 977)) >>> 0;
-      if (seed % 2 === 0) rects.push({ r, c });
-    }
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "https://gov360.local";
+
+  const payload =
+    resolvedKind === "CERT"
+      ? `${origin}/portal/verify?cert=${encodeURIComponent(value)}`
+      : resolvedKind === "TRACK"
+        ? `${origin}/portal/track?trk=${encodeURIComponent(value)}`
+        : value;
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(payload, {
+      width: size * 2,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0f172a", light: "#ffffff" },
+    })
+      .then((url) => {
+        if (active) setDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [payload, size]);
+
+  if (!dataUrl) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className={`rounded-md bg-white border border-slate-200 grid place-items-center text-[9px] text-slate-400 ${className}`}
+      >
+        QR
+      </div>
+    );
   }
 
   return (
-    <svg
+    <img
+      src={dataUrl}
       width={size}
       height={size}
-      viewBox={`0 0 ${cells} ${cells}`}
-      role="img"
-      aria-label={`QR verification code for ${value}`}
-      className={`rounded-md bg-white p-1.5 border border-slate-200 ${className}`}
-    >
-      <rect width={cells} height={cells} fill="#ffffff" />
-      {rects.map(({ r, c }) => (
-        <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0f172a" />
-      ))}
-    </svg>
+      alt={`Scannable QR verification code for ${value}`}
+      title={payload}
+      className={`rounded-md bg-white p-1 border border-slate-200 ${className}`}
+    />
   );
 }
