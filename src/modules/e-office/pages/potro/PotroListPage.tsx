@@ -209,11 +209,11 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       return;
     }
     const trimmed = returnReason.trim();
-    if (!trimmed) {
+    if (trimmed.length < 5) {
       toast.error(
         isBn
-          ? "ফেরত পাঠানোর কারণ উল্লেখ করা আবশ্যক।"
-          : "Please enter a reason before returning this draft.",
+          ? "ফেরত পাঠানোর কারণ কমপক্ষে ৫ অক্ষর লেখা আবশ্যক।"
+          : "Please enter at least 5 characters before returning this draft.",
       );
       return;
     }
@@ -272,11 +272,11 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       return;
     }
     const trimmed = returnReason.trim();
-    if (!trimmed) {
+    if (trimmed.length < 5) {
       toast.error(
         isBn
-          ? "বাতিলের কারণ উল্লেখ করা আবশ্যক।"
-          : "Please enter a reason before rejecting this draft.",
+          ? "বাতিলের কারণ কমপক্ষে ৫ অক্ষর লেখা আবশ্যক।"
+          : "Please enter at least 5 characters before rejecting this draft.",
       );
       return;
     }
@@ -693,18 +693,37 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       >
         {viewingPotro && (
           <div className="space-y-4">
-            {viewingPotro.status === "RETURNED" && viewingPotro.returnReason && (
-              <div className="rounded-lg border border-rose/30 bg-rose/5 px-4 py-2.5 text-xs text-rose">
-                <strong className="mr-1.5">
-                  {isBn ? "ফেরত পাঠানোর কারণ:" : "Return Reason:"}
-                </strong>
-                <span>{viewingPotro.returnReason}</span>
-              </div>
-            )}
+            {(viewingPotro.status === "RETURNED" || viewingPotro.status === "REJECTED") &&
+              viewingPotro.returnReason && (
+                <div
+                  className={`rounded-lg border px-4 py-2.5 text-xs ${
+                    viewingPotro.status === "REJECTED"
+                      ? "border-destructive/35 bg-destructive/10 text-destructive"
+                      : "border-rose/30 bg-rose/5 text-rose"
+                  }`}
+                >
+                  <strong className="mr-1.5">
+                    {viewingPotro.status === "REJECTED"
+                      ? isBn
+                        ? "বাতিলের কারণ:"
+                        : "Rejection Reason:"
+                      : isBn
+                        ? "ফেরত পাঠানোর কারণ:"
+                        : "Return Reason:"}
+                  </strong>
+                  <span>{viewingPotro.returnReason}</span>
+                </div>
+              )}
             {showReturnForm && viewingPotro.status === "AWAITING_APPROVAL" && (
               <div className="rounded-lg border border-rose/30 bg-rose/5 p-3.5 space-y-2">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-rose">
-                  {isBn ? "ফেরত পাঠানোর কারণ (আবশ্যক)" : "Return Reason (Required)"}
+                  {reviewActionMode === "REJECT"
+                    ? isBn
+                      ? "বাতিলের কারণ (আবশ্যক, ন্যূনতম ৫ অক্ষর)"
+                      : "Rejection Reason (Required, min 5 chars)"
+                    : isBn
+                      ? "ফেরত পাঠানোর কারণ (আবশ্যক, ন্যূনতম ৫ অক্ষর)"
+                      : "Return Reason (Required, min 5 chars)"}
                 </label>
                 <textarea
                   rows={2}
