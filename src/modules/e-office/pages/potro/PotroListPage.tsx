@@ -68,6 +68,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [reviewActionMode, setReviewActionMode] = useState<"RETURN" | "REJECT" | null>(null);
   const [returnReason, setReturnReason] = useState("");
+  const [approvalCondition, setApprovalCondition] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<{
     type: "APPROVE" | "JARI";
     potro: PotroItem;
@@ -165,6 +166,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
     const updated: PotroItem = {
       ...potro,
       status: "APPROVED_AWAITING_JARI",
+      approvalCondition: approvalCondition.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
     updateMockDb((curr) =>
@@ -186,6 +188,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       ),
     );
     setViewingPotro(updated);
+    setApprovalCondition("");
     toast.success(
       isBn
         ? "পত্র অনুমোদিত হয়েছে — এখন জারির জন্য প্রস্তুত।"
@@ -715,6 +718,14 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                   <span>{viewingPotro.returnReason}</span>
                 </div>
               )}
+            {viewingPotro.approvalCondition && (
+              <div className="rounded-lg border border-success/30 bg-success/10 px-4 py-2.5 text-xs text-foreground">
+                <strong className="text-success mr-1.5">
+                  {isBn ? "অনুমোদনের শর্ত / মন্তব্য:" : "Approval Condition / Remark:"}
+                </strong>
+                <span>{viewingPotro.approvalCondition}</span>
+              </div>
+            )}
             {showReturnForm && viewingPotro.status === "AWAITING_APPROVAL" && (
               <div className="rounded-lg border border-rose/30 bg-rose/5 p-3.5 space-y-2">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-rose">
@@ -736,6 +747,23 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                       : "Enter revision instructions for the drafter..."
                   }
                   className="w-full rounded-lg border border-rose/30 bg-card px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-rose/25"
+                />
+              </div>
+            )}
+            {viewingPotro.status === "AWAITING_APPROVAL" && canDecidePotro && isAssignedApprover(viewingPotro) && (
+              <div className="rounded-lg border border-border/80 bg-muted/20 p-3.5 space-y-1.5">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  {isBn ? "অনুমোদনের শর্ত / মন্তব্য (ঐচ্ছিক)" : "Approval Condition / Remark (Optional)"}
+                </label>
+                <input
+                  value={approvalCondition}
+                  onChange={(e) => setApprovalCondition(e.target.value)}
+                  placeholder={
+                    isBn
+                      ? "যেমন: বিধি মোতাবেক বাজেট বরাদ্দ সাপেক্ষে অনুমোদিত..."
+                      : "e.g., Approved subject to budget availability..."
+                  }
+                  className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>
             )}
