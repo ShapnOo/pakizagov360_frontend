@@ -35,11 +35,12 @@ const GOV_MODULES: GovModuleItem[] = [
   },
   {
     id: "hris",
-    nameEn: "HR & Service",
-    nameBn: "এইচআর ও সার্ভিস",
+    nameEn: "Citizen Services",
+    nameBn: "নাগরিক সেবা",
     icon: Users,
-    gradient: "from-sky-500 to-blue-600",
-    path: "/e-office/dashboard",
+    gradient: "from-emerald-500 to-teal-600",
+    active: true,
+    path: "/citizen-services/dashboard",
   },
   {
     id: "budget",

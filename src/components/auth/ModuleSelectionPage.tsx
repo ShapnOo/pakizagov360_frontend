@@ -48,8 +48,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "অনলাইন আবেদন ও ট্র্যাকিং",
     icon: Globe,
     iconBg: "bg-emerald-600",
-    active: false,
-    entryPath: "/citizen-services",
+    active: true,
+    entryPath: "/citizen-services/dashboard",
   },
   {
     id: "revenue-e-payment",

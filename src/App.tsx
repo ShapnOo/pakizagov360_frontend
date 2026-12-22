@@ -86,7 +86,12 @@ export function App() {
   };
 
   const cleanPath = currentPath.split("?")[0];
-  const flattened = useMemo(() => getFlattenedMenuItems("e-office"), []);
+  const isCitizenModule = cleanPath.startsWith("/citizen-services");
+  const activeModuleId = isCitizenModule ? "citizen-services" : "e-office";
+  const flattened = useMemo(
+    () => getFlattenedMenuItems(activeModuleId),
+    [activeModuleId],
+  );
   const activeRoute = flattened.find((item) => item.to === cleanPath);
 
   if (stage === "dak-track") {
@@ -223,15 +228,72 @@ export function App() {
 
   return (
     <AppShell
-      activeModule="e-office"
+      activeModule={activeModuleId}
       moduleTitle="Pakiza Gov360"
-      moduleSubtitle={language === "bn" ? "ই-অফিস ও ই-ফাইল" : "e-Office & e-File"}
+      moduleSubtitle={
+        isCitizenModule
+          ? language === "bn"
+            ? "নাগরিক সেবা পোর্টাল"
+            : "Citizen Services Portal"
+          : language === "bn"
+            ? "ই-অফিস ও ই-ফাইল"
+            : "e-Office & e-File"
+      }
       moduleBadge="GOV"
-      badgeCounts={badgeCounts}
+      badgeCounts={isCitizenModule ? {} : badgeCounts}
       currentPath={cleanPath}
       onNavigate={handleNavigate}
     >
-      {cleanPath === "/e-office/dashboard" ? (
+      {isCitizenModule ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-primary">
+                {language === "bn"
+                  ? `${activeRoute?.parentBn || "নাগরিক সেবা"} • মডিউল ০২`
+                  : `${activeRoute?.parentEn || "Citizen Services"} • Module 02`}
+              </div>
+              <h2 className="text-lg font-extrabold text-foreground">
+                {activeRoute
+                  ? language === "bn"
+                    ? activeRoute.labelBn
+                    : activeRoute.labelEn
+                  : language === "bn"
+                    ? "নাগরিক সেবা ড্যাশবোর্ড"
+                    : "Citizen Services Dashboard"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Route: <code className="text-primary font-semibold">{cleanPath}</code>
+                {" • "}
+                Active Role:{" "}
+                <span className="font-bold text-foreground">
+                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleNavigate("/e-office/dashboard")}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>{language === "bn" ? "ই-অফিসে ফিরুন" : "Switch to e-Office"}</span>
+              <ArrowRight className="size-3.5" />
+            </button>
+          </div>
+          <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-10 text-center space-y-2">
+            <div className="text-sm font-extrabold text-foreground">
+              {language === "bn"
+                ? "সাইডবার মেনু ও রাউট সফলভাবে যুক্ত হয়েছে"
+                : "Sidebar menu & route wired successfully"}
+            </div>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {language === "bn"
+                ? `এই মডিউলের ${flattened.length}টি মেনু এন্ট্রি ই-অফিসের একই টপবার ও সাইডবারে যুক্ত করা হয়েছে। পরবর্তী ধাপে পেজগুলো তৈরি করা হবে।`
+                : `All ${flattened.length} Citizen Services menu entries are now live inside the exact same Topbar & Sidebar shell as e-Office. Ready for phase-by-phase page build.`}
+            </p>
+          </div>
+        </div>
+      ) : cleanPath === "/e-office/dashboard" ? (
         <DashboardPage onNavigate={handleNavigate} />
       ) : activeDeskMode ? (
         <DeskQueuePage mode={activeDeskMode} onNavigate={handleNavigate} />
