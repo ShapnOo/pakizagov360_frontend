@@ -1228,6 +1228,14 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                           {mv.fromDesignation} → {mv.toDesignation}
                           {mv.stayDurationMinutes ? ` • Stay: ${mv.stayDurationMinutes}m` : ""}
                         </div>
+                        {mv.remark && !isNothiMasked && (
+                          <p className="text-[11px] text-foreground/90 pt-0.5">{mv.remark}</p>
+                        )}
+                        {mv.remark && isNothiMasked && (
+                          <p className="text-[10.5px] italic text-muted-foreground pt-0.5">
+                            {isBn ? "মন্তব্য গোপন রাখা হয়েছে" : "Remark masked (confidential record)"}
+                          </p>
+                        )}
                         {mv.remark && <p className="text-[11px] text-foreground/90 pt-0.5">{mv.remark}</p>}
                       </div>
                       <div className="text-right shrink-0 space-y-0.5">
