@@ -320,11 +320,11 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
       );
       return;
     }
-    if ((action === "RETURN" || action === "REJECT") && !trimmed) {
+    if ((action === "RETURN" || action === "REJECT") && trimmed.length < 5) {
       toast.error(
         isBn
-          ? "ফেরত বা নামঞ্জুরের কারণ লেখা আবশ্যক।"
-          : `Please enter a reason to ${action.toLowerCase()}.`,
+          ? "ফেরত বা নামঞ্জুরের কারণ কমপক্ষে ৫ অক্ষর লেখা আবশ্যক।"
+          : `Please enter at least 5 characters as the reason to ${action.toLowerCase()}.`,
       );
       return;
     }
