@@ -193,6 +193,11 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       toast.error(Object.values(nextErrors)[0]);
+      window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('[aria-invalid="true"], input[aria-invalid="true"]');
+        el?.focus();
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 30);
       return;
     }
     if (!skipDupCheck && duplicateRefDak) {
