@@ -1,4 +1,4 @@
-import { LifeBuoy, LogOut, Settings } from "lucide-react";
+import { ExternalLink, Globe, LifeBuoy, LogOut, Settings } from "lucide-react";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface SidebarFooterProps {
@@ -20,6 +20,17 @@ export function SidebarFooter({ onNavigate }: SidebarFooterProps) {
   return (
     <div className="border-t border-sidebar-border/80 bg-sidebar">
       <div className="px-3 py-2 space-y-0.5">
+        <button
+          type="button"
+          onClick={() => onNavigate("/portal")}
+          className="w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-lg text-[12px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors cursor-pointer group mb-1"
+        >
+          <span className="flex items-center gap-2.5">
+            <Globe className="size-3.5 shrink-0" />
+            <span>{language === "bn" ? "নাগরিক পোর্টাল" : "Citizen Portal"}</span>
+          </span>
+          <ExternalLink className="size-3 opacity-70 group-hover:translate-x-0.5 transition-transform" />
+        </button>
         <button
           type="button"
           onClick={() => onNavigate("/e-office/settings/organogram")}
