@@ -72,6 +72,7 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
       if (filters.priority && d.priority !== filters.priority) return false;
       if (filters.securityLevel && d.securityLevel !== filters.securityLevel) return false;
       if (filters.category && d.category !== filters.category) return false;
+      if (filters.dakType && (d.dakType || "ROUTINE") !== filters.dakType) return false;
       if (filters.sectionId && d.sectionId !== filters.sectionId) return false;
       if (filters.assignedPostId) {
         if (filters.assignedPostId === "UNASSIGNED" && d.assignedPostId) return false;
@@ -258,11 +259,15 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
             tone: "warning",
           },
         ]}
-        primaryAction={{
-          label: isBn ? "ডাক নিবন্ধন" : "Register Dak",
-          icon: Plus,
-          onClick: () => onNavigate("/e-office/dak/register"),
-        }}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "ডাক নিবন্ধন" : "Register Dak",
+                icon: Plus,
+                onClick: () => onNavigate("/e-office/dak/register"),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
@@ -289,6 +294,18 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
                 },
               ]
             : []),
+          {
+            key: "dakType",
+            label: isBn ? "পত্রের শ্রেণি (RTI সহ)" : "Dak Type (incl. RTI)",
+            type: "select",
+            options: [
+              { value: "ROUTINE", label: isBn ? "সাধারণ / রুটিন" : "Routine" },
+              { value: "APPLICATION", label: isBn ? "আবেদন" : "Application" },
+              { value: "GRIEVANCE", label: isBn ? "অভিযোগ" : "Grievance" },
+              { value: "RTI", label: isBn ? "তথ্য অধিকার (RTI — ২০ কার্যদিবস)" : "RTI (20 working days)" },
+              { value: "APPEAL", label: isBn ? "আপিল" : "Appeal" },
+            ],
+          },
           {
             key: "receiptMode",
             label: isBn ? "প্রাপ্তির মাধ্যম" : "Receipt Mode",
