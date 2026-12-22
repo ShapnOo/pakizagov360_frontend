@@ -2,7 +2,7 @@ import { createInitialCspDb } from "../data/mockCspSeedData";
 import { enrichCspSeedDb } from "../data/mockCspRichSeed";
 import type { CspAuditLog, CspMockDb } from "../types/cspTypes";
 
-export const CSP_DB_STORAGE_KEY = "pakiza_gov360_citizen_v2";
+export const CSP_DB_STORAGE_KEY = "pakiza_gov360_citizen_v3";
 const EOFFICE_BRIDGE_KEY = "pakiza_gov360_eoffice_v5";
 
 type Listener = () => void;
