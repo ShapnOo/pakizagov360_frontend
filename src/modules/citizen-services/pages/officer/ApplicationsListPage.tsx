@@ -218,7 +218,9 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
                   label: "Claim Next Unassigned",
                   icon: Archive,
                   onClick: () => {
-                    const target = rows[0];
+                    const target = [...rows].sort((a, b) =>
+                      a.slaDueDate.localeCompare(b.slaDueDate),
+                    )[0];
                     const res = assignApplicationOfficer({
                       applicationId: target.id,
                       officerPostId: profile.postId,
