@@ -17,11 +17,15 @@ export type DelegationActionNeed = "ANY" | "NOTE" | "APPROVE";
  * CC officers, Registry, Auditor, and other desks always see masked metadata.
  */
 export function isDakMaskedForUser(
-  dak: Pick<DakItem, "isSealed" | "assignedPostId">,
+  dak: Pick<DakItem, "isSealed" | "assignedPostId"> & { securityLevel?: DakItem["securityLevel"] },
   role: EOfficeRole,
   postId: string,
 ): boolean {
-  if (!dak.isSealed) return false;
+  const isRestrictedLevel =
+    dak.securityLevel === "CONFIDENTIAL" ||
+    dak.securityLevel === "SECRET" ||
+    dak.securityLevel === "TOP_SECRET";
+  if (!dak.isSealed && !isRestrictedLevel) return false;
   if (role === "SUPER_ADMIN" || role === "ADMIN") return false;
   return dak.assignedPostId !== postId;
 }
