@@ -51,6 +51,12 @@ export interface EOfficeMockDb {
     CLASS_C: number;
     CLASS_D: number;
   };
+  letterhead?: {
+    ministryEn: string;
+    wingEn: string;
+    ministryBn: string;
+    wingBn: string;
+  };
   approvalChains?: ApprovalChainConfig[];
 }
 
