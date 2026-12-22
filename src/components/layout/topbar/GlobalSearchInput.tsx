@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
+  Calendar,
   CornerDownLeft,
   FileText,
   FolderOpen,
   Lock,
   Mail,
+  MessageSquare,
   Search,
   Send,
 } from "lucide-react";
@@ -18,7 +21,7 @@ interface GlobalSearchInputProps {
   onNavigate: (to: string) => void;
 }
 
-type SearchResultKind = "MENU" | "DAK" | "NOTHI" | "POTRO";
+type SearchResultKind = "MENU" | "DAK" | "NOTHI" | "POTRO" | "UO" | "MEETING" | "LIBRARY";
 
 interface SearchResultItem {
   id: string;
@@ -56,6 +59,24 @@ const KIND_META: Record<
     labelBn: "পত্র",
     icon: Send,
     tone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
+  },
+  UO: {
+    labelEn: "UO Notes",
+    labelBn: "ইউ.ও. নোট",
+    icon: MessageSquare,
+    tone: "bg-violet-500/12 text-violet-700 dark:text-violet-400",
+  },
+  MEETING: {
+    labelEn: "Meetings",
+    labelBn: "সভা",
+    icon: Calendar,
+    tone: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
+  },
+  LIBRARY: {
+    labelEn: "Library & Guard Files",
+    labelBn: "লাইব্রেরি ও গার্ড ফাইল",
+    icon: BookOpen,
+    tone: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
   },
 };
 
@@ -206,11 +227,58 @@ export function GlobalSearchInput({
         };
       });
 
-    return [...menus, ...daks, ...nothis, ...potros];
-  }, [allMenus, db.daks, db.nothis, db.potros, query, isBn, profile.postId, activeRole]);
+    const uoNotes: SearchResultItem[] = db.uoNotes
+      .filter(
+        (u) =>
+          u.refNo.toLowerCase().includes(q) ||
+          u.subject.toLowerCase().includes(q),
+      )
+      .slice(0, 3)
+      .map((u) => ({
+        id: `uo-${u.id}`,
+        kind: "UO",
+        title: u.subject,
+        subtitle: `${u.refNo} • ${u.status.replace(/_/g, " ")}`,
+        to: `/e-office/noting/uo-notes?openId=${u.id}`,
+      }));
+
+    const meetings: SearchResultItem[] = db.meetings
+      .filter(
+        (m) =>
+          m.title.toLowerCase().includes(q) ||
+          (m.noticeSmarokNo?.toLowerCase().includes(q) ?? false) ||
+          m.venueOrLink.toLowerCase().includes(q),
+      )
+      .slice(0, 3)
+      .map((m) => ({
+        id: `mtg-${m.id}`,
+        kind: "MEETING",
+        title: m.title,
+        subtitle: `${m.meetingDate} • ${m.venueOrLink}`,
+        to: `/e-office/meetings/upcoming?openId=${m.id}`,
+      }));
+
+    const guardFiles: SearchResultItem[] = db.guardFiles
+      .filter(
+        (g) =>
+          g.title.toLowerCase().includes(q) ||
+          g.referenceNo.toLowerCase().includes(q) ||
+          g.issuingAuthority.toLowerCase().includes(q),
+      )
+      .slice(0, 3)
+      .map((g) => ({
+        id: `gf-${g.id}`,
+        kind: "LIBRARY",
+        title: g.title,
+        subtitle: `${g.referenceNo} • ${g.category.replace(/_/g, " ")}`,
+        to: "/e-office/nothi/guard-file",
+      }));
+
+    return [...menus, ...daks, ...nothis, ...potros, ...uoNotes, ...meetings, ...guardFiles];
+  }, [allMenus, db.daks, db.nothis, db.potros, db.uoNotes, db.meetings, db.guardFiles, query, isBn, profile.postId, activeRole]);
 
   const grouped = useMemo(() => {
-    const order: SearchResultKind[] = ["MENU", "DAK", "NOTHI", "POTRO"];
+    const order: SearchResultKind[] = ["MENU", "DAK", "NOTHI", "POTRO", "UO", "MEETING", "LIBRARY"];
     return order
       .map((kind) => ({
         kind,
