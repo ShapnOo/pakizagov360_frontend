@@ -1,0 +1,46 @@
+import type { SidebarSectionGroup } from "@/config/menu/types";
+import { eOfficeMenuGroups } from "@/modules/e-office/menu";
+
+export const moduleMenus: Record<string, SidebarSectionGroup[]> = {
+  "e-office": eOfficeMenuGroups,
+};
+
+export interface FlattenedMenuItem {
+  labelEn: string;
+  labelBn: string;
+  parentEn: string;
+  parentBn: string;
+  to: string;
+}
+
+export function getFlattenedMenuItems(moduleId: string): FlattenedMenuItem[] {
+  const groups = moduleMenus[moduleId] || [];
+  const items: FlattenedMenuItem[] = [];
+
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (item.to && !item.subitems) {
+        items.push({
+          labelEn: item.labelEn,
+          labelBn: item.labelBn,
+          parentEn: group.titleEn,
+          parentBn: group.titleBn,
+          to: item.to,
+        });
+      }
+      if (item.subitems) {
+        for (const sub of item.subitems) {
+          items.push({
+            labelEn: sub.labelEn,
+            labelBn: sub.labelBn,
+            parentEn: item.labelEn,
+            parentBn: item.labelBn,
+            to: sub.to,
+          });
+        }
+      }
+    }
+  }
+
+  return items;
+}
