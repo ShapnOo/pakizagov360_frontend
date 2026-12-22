@@ -7,7 +7,6 @@ import {
   Inbox,
   LayoutDashboard,
   MessageSquare,
-  Search,
   Settings,
   Store,
 } from "lucide-react";
@@ -40,14 +39,6 @@ export const citizenServicesMenuGroups: SidebarSectionGroup[] = [
         labelBn: "ড্যাশবোর্ড",
         icon: LayoutDashboard,
         to: "/citizen-services/dashboard",
-        roles: ALL_ROLES,
-      },
-      {
-        id: "csp-search",
-        labelEn: "Global Search",
-        labelBn: "অনুসন্ধান",
-        icon: Search,
-        to: "/citizen-services/search",
         roles: ALL_ROLES,
       },
     ],
