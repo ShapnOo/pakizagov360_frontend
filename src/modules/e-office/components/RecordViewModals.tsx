@@ -17,6 +17,10 @@ import {
 import { toast } from "sonner";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/shared/feedback/AttachmentPreviewModal";
 import { PriorityBadge } from "@/components/shared/feedback/PriorityBadge";
 import { SecurityBadge } from "@/components/shared/feedback/SecurityBadge";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
@@ -26,6 +30,7 @@ import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { addNoteAndActOnNothi } from "@/modules/e-office/services/eOfficeService";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
+import { getActiveDelegatedPostIds } from "@/modules/e-office/utils/delegation";
 import type { DakItem, NothiItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -40,6 +45,7 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
   const { activeRole, language } = useAppStore();
   const isBn = language === "bn";
   const { db } = useEOfficeDb();
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
   const holder = findPostHolder(dak?.assignedPostId);
   const sectionNode = dak?.sectionId ? db.organogram.find((o) => o.id === dak.sectionId) : undefined;
   const linkedNothi = dak?.linkedNothiId ? db.nothis.find((n) => n.id === dak.linkedNothiId) : undefined;
@@ -60,11 +66,13 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
     dak &&
       dak.isSealed &&
       dak.assignedPostId !== myPostId &&
+      !dak.ccPostIds.includes(myPostId) &&
       activeRole !== "ADMIN" &&
       activeRole !== "SUPER_ADMIN",
   );
 
   return (
+    <>
     <ViewModal
       open={Boolean(dak)}
       onOpenChange={(o) => !o && onClose()}
@@ -146,6 +154,17 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
             <span className="px-2.5 py-0.5 rounded-full bg-card border border-border text-foreground/80 text-[10px] font-bold">
               {dak.category} • {dak.receiptMode.replace(/_/g, " ")}
             </span>
+            {dak.dakType && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  dak.dakType === "RTI"
+                    ? "bg-rose/15 text-rose border border-rose/30"
+                    : "bg-primary/10 text-primary"
+                }`}
+              >
+                {dak.dakType}
+              </span>
+            )}
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums inline-flex items-center gap-1 ${
                 isOverdue
@@ -185,6 +204,11 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
                           : "Restricted Sender"
                         : dak.senderName}
                     </div>
+                    {!isMasked && dak.senderDesignation && (
+                      <div className="text-[10.5px] font-semibold text-foreground/80">
+                        {dak.senderDesignation}
+                      </div>
+                    )}
                     <div className="text-[11px] text-muted-foreground">
                       {isMasked
                         ? isBn
@@ -228,6 +252,26 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
                       {isBn ? `${dak.receivedDate} (${toBanglaDate(dak.receivedDate)})` : dak.receivedDate}
                     </div>
                   </div>
+                  {!isMasked && (dak.citizenNid || typeof dak.enclosureCount === "number") && (
+                    <>
+                      <div>
+                        <span className="text-[9.5px] uppercase font-bold tracking-wider text-muted-foreground block">
+                          {isBn ? "জাতীয় পরিচয়পত্র (NID)" : "Citizen NID"}
+                        </span>
+                        <div className="font-bold text-foreground tabular-nums mt-0.5">
+                          {dak.citizenNid || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[9.5px] uppercase font-bold tracking-wider text-muted-foreground block">
+                          {isBn ? "সংযুক্তির সংখ্যা" : "Enclosure Count"}
+                        </span>
+                        <div className="font-bold text-foreground tabular-nums mt-0.5">
+                          {typeof dak.enclosureCount === "number" ? dak.enclosureCount : dak.attachments.length}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -441,9 +485,18 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
                             </div>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded bg-card border border-border text-[10px] font-bold text-muted-foreground shrink-0">
-                          {att.mimeType.split("/")[1]?.toUpperCase() || "FILE"}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-2 py-0.5 rounded bg-card border border-border text-[10px] font-bold text-muted-foreground">
+                            {att.mimeType.split("/")[1]?.toUpperCase() || "FILE"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewFile(att)}
+                            className="h-7 px-2.5 rounded-md bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold cursor-pointer transition-colors"
+                          >
+                            {isBn ? "প্রিভিউ" : "Preview"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -565,6 +618,8 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
         </div>
       )}
     </ViewModal>
+    <AttachmentPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
+    </>
   );
 }
 
@@ -607,17 +662,11 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
 
   const actor =
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
-  const today = new Date().toISOString().slice(0, 10);
-  const delegatedFromIds = db.delegations
-    .filter(
-      (d) =>
-        d.active &&
-        d.toUserId === profile.userId &&
-        d.startDate <= today &&
-        d.endDate >= today &&
-        d.scope === "FULL",
-    )
-    .map((d) => d.fromPostId);
+  const delegatedFromIds = getActiveDelegatedPostIds(
+    db.delegations,
+    profile.userId,
+    "APPROVE",
+  );
 
   const canQuickDecide = Boolean(
     nothi &&
@@ -935,17 +984,32 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                   : `Correspondence & References (${linkedDaks.length + linkedPotros.length + linkedGuards.length})`}
               </div>
               <div className="p-4 space-y-2">
-                {linkedDaks.map((d) => d && (
-                  <div key={d.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-bold text-primary tabular-nums">
-                        {d.diaryNo} <span className="text-[10px] font-semibold text-muted-foreground">• DAK</span>
+                {linkedDaks.map((d) => {
+                  if (!d) return null;
+                  const masked =
+                    d.isSealed &&
+                    d.assignedPostId !== profile.postId &&
+                    !d.ccPostIds.includes(profile.postId) &&
+                    activeRole !== "ADMIN" &&
+                    activeRole !== "SUPER_ADMIN";
+                  return (
+                    <div key={d.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-primary tabular-nums">
+                          {d.diaryNo} <span className="text-[10px] font-semibold text-muted-foreground">• DAK</span>
+                        </div>
+                        <div className="text-[11px] text-foreground truncate">
+                          {masked
+                            ? isBn
+                              ? "সিলকৃত / গোপনীয় ডাক"
+                              : "Sealed / Confidential Correspondence"
+                            : d.subject}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-foreground truncate">{d.subject}</div>
+                      <StatusPill status={d.status} language={language} />
                     </div>
-                    <StatusPill status={d.status} language={language} />
-                  </div>
-                ))}
+                  );
+                })}
                 {linkedPotros.map((p) => p && (
                   <div key={p.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1008,7 +1072,7 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                       </div>
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-success">
                         <ShieldCheck className="size-3" />
-                        {note.decision || "SIGNED"}
+                        {note.decision || "SYSTEM SIGN-OFF"}
                       </span>
                     </div>
                     <p className="text-xs text-foreground leading-relaxed">{note.contentHtml}</p>
