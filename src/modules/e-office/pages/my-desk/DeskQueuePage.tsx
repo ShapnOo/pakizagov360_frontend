@@ -628,6 +628,29 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
       );
       return;
     }
+    if (!delOrderRef.trim()) {
+      toast.error(
+        isBn
+          ? "অফিস আদেশ / অর্ডার রেফারেন্স নং আবশ্যক।"
+          : "Official Order Reference No is required.",
+      );
+      return;
+    }
+    const hasOverlap = db.delegations.some(
+      (d) =>
+        d.active &&
+        (d.fromPostId === profile.postId || d.toUserId === delToUserId) &&
+        d.startDate <= delEnd &&
+        d.endDate >= delStart,
+    );
+    if (hasOverlap) {
+      toast.error(
+        isBn
+          ? "এই তারিখসীমায় ইতোমধ্যে একটি সক্রিয় দায়িত্ব হস্তান্তর রয়েছে।"
+          : "Blocked: this date window overlaps an existing active delegation.",
+      );
+      return;
+    }
     if (!delReason.trim()) {
       toast.error(isBn ? "দায়িত্ব হস্তান্তরের কারণ লিখুন।" : "Please enter a reason.");
       return;
@@ -944,10 +967,10 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
                 d.startDate <= delEnd &&
                 d.endDate >= delStart,
             ) && (
-              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              <div className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-[11px] font-semibold text-destructive">
                 {isBn
-                  ? "সতর্কতা: নির্বাচিত তারিখসীমা একটি সক্রিয় দায়িত্ব হস্তান্তরের সাথে ওভারল্যাপ করছে।"
-                  : "Overlap warning: this date window overlaps an existing active delegation."}
+                  ? "ব্লকড: নির্বাচিত তারিখসীমা একটি সক্রিয় দায়িত্ব হস্তান্তরের সাথে ওভারল্যাপ করছে — তারিখ পরিবর্তন করুন।"
+                  : "Blocked: this date window overlaps an existing active delegation. Choose a different range."}
               </div>
             )}
 
@@ -994,6 +1017,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
                 />
                 <FormInput
                   label={isBn ? "অফিস আদেশ নং" : "Office Order Ref No"}
+                  required
                   value={delOrderRef}
                   onChange={(e) => setDelOrderRef(e.target.value)}
                   placeholder="ORD-2026-089"
