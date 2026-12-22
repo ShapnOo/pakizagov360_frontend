@@ -218,6 +218,7 @@
 
 @media print {
   @page {
+    size: A4 portrait;
     margin: 12mm;
   }
 
@@ -232,6 +233,8 @@
   html {
     background: #ffffff !important;
     color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -243,14 +246,52 @@
     overflow: visible !important;
   }
 
-  .ack-slip-printable {
-    position: fixed !important;
-    inset: 0 !important;
+  body:has([role="dialog"] .a4-printable) #root,
+  body:has([role="dialog"] .ack-slip-printable) #root {
+    display: none !important;
+  }
+
+  .ack-slip-printable,
+  .a4-printable {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     background: #ffffff !important;
+    color: #0f172a !important;
     z-index: 99999 !important;
-    padding: 16mm !important;
+  }
+
+  /* Strip modal backdrop/chrome around an isolated printable element */
+  [role="dialog"]:has(.a4-printable),
+  [role="dialog"]:has(.ack-slip-printable) {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  [role="dialog"]:has(.a4-printable) > div:first-child,
+  [role="dialog"]:has(.a4-printable) > div:last-child,
+  [data-state="open"]:has(~ [role="dialog"] .a4-printable),
+  [data-radix-dialog-overlay] {
+    display: none !important;
   }
 }
