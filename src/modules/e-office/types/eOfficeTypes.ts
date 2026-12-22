@@ -111,6 +111,9 @@ export interface DakItem {
   linkedNothiId?: string;
   dueDate: string;
   remarks?: string;
+  closeReason?: string;
+  closedByName?: string;
+  closedAt?: string;
   attachments: AttachmentFile[];
   movements: MovementLog[];
 }
@@ -127,6 +130,7 @@ export interface NoteParagraph {
   status: "DRAFT" | "SIGNED";
   decision?: "APPROVED" | "REJECTED" | "RETURNED" | "FORWARDED";
   decisionReason?: string;
+  attachments?: AttachmentFile[];
 }
 
 export interface NothiFlag {
@@ -154,6 +158,9 @@ export interface NothiItem {
   lastMovedAt: string;
   callUpDate?: string;
   retentionClass?: RetentionClass;
+  closeReason?: string;
+  closedByName?: string;
+  closedAt?: string;
   notes: NoteParagraph[];
   linkedDakIds: string[];
   potroIds: string[];
@@ -228,6 +235,8 @@ export interface PotroItem {
     | "ISSUED";
   version: number;
   returnReason?: string;
+  approvalCondition?: string;
+  enclosureNames?: string[];
   issueDateIso?: string;
   issueDateBangla?: string;
   expectedReplyDate?: string;
