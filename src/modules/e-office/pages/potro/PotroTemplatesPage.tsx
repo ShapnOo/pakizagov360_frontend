@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { SegmentFilter } from "@/components/shared/filter-card/SegmentFilter";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
+import { FormMultiSelect } from "@/components/shared/form/FormMultiSelect";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { updateMockDb } from "@/modules/e-office/services/mockDb";
 import type { DistributionGroup } from "@/modules/e-office/types/eOfficeTypes";
@@ -49,30 +50,47 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
   const [viewingGroup, setViewingGroup] = useState<DistributionGroup | null>(null);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
+  const [selectedPostIds, setSelectedPostIds] = useState<string[]>([]);
 
   const handleCreateGroup = () => {
     if (!groupName.trim()) {
       toast.error(isBn ? "গ্রুপের নাম লিখুন।" : "Please enter a group name.");
       return;
     }
+    if (selectedPostIds.length === 0) {
+      toast.error(
+        isBn
+          ? "কমপক্ষে একজন কর্মকর্তা নির্বাচন করুন।"
+          : "Please select at least one member officer.",
+      );
+      return;
+    }
+    const members = selectedPostIds
+      .map((postId) => db.postHolders.find((p) => p.postId === postId))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p))
+      .map((p) => ({
+        id: `m-${Date.now()}-${p.postId}`,
+        name: `${p.nameEn} (${p.designationEn})`,
+        organization: p.sectionNameEn,
+        email: p.email,
+      }));
     const newGroup: DistributionGroup = {
       id: `dg-${Date.now()}`,
       nameEn: groupName.trim(),
       nameBn: groupName.trim(),
-      members: [
-        {
-          id: `m-${Date.now()}`,
-          name: "Section Officer",
-          organization: "Ministry of Public Administration",
-        },
-      ],
+      members,
     };
     updateMockDb((curr) => ({
       ...curr,
       distributionGroups: [newGroup, ...curr.distributionGroups],
     }));
-    toast.success(isBn ? "নতুন প্রাপক গ্রুপ তৈরি হয়েছে।" : "Distribution group created.");
+    toast.success(
+      isBn
+        ? `নতুন প্রাপক গ্রুপ তৈরি হয়েছে (${members.length} জন সদস্য)।`
+        : `Distribution group created with ${members.length} member(s).`,
+    );
     setGroupName("");
+    setSelectedPostIds([]);
     setCreateGroupOpen(false);
   };
 
@@ -213,13 +231,26 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
           </>
         }
       >
-        <FormInput
-          label={isBn ? "গ্রুপের নাম" : "Group Name"}
-          required
-          value={groupName}
-          onChange={(e) => setGroupName(e.target.value)}
-          placeholder={isBn ? "যেমন: সকল শাখা প্রধান" : "e.g. All Wing Chiefs"}
-        />
+        <div className="space-y-4">
+          <FormInput
+            label={isBn ? "গ্রুপের নাম" : "Group Name"}
+            required
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+            placeholder={isBn ? "যেমন: সকল শাখা প্রধান" : "e.g. All Wing Chiefs"}
+          />
+          <FormMultiSelect
+            label={isBn ? "সদস্য কর্মকর্তা নির্বাচন করুন" : "Select Member Officers"}
+            required
+            values={selectedPostIds}
+            onChange={setSelectedPostIds}
+            options={db.postHolders.map((p) => ({
+              value: p.postId,
+              label: `${p.nameEn} (${p.designationEn})`,
+              sublabel: p.sectionNameEn,
+            }))}
+          />
+        </div>
       </ViewModal>
     </div>
   );
