@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { NothiViewModal } from "@/modules/e-office/components/RecordViewModals";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
+import { getActiveDelegatedPostIds } from "@/modules/e-office/utils/delegation";
 import type { NothiItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -29,16 +30,11 @@ export function NotingQueuePage({ mode, onNavigate }: NotingQueuePageProps) {
   const [filters, setFilters] = useState<Record<string, string>>({});
 
   const rows = useMemo(() => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const delegatedFromIds = db.delegations
-      .filter(
-        (d) =>
-          d.active &&
-          d.toUserId === profile.userId &&
-          d.startDate <= todayIso &&
-          d.endDate >= todayIso,
-      )
-      .map((d) => d.fromPostId);
+    const delegatedFromIds = getActiveDelegatedPostIds(
+      db.delegations,
+      profile.userId,
+      "ANY",
+    );
     const isAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
     return db.nothis.filter((n) => {
       const statusMatch =
