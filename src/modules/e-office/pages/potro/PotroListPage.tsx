@@ -308,6 +308,10 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
   };
 
   const handleSendReminder = (potro: PotroItem) => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল তাগিদপত্র তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot create reminder drafts.");
+      return;
+    }
     const nextCount = potro.remindersSent + 1;
     const reminderId = `potro-rem-${Date.now()}`;
     const reminderDraft: PotroItem = {
@@ -472,11 +476,15 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
           { label: isBn ? meta.bn : meta.en },
         ]}
         statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
-        primaryAction={{
-          label: isBn ? "নতুন খসড়া পত্র" : "New Draft Potro",
-          icon: Plus,
-          onClick: () => onNavigate("/e-office/potro/new"),
-        }}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "নতুন খসড়া পত্র" : "New Draft Potro",
+                icon: Plus,
+                onClick: () => onNavigate("/e-office/potro/new"),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
