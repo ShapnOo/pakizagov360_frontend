@@ -1,7 +1,52 @@
-import type { ApprovalChainConfig, ApprovalChainStep, DelegationRecord } from "@/modules/e-office/types/eOfficeTypes";
+import type {
+  ApprovalChainConfig,
+  ApprovalChainStep,
+  DakItem,
+  DelegationRecord,
+  NothiItem,
+} from "@/modules/e-office/types/eOfficeTypes";
 import type { PriorityLevel } from "@/components/shared/feedback/PriorityBadge";
+import type { EOfficeRole } from "@/stores/useAppStore";
 
 export type DelegationActionNeed = "ANY" | "NOTE" | "APPROVE";
+
+/**
+ * Single source of truth for sealed / confidential Dak visibility.
+ * Only SUPER_ADMIN, ADMIN, or the designated recipient (assignedPostId)
+ * can view sealed Dak subject, sender, and attachments.
+ * CC officers, Registry, Auditor, and other desks always see masked metadata.
+ */
+export function isDakMaskedForUser(
+  dak: Pick<DakItem, "isSealed" | "assignedPostId">,
+  role: EOfficeRole,
+  postId: string,
+): boolean {
+  if (!dak.isSealed) return false;
+  if (role === "SUPER_ADMIN" || role === "ADMIN") return false;
+  return dak.assignedPostId !== postId;
+}
+
+/**
+ * Checks whether a Nothi (or Potro linked to a Nothi) should have its
+ * subject masked because it is TOP_SECRET or links to a sealed Dak
+ * restricted from the current user.
+ */
+export function isNothiMaskedForUser(
+  nothi: Pick<NothiItem, "securityLevel" | "currentHolderPostId" | "linkedDakIds"> | undefined,
+  daks: DakItem[],
+  role: EOfficeRole,
+  postId: string,
+): boolean {
+  if (!nothi) return false;
+  if (role === "SUPER_ADMIN" || role === "ADMIN") return false;
+  if (nothi.currentHolderPostId === postId) return false;
+  if (nothi.securityLevel === "TOP_SECRET") return true;
+  if (!nothi.linkedDakIds || nothi.linkedDakIds.length === 0) return false;
+  return nothi.linkedDakIds.some((id) => {
+    const linked = daks.find((d) => d.id === id);
+    return linked ? isDakMaskedForUser(linked, role, postId) : false;
+  });
+}
 
 /**
  * Single source of truth for active delegation / additional-charge enforcement.
