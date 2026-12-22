@@ -136,7 +136,11 @@ export function ApplicationViewModal({
         }
       }}
       title={liveApp.trackingNo}
-      subtitle={service ? (isBn ? service.nameBn : service.nameEn) : liveApp.purpose}
+      subtitle={
+        service
+          ? `${isBn ? service.nameBn : service.nameEn}${liveApp.linkedDakNo ? ` • Linked Dak: ${liveApp.linkedDakNo}` : ""}`
+          : liveApp.purpose
+      }
       badge={
         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${statusMeta.tone}`}>
           {isBn ? statusMeta.labelBn : statusMeta.labelEn}
