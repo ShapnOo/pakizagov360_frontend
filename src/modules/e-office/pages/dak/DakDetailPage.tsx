@@ -271,9 +271,41 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
               <div className="text-muted-foreground font-semibold">Receipt Mode</div>
               <div className="font-bold text-foreground">{dak.receiptMode.replace(/_/g, " ")}</div>
               <div className="text-muted-foreground font-semibold">Sender</div>
-              <div className="font-bold text-foreground">{dak.senderName}</div>
+              <div className="font-bold text-foreground">
+                {isMasked
+                  ? isBn ? "সিলকৃত / গোপনীয় প্রেরক" : "Restricted / Masked Sender"
+                  : dak.senderName}
+              </div>
               <div className="text-muted-foreground font-semibold">Organization</div>
-              <div className="font-bold text-foreground">{dak.senderOrg}</div>
+              <div className="font-bold text-foreground">
+                {isMasked ? "—" : dak.senderOrg}
+              </div>
+              {!isMasked && dak.senderContact && (
+                <>
+                  <div className="text-muted-foreground font-semibold">{isBn ? "যোগাযোগ" : "Contact"}</div>
+                  <div className="font-semibold text-foreground tabular-nums">{dak.senderContact}</div>
+                </>
+              )}
+              <div className="text-muted-foreground font-semibold">{isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা" : "Assigned To"}</div>
+              <div className="font-bold text-foreground">
+                {dak.assignedPostId
+                  ? db.postHolders.find((p) => p.postId === dak.assignedPostId)?.[isBn ? "nameBn" : "nameEn"] || dak.assignedPostId
+                  : isBn ? "অবণ্টিত" : "Unassigned"}
+              </div>
+              {dak.sectionId && (
+                <>
+                  <div className="text-muted-foreground font-semibold">{isBn ? "শাখা" : "Section"}</div>
+                  <div className="font-semibold text-foreground">
+                    {db.organogram.find((o) => o.id === dak.sectionId)?.[isBn ? "nameBn" : "nameEn"] || "—"}
+                  </div>
+                </>
+              )}
+              {!isMasked && dak.remarks && (
+                <>
+                  <div className="text-muted-foreground font-semibold">{isBn ? "মন্তব্য" : "Remarks"}</div>
+                  <div className="font-medium text-foreground">{dak.remarks}</div>
+                </>
+              )}
               <div className="text-muted-foreground font-semibold">{isBn ? "প্রাপ্তির তারিখ" : "Received Date"}</div>
               <div className="font-bold text-foreground tabular-nums">
                 {isBn ? `${dak.receivedDate} (${toBanglaDate(dak.receivedDate)})` : dak.receivedDate}
