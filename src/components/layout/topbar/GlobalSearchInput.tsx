@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getFlattenedMenuItems } from "@/config/menu/menuRegistry";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { isDakMaskedForUser, isNothiMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface GlobalSearchInputProps {
@@ -107,11 +108,7 @@ export function GlobalSearchInput({
 
     const daks: SearchResultItem[] = db.daks
       .filter((d) => {
-        const isMasked =
-          d.isSealed &&
-          d.assignedPostId !== profile.postId &&
-          activeRole !== "ADMIN" &&
-          activeRole !== "SUPER_ADMIN";
+        const isMasked = isDakMaskedForUser(d, activeRole, profile.postId);
         if (isMasked) {
           return (
             d.diaryNo.toLowerCase().includes(q) ||
@@ -128,11 +125,7 @@ export function GlobalSearchInput({
       })
       .slice(0, 4)
       .map((d) => {
-        const isMasked =
-          d.isSealed &&
-          d.assignedPostId !== profile.postId &&
-          activeRole !== "ADMIN" &&
-          activeRole !== "SUPER_ADMIN";
+        const isMasked = isDakMaskedForUser(d, activeRole, profile.postId);
         return {
           id: `dak-${d.id}`,
           kind: "DAK",
@@ -150,35 +143,68 @@ export function GlobalSearchInput({
       });
 
     const nothis: SearchResultItem[] = db.nothis
-      .filter(
-        (n) =>
+      .filter((n) => {
+        const isMasked = isNothiMaskedForUser(n, db.daks, activeRole, profile.postId);
+        if (isMasked) return n.nothiNo.toLowerCase().includes(q);
+        return (
           n.nothiNo.toLowerCase().includes(q) ||
-          n.subject.toLowerCase().includes(q),
-      )
+          n.subject.toLowerCase().includes(q)
+        );
+      })
       .slice(0, 4)
-      .map((n) => ({
-        id: `nothi-${n.id}`,
-        kind: "NOTHI",
-        title: n.subject,
-        subtitle: `${n.nothiNo} • ${n.status.replace(/_/g, " ")}`,
-        to: `/e-office/nothi/${n.id}`,
-      }));
+      .map((n) => {
+        const isMasked = isNothiMaskedForUser(n, db.daks, activeRole, profile.postId);
+        return {
+          id: `nothi-${n.id}`,
+          kind: "NOTHI",
+          title: isMasked
+            ? isBn
+              ? "গোপনীয় নথি"
+              : "Confidential Nothi"
+            : n.subject,
+          subtitle: isMasked
+            ? `${n.nothiNo} • ${isBn ? "সীমিত প্রবেশাধিকার" : "Restricted Access"}`
+            : `${n.nothiNo} • ${n.status.replace(/_/g, " ")}`,
+          to: `/e-office/nothi/${n.id}`,
+          masked: isMasked,
+        };
+      });
 
     const potros: SearchResultItem[] = db.potros
-      .filter(
-        (p) =>
+      .filter((p) => {
+        const linkedNothi = db.nothis.find((n) => n.id === p.nothiId);
+        const isMasked = isNothiMaskedForUser(linkedNothi, db.daks, activeRole, profile.postId);
+        if (isMasked) {
+          return (
+            (p.smarokNo?.toLowerCase().includes(q) ?? false) ||
+            p.nothiNo.toLowerCase().includes(q)
+          );
+        }
+        return (
           (p.smarokNo?.toLowerCase().includes(q) ?? false) ||
           p.nothiNo.toLowerCase().includes(q) ||
-          p.subject.toLowerCase().includes(q),
-      )
+          p.subject.toLowerCase().includes(q)
+        );
+      })
       .slice(0, 4)
-      .map((p) => ({
-        id: `potro-${p.id}`,
-        kind: "POTRO",
-        title: p.subject,
-        subtitle: `${p.smarokNo || p.nothiNo} • ${p.potroType.replace(/_/g, " ")}`,
-        to: `/e-office/potro/${p.id}`,
-      }));
+      .map((p) => {
+        const linkedNothi = db.nothis.find((n) => n.id === p.nothiId);
+        const isMasked = isNothiMaskedForUser(linkedNothi, db.daks, activeRole, profile.postId);
+        return {
+          id: `potro-${p.id}`,
+          kind: "POTRO",
+          title: isMasked
+            ? isBn
+              ? "গোপনীয় পত্র"
+              : "Confidential Potro"
+            : p.subject,
+          subtitle: isMasked
+            ? `${p.smarokNo || p.nothiNo} • ${isBn ? "সীমিত প্রবেশাধিকার" : "Restricted Access"}`
+            : `${p.smarokNo || p.nothiNo} • ${p.potroType.replace(/_/g, " ")}`,
+          to: `/e-office/potro/${p.id}`,
+          masked: isMasked,
+        };
+      });
 
     return [...menus, ...daks, ...nothis, ...potros];
   }, [allMenus, db.daks, db.nothis, db.potros, query, isBn, profile.postId, activeRole]);
