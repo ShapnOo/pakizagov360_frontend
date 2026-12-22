@@ -884,8 +884,12 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
               primary={{
                 label: isBn ? "বাতিল করুন" : "Revoke Delegation",
                 icon: Trash2,
-                disabled: !d.active,
+                disabled: !d.active || activeRole === "AUD",
                 onClick: () => {
+                  if (activeRole === "AUD") {
+                    toast.error(isBn ? "Viewer / Auditor রোল বাতিল করতে পারবেন না।" : "Read-only role: Auditors cannot revoke delegations.");
+                    return;
+                  }
                   updateMockDb((curr) =>
                     appendAuditLog(
                       {
