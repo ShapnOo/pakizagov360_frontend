@@ -85,15 +85,33 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
       toast.error(isBn ? "প্রাপক শাখা ও কর্মকর্তা নির্বাচন করুন।" : "Please select recipient section and officer.");
       return;
     }
+    if (toPostId === profile.postId) {
+      toast.error(
+        isBn
+          ? "নিজের কাছে ইউ.ও. নোট পাঠানো যাবে না।"
+          : "You cannot send a UO Note to yourself.",
+      );
+      return;
+    }
+    const targetHolder = db.postHolders.find((p) => p.postId === toPostId);
+    if (targetHolder && targetHolder.sectionId !== toSectionId) {
+      toast.error(
+        isBn
+          ? "নির্বাচিত কর্মকর্তা ওই শাখার নন — অনুগ্রহ করে মিলিয়ে নিন।"
+          : "Selected officer does not belong to the chosen target section.",
+      );
+      return;
+    }
     if (!subject.trim() || !queryText.trim()) {
       toast.error("Subject and query text are required.");
       return;
     }
+    const actorPost = db.postHolders.find((p) => p.postId === profile.postId);
     const newUo: UoNoteItem = {
       id: `uo-${Date.now()}`,
       refNo: `UO-2026-${String(db.uoNotes.length + 15).padStart(3, "0")}`,
       subject: subject.trim(),
-      fromSectionId: "sec-admin-1",
+      fromSectionId: actorPost?.sectionId || "sec-admin-1",
       fromPostId: profile.postId,
       toSectionId,
       toPostId,
