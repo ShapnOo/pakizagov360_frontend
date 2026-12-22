@@ -40,7 +40,13 @@ export function isNothiMaskedForUser(
   if (!nothi) return false;
   if (role === "SUPER_ADMIN" || role === "ADMIN") return false;
   if (nothi.currentHolderPostId === postId) return false;
-  if (nothi.securityLevel === "TOP_SECRET") return true;
+  if (
+    nothi.securityLevel === "TOP_SECRET" ||
+    nothi.securityLevel === "SECRET" ||
+    nothi.securityLevel === "CONFIDENTIAL"
+  ) {
+    return true;
+  }
   if (!nothi.linkedDakIds || nothi.linkedDakIds.length === 0) return false;
   return nothi.linkedDakIds.some((id) => {
     const linked = daks.find((d) => d.id === id);
