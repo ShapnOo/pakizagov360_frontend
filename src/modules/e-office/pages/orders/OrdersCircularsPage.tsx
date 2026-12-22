@@ -108,11 +108,17 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
       key: "readReceipts",
       label: isBn ? "পঠিত রসিদ" : "Read Receipts",
       accessor: (p) => p.readByPostIds.length,
-      render: (p) => (
-        <span className="px-2.5 py-0.5 rounded-full bg-info/12 text-info text-[10px] font-extrabold tabular-nums">
-          {p.readByPostIds.length} / {totalOfficers} {isBn ? "পঠিত" : "Read"}
-        </span>
-      ),
+      render: (p) => {
+        const expected =
+          p.recipientsTo.length + p.recipientsCc.length > 0
+            ? Math.max(p.recipientsTo.length + p.recipientsCc.length, p.readByPostIds.length)
+            : totalOfficers;
+        return (
+          <span className="px-2.5 py-0.5 rounded-full bg-info/12 text-info text-[10px] font-extrabold tabular-nums">
+            {p.readByPostIds.length} / {expected} {isBn ? "পঠিত" : "Read"}
+          </span>
+        );
+      },
     },
     {
       key: "status",
