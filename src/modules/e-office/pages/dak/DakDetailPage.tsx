@@ -26,6 +26,7 @@ import { DakForwardModal } from "@/modules/e-office/components/DakForwardModal";
 import { toBanglaDate } from "@/lib/formatters/banglaDate";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
+import { isDakMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface DakDetailPageProps {
@@ -71,11 +72,7 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
   const actor =
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
   const linkedNothi = db.nothis.find((n) => n.id === dak.linkedNothiId);
-  const isMasked =
-    dak.isSealed &&
-    dak.assignedPostId !== profile.postId &&
-    activeRole !== "ADMIN" &&
-    activeRole !== "SUPER_ADMIN";
+  const isMasked = isDakMaskedForUser(dak, activeRole, profile.postId);
   const canCloseDak =
     activeRole === "SUPER_ADMIN" ||
     activeRole === "ADMIN" ||
