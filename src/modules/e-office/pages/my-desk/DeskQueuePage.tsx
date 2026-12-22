@@ -40,6 +40,15 @@ import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
+import { getActiveDelegatedPostIds } from "@/modules/e-office/utils/delegation";
+
+const PRIORITY_RANK: Record<PriorityLevel, number> = {
+  TOP_PRIORITY: 5,
+  IMMEDIATE: 4,
+  URGENT: 3,
+  REMINDER: 2,
+  ORDINARY: 1,
+};
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 export type DeskQueueMode =
@@ -126,20 +135,18 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
     rows: DeskRow[];
     clear: () => void;
   } | null>(null);
+  const [unparkTarget, setUnparkTarget] = useState<DeskRow | null>(null);
 
   const rows = useMemo<DeskRow[]>(() => {
     const myPostId = profile.postId;
     const isAdmin = activeRole === "ADMIN" || activeRole === "SUPER_ADMIN";
     const todayIso = new Date().toISOString().slice(0, 10);
-    const activeDelegatedPostIds = db.delegations
-      .filter(
-        (d) =>
-          d.active &&
-          d.toUserId === profile.userId &&
-          d.startDate <= todayIso &&
-          d.endDate >= todayIso,
-      )
-      .map((d) => d.fromPostId);
+    const activeDelegatedPostIds = getActiveDelegatedPostIds(
+      db.delegations,
+      profile.userId,
+      "ANY",
+      todayIso,
+    );
     const myVisiblePosts = new Set([myPostId, ...activeDelegatedPostIds]);
 
     if (mode === "INBOX") {
@@ -190,22 +197,13 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             d.assignedPostId !== myPostId,
         )
         .map((d) => {
-          const isMasked = d.isSealed && !isAdmin && d.assignedPostId !== myPostId;
           return {
             id: d.id,
             entityType: "CC" as const,
             refNo: d.diaryNo,
-            subject: isMasked
-              ? isBn
-                ? "সিলকৃত / গোপনীয় ডাক"
-                : "Sealed / Confidential Correspondence"
-              : d.subject,
-            subtitle: isMasked
-              ? isBn
-                ? "সীমিত প্রবেশাধিকার"
-                : "CC • Restricted"
-              : `CC • ${d.senderOrg}`,
-            fromName: isMasked ? (isBn ? "গোপনীয় প্রেরক" : "Restricted Sender") : d.senderName,
+            subject: d.subject,
+            subtitle: `CC • ${d.senderOrg}`,
+            fromName: d.senderName,
             fromPost: "Copy For Info",
             dateIso: d.receivedDate,
             agingDays: daysSince(d.receivedDate),
@@ -262,7 +260,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             agingDays: daysSince(u.createdAt),
             priority: u.priority,
             status: u.status,
-            targetRoute: "/e-office/noting/uo-notes",
+            targetRoute: `/e-office/noting/uo-notes?openId=${u.id}`,
           };
         });
 
@@ -285,10 +283,10 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             fromName: chair?.nameEn || "Chair",
             fromPost: chair?.designationEn || "Meeting Chair",
             dateIso: m.meetingDate,
-            agingDays: 0,
+            agingDays: Math.max(0, daysSince(m.meetingDate)),
             priority: "ORDINARY",
             status: "PENDING",
-            targetRoute: "/e-office/meetings/upcoming",
+            targetRoute: `/e-office/meetings/upcoming?openId=${m.id}`,
           };
         });
 
@@ -310,10 +308,14 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
           agingDays: daysSince(a.deadline),
           priority: a.priority,
           status: a.status,
-          targetRoute: "/e-office/meetings/action-points",
+          targetRoute: `/e-office/meetings/action-points?openId=${a.id}`,
         }));
 
-      return [...nothiRows, ...dakRows, ...uoRows, ...actionRows, ...meetingRows, ...ccDakRows];
+      return [...nothiRows, ...dakRows, ...uoRows, ...actionRows, ...meetingRows, ...ccDakRows].sort(
+        (a, b) =>
+          PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] ||
+          b.agingDays - a.agingDays,
+      );
     }
 
     if (mode === "AWAITING_APPROVAL") {
@@ -349,6 +351,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
         )
         .map((p) => {
           const creator = findPostHolder(p.createdByPostId);
+          const linkedNothi = db.nothis.find((n) => n.id === p.nothiId);
           return {
             id: p.id,
             entityType: "POTRO",
@@ -359,13 +362,17 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             fromPost: creator?.designationEn || "Section",
             dateIso: p.updatedAt.slice(0, 10),
             agingDays: daysSince(p.updatedAt),
-            priority: "URGENT",
+            priority: linkedNothi?.priority || "ORDINARY",
             status: p.status,
-            targetRoute: `/e-office/potro/awaiting-approval`,
+            targetRoute: `/e-office/potro/awaiting-approval?openId=${p.id}`,
           };
         });
 
-      return [...nothiRows, ...potroRows];
+      return [...nothiRows, ...potroRows].sort(
+        (a, b) =>
+          PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] ||
+          b.agingDays - a.agingDays,
+      );
     }
 
     if (mode === "RETURNED") {
@@ -500,7 +507,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             agingDays: daysSince(n.lastMovedAt),
             priority: n.priority,
             status: n.status,
-            callUpDate: n.callUpDate || "2026-12-25",
+            callUpDate: n.callUpDate || "",
             targetRoute: `/e-office/nothi/${n.id}`,
           };
         });
@@ -563,10 +570,38 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
 
   const handleDeleteDraft = () => {
     if (!deleteTarget) return;
-    updateMockDb((curr) => ({
-      ...curr,
-      potros: curr.potros.filter((p) => p.id !== deleteTarget.id),
-    }));
+    if (deleteTarget.entityType === "NOTHI" && deleteTarget.id.includes("-")) {
+      const dashIdx = deleteTarget.id.indexOf("-");
+      const nothiId = deleteTarget.id.slice(0, dashIdx);
+      const noteId = deleteTarget.id.slice(dashIdx + 1);
+      updateMockDb((curr) =>
+        appendAuditLog(
+          {
+            ...curr,
+            nothis: curr.nothis.map((n) =>
+              n.id === nothiId
+                ? { ...n, notes: n.notes.filter((nt) => nt.id !== noteId) }
+                : n,
+            ),
+          },
+          {
+            actorUserId: profile.userId,
+            actorPostId: profile.postId,
+            actorName: profile.nameEn,
+            actorDesignation: profile.designationEn,
+            action: "NOTE_DRAFT_DELETED",
+            entityType: "NOTHI",
+            entityRef: deleteTarget.refNo,
+            summary: `Deleted draft note (${noteId}).`,
+          },
+        ),
+      );
+    } else {
+      updateMockDb((curr) => ({
+        ...curr,
+        potros: curr.potros.filter((p) => p.id !== deleteTarget.id),
+      }));
+    }
     toast.success(isBn ? "খসড়া মুছে ফেলা হয়েছে।" : "Draft deleted.");
     setDeleteTarget(null);
   };
@@ -622,6 +657,9 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
     );
     toast.success(isBn ? "দায়িত্ব হস্তান্তর সংরক্ষিত হয়েছে।" : "Delegation saved successfully.");
     setDelegationOpen(false);
+    setDelToUserId("");
+    setDelStart("");
+    setDelEnd("");
     setDelReason("");
     setDelOrderRef("");
   };
@@ -698,7 +736,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
       key: "priority",
       label: isBn ? "অগ্রাধিকার" : "Priority",
       sortable: true,
-      accessor: (r) => r.priority,
+      accessor: (r) => PRIORITY_RANK[r.priority],
       render: (r) => <PriorityBadge priority={r.priority} language={language} />,
     },
     {
@@ -1022,11 +1060,11 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
                     disabled: !row.canPullBack,
                     onClick: () => handlePullBack(row),
                   }
-                : mode === "PARKED"
+                : mode === "PARKED" && activeRole !== "AUD"
                   ? {
                       label: isBn ? "ইনবক্সে নিন" : "Unpark",
                       icon: UserCheck,
-                      onClick: () => handleUnpark(row),
+                      onClick: () => setUnparkTarget(row),
                     }
                   : mode === "DRAFTS"
                     ? {
@@ -1091,6 +1129,24 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
         nothi={viewingNothi}
         onClose={() => setViewingNothi(null)}
         onOpenFull={(id) => onNavigate(`/e-office/nothi/${id}`)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(unparkTarget)}
+        onOpenChange={(o) => !o && setUnparkTarget(null)}
+        title={isBn ? "নথি আনপার্ক নিশ্চিত করুন" : "Confirm Unpark"}
+        description={
+          unparkTarget
+            ? `${unparkTarget.refNo} — ${unparkTarget.subject}`
+            : undefined
+        }
+        confirmLabel={isBn ? "হ্যাঁ, ইনবক্সে নিন" : "Yes, Unpark"}
+        cancelLabel={isBn ? "বাতিল" : "Cancel"}
+        onConfirm={() => {
+          if (!unparkTarget) return;
+          handleUnpark(unparkTarget);
+          setUnparkTarget(null);
+        }}
       />
 
       <ConfirmDialog
