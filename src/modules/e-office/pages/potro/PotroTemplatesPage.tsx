@@ -188,13 +188,32 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
         subtitle={isBn ? "প্রাপক গ্রুপ সদস্য তালিকা" : "Distribution Group Members"}
         size="md"
         footer={
-          <button
-            type="button"
-            onClick={() => setViewingGroup(null)}
-            className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer"
-          >
-            {isBn ? "বন্ধ করুন" : "Close"}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (!viewingGroup) return;
+                updateMockDb((curr) => ({
+                  ...curr,
+                  distributionGroups: curr.distributionGroups.filter(
+                    (x) => x.id !== viewingGroup.id,
+                  ),
+                }));
+                toast.success(isBn ? "প্রাপক গ্রুপ মুছে ফেলা হয়েছে।" : "Distribution group deleted.");
+                setViewingGroup(null);
+              }}
+              className="h-9 px-4 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "গ্রুপ মুছুন" : "Delete Group"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewingGroup(null)}
+              className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বন্ধ করুন" : "Close"}
+            </button>
+          </>
         }
       >
         <div className="space-y-2">
