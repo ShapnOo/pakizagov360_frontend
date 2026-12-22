@@ -8,6 +8,7 @@ import type {
   DestructionProposal,
   DistributionGroup,
   GuardFile,
+  LetterTemplateItem,
   MeetingItem,
   MovementLog,
   NothiItem,
@@ -58,6 +59,14 @@ export interface EOfficeMockDb {
     wingBn: string;
   };
   approvalChains?: ApprovalChainConfig[];
+  letterTemplates?: LetterTemplateItem[];
+  prioritySlaDays?: {
+    TOP_PRIORITY: number;
+    IMMEDIATE: number;
+    URGENT: number;
+    ORDINARY: number;
+  };
+  rolePermissions?: Record<string, string[]>;
 }
 
 const POST_MAP = Object.fromEntries(MOCK_POST_HOLDERS.map((p) => [p.postId, p]));
