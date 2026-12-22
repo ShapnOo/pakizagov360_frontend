@@ -695,11 +695,11 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
       );
       return;
     }
-    if ((action === "RETURN" || action === "REJECT") && !text) {
+    if ((action === "RETURN" || action === "REJECT") && text.length < 5) {
       toast.error(
         isBn
-          ? "ফেরত বা নামঞ্জুরের জন্য কারণ লেখা আবশ্যক।"
-          : `Please enter a reason to ${action.toLowerCase()}.`,
+          ? "ফেরত বা নামঞ্জুরের কারণ কমপক্ষে ৫ অক্ষর লেখা আবশ্যক।"
+          : `Please enter at least 5 characters as the reason to ${action.toLowerCase()}.`,
       );
       return;
     }
@@ -1051,7 +1051,13 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                       <div className="font-bold text-[#006A4E] dark:text-emerald-400 tabular-nums">
                         {p.smarokNo || p.id} <span className="text-[10px] font-semibold text-muted-foreground">• {p.potroType}</span>
                       </div>
-                      <div className="text-[11px] text-foreground truncate">{p.subject}</div>
+                      <div className="text-[11px] text-foreground truncate">
+                        {isNothiMasked
+                          ? isBn
+                            ? "গোপনীয় পত্র (সীমিত প্রবেশাধিকার)"
+                            : "Confidential Potro (restricted)"
+                          : p.subject}
+                      </div>
                     </div>
                     <StatusPill status={p.status} language={language} />
                   </div>
@@ -1110,8 +1116,18 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                         {note.decision || "SYSTEM SIGN-OFF"}
                       </span>
                     </div>
-                    <p className="text-xs text-foreground leading-relaxed">{note.contentHtml}</p>
-                    {note.decisionReason && (
+                    <p className="text-xs text-foreground leading-relaxed">
+                      {isNothiMasked ? (
+                        <span className="italic text-muted-foreground">
+                          {isBn
+                            ? "গোপনীয় নোটের বিবরণ সংরক্ষিত — শুধুমাত্র দায়িত্বপ্রাপ্ত কর্মকর্তা বা অ্যাডমিন দেখতে পারবেন।"
+                            : "Note content masked — restricted to the current desk holder or Admin."}
+                        </span>
+                      ) : (
+                        note.contentHtml
+                      )}
+                    </p>
+                    {!isNothiMasked && note.decisionReason && (
                       <div className="text-[11px] rounded bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-foreground">
                         <strong>{isBn ? "সিদ্ধান্তের কারণ:" : "Reason:"}</strong> {note.decisionReason}
                       </div>
