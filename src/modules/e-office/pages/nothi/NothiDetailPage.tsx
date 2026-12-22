@@ -38,7 +38,12 @@ import {
   closeNothi,
 } from "@/modules/e-office/services/eOfficeService";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
-import { updateMockDb } from "@/modules/e-office/services/mockDb";
+import {
+  getActiveDelegatedPostIds,
+  getNextChainStep,
+  resolveApprovalChain,
+} from "@/modules/e-office/utils/delegation";
+import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface NothiDetailPageProps {
@@ -82,12 +87,24 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
 
   const [rightTab, setRightTab] = useState<RightTabKey>("CORRESPONDENCE");
   const [selectedDoc, setSelectedDoc] = useState<SelectedDoc>(null);
-  const [noteText, setNoteText] = useState("");
+  const noteDraftKey = `gov360_note_draft_${nothiId}`;
+  const [noteText, setNoteText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return sessionStorage.getItem(`gov360_note_draft_${nothiId}`) || "";
+  });
   const [flagRefs, setFlagRefs] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (noteText.trim()) sessionStorage.setItem(noteDraftKey, noteText);
+    else sessionStorage.removeItem(noteDraftKey);
+  }, [noteDraftKey, noteText]);
   const [action, setAction] = useState<NoteAction>("FORWARD");
   const [toPostId, setToPostId] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const [decisionConfirmOpen, setDecisionConfirmOpen] = useState(false);
 
   const [parkOpen, setParkOpen] = useState(false);
   const [callUpDate, setCallUpDate] = useState("");
@@ -108,12 +125,12 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     () =>
       nothi
         ? db.nothis.filter(
-            (n) =>
-              n.id !== nothi.id &&
-              (n.parentNothiId === nothi.id ||
-                n.id === nothi.parentNothiId ||
-                nothi.linkedNothiIds.includes(n.id)),
-          )
+          (n) =>
+            n.id !== nothi.id &&
+            (n.parentNothiId === nothi.id ||
+              n.id === nothi.parentNothiId ||
+              nothi.linkedNothiIds.includes(n.id)),
+        )
         : [],
     [db.nothis, nothi],
   );
@@ -168,16 +185,23 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
   const sectionNode = db.organogram.find((o) => o.id === nothi.sectionId);
   const daysPending = daysSince(nothi.createdAt.slice(0, 10));
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const delegatedFromIds = db.delegations
-    .filter(
-      (d) =>
-        d.active &&
-        d.toUserId === profile.userId &&
-        d.startDate <= todayIso &&
-        d.endDate >= todayIso,
-    )
-    .map((d) => d.fromPostId);
+  const delegatedFromIds = getActiveDelegatedPostIds(
+    db.delegations,
+    profile.userId,
+    action === "FORWARD" ? "NOTE" : "APPROVE",
+  );
+  const activeChainSteps =
+    nothi.chainSnapshot ||
+    resolveApprovalChain(db.approvalChains, "NOTHI", nothi.priority)?.steps ||
+    [];
+  const nextChainStep = getNextChainStep(activeChainSteps, nothi.currentHolderPostId);
+  const currentChainIdx = activeChainSteps.findIndex((s) => s.postId === nothi.currentHolderPostId);
+  const isOffChainForward = Boolean(
+    action === "FORWARD" &&
+    toPostId &&
+    nextChainStep &&
+    toPostId !== nextChainStep.postId,
+  );
   const isAuthorizedHolder =
     activeRole === "SUPER_ADMIN" ||
     activeRole === "ADMIN" ||
@@ -219,14 +243,28 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     const label = isBn
       ? `পতাকা-${banglaLetters[nothi.flags.length % banglaLetters.length]}`
       : `Flag-${engLetters[nothi.flags.length % engLetters.length]}`;
-    updateMockDb((curr) => ({
-      ...curr,
-      nothis: curr.nothis.map((n) =>
-        n.id === nothi.id
-          ? { ...n, flags: [...n.flags, { label, targetType, targetId }] }
-          : n,
+    updateMockDb((curr) =>
+      appendAuditLog(
+        {
+          ...curr,
+          nothis: curr.nothis.map((n) =>
+            n.id === nothi.id
+              ? { ...n, flags: [...n.flags, { label, targetType, targetId }] }
+              : n,
+          ),
+        },
+        {
+          actorUserId: actor.userId,
+          actorPostId: actor.postId,
+          actorName: actor.nameEn,
+          actorDesignation: actor.designationEn,
+          action: "FLAG_ASSIGNED",
+          entityType: "NOTHI",
+          entityRef: nothi.nothiNo,
+          summary: `Assigned ${label} on ${targetType} (${targetId}).`,
+        },
       ),
-    }));
+    );
     toast.success(isBn ? `${label} যুক্ত করা হয়েছে।` : `${label} assigned.`);
   };
 
@@ -246,6 +284,14 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
           isBn
             ? "অনুগ্রহ করে পরবর্তী কর্মকর্তা নির্বাচন করুন।"
             : "Please select the next officer to forward to.",
+        );
+        return;
+      }
+      if (isOffChainForward && !overrideReason.trim()) {
+        toast.error(
+          isBn
+            ? "নির্ধারিত অনুমোদন ক্রমের বাইরে পাঠাতে হলে কারণ লেখা আবশ্যক।"
+            : "Off-chain routing requires an override reason.",
         );
         return;
       }
@@ -270,7 +316,11 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
         action,
         actor,
         toPost: targetPost,
-        decisionReason: action !== "FORWARD" ? finalContent : undefined,
+        decisionReason: isOffChainForward
+          ? `[CHAIN OVERRIDE] ${overrideReason.trim()}`
+          : action !== "FORWARD"
+            ? finalContent
+            : undefined,
       });
       if (!res.ok) {
         toast.error(res.error || (isBn ? "পদক্ষেপ সম্পন্ন করা যায়নি।" : "Action blocked."));
@@ -282,6 +332,8 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
           : `Note #${nothi.notes.length + 1} recorded (${action}).`,
       );
       setNoteText("");
+      if (typeof window !== "undefined") sessionStorage.removeItem(noteDraftKey);
+      setOverrideReason("");
       setFlagRefs([]);
     } finally {
       setSubmitting(false);
@@ -289,12 +341,42 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
   };
 
   const handlePark = () => {
-    updateMockDb((curr) => ({
-      ...curr,
-      nothis: curr.nothis.map((n) =>
-        n.id === nothi.id ? { ...n, status: "PARKED", callUpDate } : n,
+    if (!isAuthorizedHolder || !canEdit) {
+      toast.error(
+        isBn
+          ? "শুধুমাত্র বর্তমান ধারক কর্মকর্তা বা অ্যাডমিন নথি স্থগিত রাখতে পারবেন।"
+          : "Only the current desk holder or Admin can park this Nothi.",
+      );
+      return;
+    }
+    if (!callUpDate) {
+      toast.error(
+        isBn
+          ? "কল-আপ (পুনরায় তোলার) তারিখ নির্বাচন করা আবশ্যক।"
+          : "Please select a Call-Up date before parking this Nothi.",
+      );
+      return;
+    }
+    updateMockDb((curr) =>
+      appendAuditLog(
+        {
+          ...curr,
+          nothis: curr.nothis.map((n) =>
+            n.id === nothi.id ? { ...n, status: "PARKED", callUpDate } : n,
+          ),
+        },
+        {
+          actorUserId: actor.userId,
+          actorPostId: actor.postId,
+          actorName: actor.nameEn,
+          actorDesignation: actor.designationEn,
+          action: "NOTHI_PARKED",
+          entityType: "NOTHI",
+          entityRef: nothi.nothiNo,
+          summary: `Parked Nothi until ${callUpDate}.`,
+        },
       ),
-    }));
+    );
     toast.success(
       isBn ? "নথি স্থগিত রাখা হয়েছে।" : `Nothi parked until ${callUpDate}.`,
     );
@@ -425,13 +507,12 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                 <span>{nothi.createdAt.slice(0, 10)}</span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums ${
-                  daysPending >= 30
-                    ? "bg-destructive/10 text-destructive"
-                    : daysPending >= 14
-                      ? "bg-warning/15 text-amber-700 dark:text-warning"
-                      : "bg-muted text-muted-foreground"
-                }`}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums ${daysPending >= 30
+                  ? "bg-destructive/10 text-destructive"
+                  : daysPending >= 14
+                    ? "bg-warning/15 text-amber-700 dark:text-warning"
+                    : "bg-muted text-muted-foreground"
+                  }`}
               >
                 <Clock className="size-3" />
                 {isBn
@@ -497,8 +578,8 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                 </h2>
                 <p className="text-[11px] text-muted-foreground">
                   {isBn
-                    ? "স্বাক্ষরিত অনুচ্ছেদসমূহ অপরিবর্তনীয় ও নিরীক্ষাযোগ্য"
-                    : "Signed paragraphs are immutable & audit-locked"}
+                    ? "সিস্টেম সাইন-অফকৃত অনুচ্ছেদসমূহ অপরিবর্তনীয় ও নিরীক্ষাযোগ্য"
+                    : "System sign-off paragraphs are immutable & audit-locked"}
                 </p>
               </div>
             </div>
@@ -547,22 +628,21 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                       <div className="flex items-center gap-1.5 shrink-0">
                         {note.decision && (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wide ${
-                              note.decision === "APPROVED"
-                                ? "bg-success/15 text-success"
-                                : note.decision === "RETURNED"
-                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                                  : note.decision === "REJECTED"
-                                    ? "bg-destructive/15 text-destructive"
-                                    : "bg-info/15 text-info"
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wide ${note.decision === "APPROVED"
+                              ? "bg-success/15 text-success"
+                              : note.decision === "RETURNED"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                : note.decision === "REJECTED"
+                                  ? "bg-destructive/15 text-destructive"
+                                  : "bg-info/15 text-info"
+                              }`}
                           >
                             {note.decision}
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-success">
                           <ShieldCheck className="size-3.5" />
-                          {isBn ? "স্বাক্ষরিত" : "Signed"}
+                          {isBn ? "সিস্টেম সাইন-অফ" : "System Sign-off"}
                         </span>
                       </div>
                     </div>
@@ -618,6 +698,52 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
 
           {canEdit && isAuthorizedHolder && (
             <div className="border-t border-border/80 bg-muted/20 p-5 space-y-3.5">
+              {activeChainSteps.length > 0 && (
+                <div className="rounded-lg bg-card border border-border/75 px-3 py-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                  <span className="font-extrabold uppercase tracking-wider text-muted-foreground mr-1">
+                    {isBn ? "উপস্থাপন ক্রম:" : "Channel:"}
+                  </span>
+                  {activeChainSteps.map((step, idx) => {
+                    const ph = findPostHolder(step.postId);
+                    const state =
+                      currentChainIdx !== -1 && idx < currentChainIdx
+                        ? "done"
+                        : step.postId === nothi.currentHolderPostId
+                          ? "current"
+                          : nextChainStep?.postId === step.postId
+                            ? "next"
+                            : "pending";
+                    return (
+                      <div key={`${step.postId}-${idx}`} className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (step.postId !== actor.postId && action === "FORWARD") {
+                              setToPostId(step.postId);
+                            }
+                          }}
+                          className={`px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${state === "done"
+                            ? "bg-emerald-500/12 text-[#006A4E] dark:text-emerald-400"
+                            : state === "current"
+                              ? "bg-primary text-primary-foreground"
+                              : state === "next"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/35"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                        >
+                          <span>{idx + 1}.</span>
+                          <span>{ph ? (isBn ? ph.nameBn : ph.nameEn) : step.postId}</span>
+                          {step.canApprove && <span className="opacity-80">★</span>}
+                        </button>
+                        {idx < activeChainSteps.length - 1 && (
+                          <span className="text-muted-foreground">→</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
                   <Sparkles className="size-3.5 text-primary" />
@@ -637,11 +763,10 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                         key={key}
                         type="button"
                         onClick={() => setAction(key)}
-                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
-                          active
-                            ? "bg-card text-foreground shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${active
+                          ? "bg-card text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
                       >
                         {isBn ? actionMeta[key].labelBn : actionMeta[key].labelEn}
                       </button>
@@ -702,12 +827,25 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                 className="w-full p-3.5 rounded-lg bg-card border border-border focus:border-primary focus:ring-2 focus:ring-primary/15 outline-none text-[12.5px] leading-relaxed text-foreground resize-y"
               />
 
-              {isSelfApprovalBlocked && (action === "APPROVE" || action === "REJECT") && (
+              {isSelfApprovalBlocked && (action === "APPROVE" || action === "REJECT" || action === "RETURN") && (
                 <div className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[11px] font-semibold text-destructive">
                   {isBn
-                    ? "নিজের লেখা সর্বশেষ নোট নিজে অনুমোদন বা নামঞ্জুর করা যাবে না।"
-                    : "Self-approval blocked: you cannot approve or reject your own note."}
+                    ? "নিজের লেখা সর্বশেষ নোট নিজে অনুমোদন, ফেরত বা নামঞ্জুর করা যাবে না।"
+                    : "Self-action blocked: you cannot approve, return, or reject your own latest note."}
                 </div>
+              )}
+
+              {isOffChainForward && (
+                <input
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  placeholder={
+                    isBn
+                      ? "অনুমোদন ক্রমের বাইরে পাঠানোর কারণ লিখুন (আবশ্যক)..."
+                      : "Required override reason for routing outside the approval chain..."
+                  }
+                  className="w-full h-9 px-3 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs font-medium text-foreground outline-none focus:border-amber-600"
+                />
               )}
 
               {/* Bottom Action Bar — single clean row */}
@@ -729,6 +867,9 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                           {isBn
                             ? `${p.nameBn} — ${p.designationBn}`
                             : `${p.nameEn} — ${p.designationEn}`}
+                          {nextChainStep?.postId === p.postId
+                            ? isBn ? " (পরবর্তী ধাপ)" : " (Next in chain)"
+                            : ""}
                         </option>
                       ))}
                   </select>
@@ -738,9 +879,23 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                   type="button"
                   disabled={
                     submitting ||
-                    (isSelfApprovalBlocked && (action === "APPROVE" || action === "REJECT"))
+                    (isSelfApprovalBlocked && (action === "APPROVE" || action === "REJECT" || action === "RETURN"))
                   }
-                  onClick={() => void handleSubmitNote()}
+                  onClick={() => {
+                    if (action === "FORWARD") {
+                      void handleSubmitNote();
+                    } else {
+                      if ((action === "RETURN" || action === "REJECT") && !noteText.trim()) {
+                        toast.error(
+                          isBn
+                            ? "ফেরত বা নামঞ্জুরের কারণ লেখা আবশ্যক।"
+                            : `Please enter a reason to ${action.toLowerCase()}.`,
+                        );
+                        return;
+                      }
+                      setDecisionConfirmOpen(true);
+                    }
+                  }}
                   className={`h-10 px-5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${actionMeta[action].btnClass}`}
                 >
                   <ActiveActionIcon className="size-3.5" />
@@ -765,27 +920,27 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
 
         {/* RIGHT PANE: INTERACTIVE CORRESPONDENCE & INLINE PREVIEW (পত্রাংশ) */}
         <section className="xl:col-span-6 rounded-lg bg-card border border-border/80 shadow-xs flex flex-col overflow-hidden">
-          <div className="px-4 pt-3 border-b border-border/70 bg-muted/20 flex items-center gap-1 overflow-x-auto">
+          <div role="tablist" aria-label="Nothi correspondence tabs" className="px-4 pt-3 border-b border-border/70 bg-muted/20 flex items-center gap-1 overflow-x-auto">
             {rightTabs.map((t) => {
               const active = rightTab === t.key;
               return (
                 <button
                   key={t.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setRightTab(t.key)}
-                  className={`px-3 pb-2.5 pt-1 border-b-2 text-[11.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                    active
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-3 pb-2.5 pt-1 border-b-2 text-[11.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${active
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   <span>{t.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold tabular-nums ${
-                      active
-                        ? "bg-primary/12 text-primary"
-                        : "bg-muted text-muted-foreground"
-                    }`}
+                    className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold tabular-nums ${active
+                      ? "bg-primary/12 text-primary"
+                      : "bg-muted text-muted-foreground"
+                      }`}
                   >
                     {t.count}
                   </span>
@@ -818,11 +973,10 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                             key={d.id}
                             type="button"
                             onClick={() => setSelectedDoc({ type: "DAK", id: d.id })}
-                            className={`w-full text-left rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                              isSelected
-                                ? "border-primary bg-primary/[0.04] ring-1 ring-primary/20"
-                                : "border-border/80 bg-card hover:bg-muted/30"
-                            }`}
+                            className={`w-full text-left rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${isSelected
+                              ? "border-primary bg-primary/[0.04] ring-1 ring-primary/20"
+                              : "border-border/80 bg-card hover:bg-muted/30"
+                              }`}
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
                               <span className="mt-0.5 size-7 rounded-md bg-info/12 text-info flex items-center justify-center shrink-0">
@@ -865,11 +1019,10 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                             key={p.id}
                             type="button"
                             onClick={() => setSelectedDoc({ type: "POTRO", id: p.id })}
-                            className={`w-full text-left rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                              isSelected
-                                ? "border-primary bg-primary/[0.04] ring-1 ring-primary/20"
-                                : "border-border/80 bg-card hover:bg-muted/30"
-                            }`}
+                            className={`w-full text-left rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${isSelected
+                              ? "border-primary bg-primary/[0.04] ring-1 ring-primary/20"
+                              : "border-border/80 bg-card hover:bg-muted/30"
+                              }`}
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
                               <span className="mt-0.5 size-7 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -1218,6 +1371,33 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
           onChange={(e) => setCallUpDate(e.target.value)}
         />
       </DetailSheet>
+
+      <ConfirmDialog
+        open={decisionConfirmOpen}
+        onOpenChange={setDecisionConfirmOpen}
+        variant={action === "REJECT" ? "destructive" : "default"}
+        isLoading={submitting}
+        title={
+          action === "APPROVE"
+            ? isBn ? "নথি অনুমোদন নিশ্চিত করুন" : "Confirm Nothi Approval"
+            : action === "REJECT"
+              ? isBn ? "নথি নামঞ্জুর নিশ্চিত করুন" : "Confirm Nothi Rejection"
+              : isBn ? "নথি ফেরত পাঠানো নিশ্চিত করুন" : "Confirm Returning Nothi"
+        }
+        description={`${nothi.nothiNo} — ${nothi.subject}`}
+        confirmLabel={
+          action === "APPROVE"
+            ? isBn ? "হ্যাঁ, অনুমোদন করুন" : "Yes, Approve"
+            : action === "REJECT"
+              ? isBn ? "হ্যাঁ, নামঞ্জুর করুন" : "Yes, Reject"
+              : isBn ? "হ্যাঁ, ফেরত পাঠান" : "Yes, Return"
+        }
+        cancelLabel={isBn ? "বাতিল" : "Cancel"}
+        onConfirm={() => {
+          setDecisionConfirmOpen(false);
+          void handleSubmitNote();
+        }}
+      />
 
       <ConfirmDialog
         open={closeConfirmOpen}
