@@ -225,6 +225,7 @@ export async function addNoteAndActOnNothi(params: {
   actor: PostHolder;
   toPost?: PostHolder;
   decisionReason?: string;
+  attachments?: DakItem["attachments"];
 }): Promise<{ ok: boolean; error?: string; nextHolderName?: string; nextHolderDesignation?: string }> {
   await delay();
   const db = getMockDb();
@@ -288,6 +289,7 @@ export async function addNoteAndActOnNothi(params: {
             ? "RETURNED"
             : "FORWARDED",
     decisionReason: params.decisionReason,
+    attachments: params.attachments && params.attachments.length > 0 ? params.attachments : undefined,
   };
 
   const nextHolder = params.toPost?.postId || nothi.previousSenderPostId || nothi.currentHolderPostId;
