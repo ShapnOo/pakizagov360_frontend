@@ -144,6 +144,7 @@ export function PublicCitizenPortal({
     Record<string, string | number | boolean>
   >({});
   const [uploadedDocs, setUploadedDocs] = useState<UploadedDocItem[]>([]);
+  const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
   const [applyDeclared, setApplyDeclared] = useState(false);
   const [applySignature, setApplySignature] = useState("");
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -763,8 +764,17 @@ export function PublicCitizenPortal({
             <DynamicFormRenderer
               fields={applyService.customFields}
               values={formValues}
+              errors={applyErrors}
               language={isBn ? "bn" : "en"}
-              onChange={(k, v) => setFormValues((p) => ({ ...p, [k]: v }))}
+              onChange={(k, v) => {
+                setFormValues((p) => ({ ...p, [k]: v }));
+                setApplyErrors((prev) => {
+                  if (!prev[k]) return prev;
+                  const next = { ...prev };
+                  delete next[k];
+                  return next;
+                });
+              }}
             />
           )}
 
@@ -865,7 +875,32 @@ export function PublicCitizenPortal({
             {applyStep < 3 ? (
               <button
                 type="button"
-                onClick={() => setApplyStep((s) => Math.min(3, s + 1))}
+                onClick={() => {
+                  if (applyStep === 1 && applyService) {
+                    const errs: Record<string, string> = {};
+                    for (const f of applyService.customFields) {
+                      if (f.required) {
+                        const val = formValues[f.key];
+                        if (val === undefined || val === "" || val === null) {
+                          errs[f.key] = isBn
+                            ? `${f.labelBn} আবশ্যক।`
+                            : `${f.labelEn} is required.`;
+                        }
+                      }
+                    }
+                    if (Object.keys(errs).length > 0) {
+                      setApplyErrors(errs);
+                      toast.error(
+                        isBn
+                          ? "অনুগ্রহ করে চিহ্নিত আবশ্যক ঘরগুলো পূরণ করুন।"
+                          : "Please fill in the highlighted required fields.",
+                      );
+                      return;
+                    }
+                    setApplyErrors({});
+                  }
+                  setApplyStep((s) => Math.min(3, s + 1));
+                }}
                 className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
               >
                 Next Step
