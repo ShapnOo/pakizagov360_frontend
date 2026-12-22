@@ -662,7 +662,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
         </div>
 
         {/* Right 5 Cols: Live A4 Government Letterhead Preview */}
-        <aside className="xl:col-span-5 xl:sticky xl:top-20">
+        <section className="xl:col-span-5 xl:sticky xl:top-20">
           <div className="a4-printable rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-md p-6 sm:p-8 space-y-5 text-[11.5px] min-h-[600px] flex flex-col">
             {existing?.status !== "ISSUED" && (
               <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-widest text-amber-900">
@@ -773,7 +773,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
             )}
             <PrintMetaFooter classification={existing?.status || "DRAFT"} />
           </div>
-        </aside>
+        </section>
       </div>
 
       <ConfirmDialog
