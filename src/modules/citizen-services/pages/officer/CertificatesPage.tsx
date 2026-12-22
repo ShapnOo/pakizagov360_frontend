@@ -6,6 +6,7 @@ import {
   Eye,
   FileCheck2,
   Printer,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +27,7 @@ import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useCspDb } from "../../hooks/useCspDb";
 import {
   issueCspCertificate,
+  reissueCspCertificate,
   revokeCspCertificate,
 } from "../../services/cspService";
 import { QrCodeDisplay } from "../../components/shared/QrCodeDisplay";
@@ -80,6 +82,14 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
   );
   const [deliveryMethod, setDeliveryMethod] =
     useState<IssuedCertificate["deliveryMethod"]>("ONLINE");
+  const [issueVerified, setIssueVerified] = useState(false);
+
+  // Reissue / Correct modal state
+  const [reissueTarget, setReissueTarget] = useState<IssuedCertificate | null>(
+    null,
+  );
+  const [reissueName, setReissueName] = useState("");
+  const [reissueReason, setReissueReason] = useState("");
 
   // View / Print certificate modal
   const [viewCert, setViewCert] = useState<IssuedCertificate | null>(null);
@@ -114,8 +124,19 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     return s ? (isBn ? s.nameBn : s.nameEn) : id;
   };
 
+  const effectiveCertStatus = (c: IssuedCertificate): IssuedCertificate["status"] => {
+    if (c.status === "VALID" && c.expiryDateIso && c.expiryDateIso < new Date().toISOString().slice(0, 10)) {
+      return "EXPIRED";
+    }
+    return c.status;
+  };
+
   const handleIssue = () => {
     if (!issueTarget || !canIssue) return;
+    if (!issueVerified) {
+      toast.error("Please confirm that you have verified all certificate details.");
+      return;
+    }
     const res = issueCspCertificate({
       applicationId: issueTarget.id,
       signatoryPostId: `post-${activeRole.toLowerCase()}`,
@@ -129,6 +150,27 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     }
     toast.success(`Issued certificate ${res.certificate.certificateNo}.`);
     setIssueTarget(null);
+    setIssueVerified(false);
+    setViewCert(res.certificate);
+  };
+
+  const handleReissue = () => {
+    if (!reissueTarget || !canIssue) return;
+    const res = reissueCspCertificate({
+      oldCertificateId: reissueTarget.id,
+      correctedHolderName: reissueName,
+      reason: reissueReason,
+      signatoryPostId: `post-${activeRole.toLowerCase()}`,
+      signatoryName: profile.nameEn,
+      signatoryDesignation: profile.designationEn,
+    });
+    if (!res.ok || !res.certificate) {
+      toast.error(res.error || "Could not reissue certificate.");
+      return;
+    }
+    toast.success(`Reissued ${reissueTarget.certificateNo} → ${res.certificate.certificateNo}.`);
+    setReissueTarget(null);
+    setReissueReason("");
     setViewCert(res.certificate);
   };
 
@@ -280,13 +322,16 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
       key: "status",
       label: isBn ? "অবস্থা" : "Status",
       accessor: (c) => c.status,
-      render: (c) => (
-        <span
-          className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${CERT_STATUS_BADGE[c.status]}`}
-        >
-          {c.status}
-        </span>
-      ),
+      render: (c) => {
+        const st = effectiveCertStatus(c);
+        return (
+          <span
+            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${CERT_STATUS_BADGE[st]}`}
+          >
+            {st}
+          </span>
+        );
+      },
     },
     {
       key: "actions",
@@ -303,17 +348,31 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
             {isBn ? "দেখুন" : "View"}
           </button>
           {c.status === "VALID" && canIssue && (
-            <button
-              type="button"
-              onClick={() => {
-                setRevokeTarget(c);
-                setRevokeReason("");
-              }}
-              className="h-7 px-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              title="Revoke certificate"
-            >
-              <Ban className="size-3" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setReissueTarget(c);
+                  setReissueName(c.holderName);
+                  setReissueReason("");
+                }}
+                className="h-7 px-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Correct & Reissue certificate"
+              >
+                <RefreshCw className="size-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRevokeTarget(c);
+                  setRevokeReason("");
+                }}
+                className="h-7 px-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Revoke certificate"
+              >
+                <Ban className="size-3" />
+              </button>
+            </>
           )}
         </div>
       ),
@@ -629,8 +688,61 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
                 { value: "POST", label: "By Post" },
               ]}
             />
+            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-muted/20 font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={issueVerified}
+                onChange={(e) => setIssueVerified(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              <span>I have verified holder name, NID, service details, and validity dates.</span>
+            </label>
           </div>
         )}
+      </ViewModal>
+
+      {/* --- Reissue / Correct Certificate Modal --- */}
+      <ViewModal
+        open={Boolean(reissueTarget)}
+        onOpenChange={(open) => !open && setReissueTarget(null)}
+        title="Correct & Reissue Certificate"
+        subtitle={reissueTarget ? `Supersedes ${reissueTarget.certificateNo}` : undefined}
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReissueTarget(null)}
+              className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleReissue}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="size-3.5" />
+              Issue Corrected Certificate
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <FormInput
+            label="Corrected Holder Name"
+            required
+            value={reissueName}
+            onChange={(e) => setReissueName(e.target.value)}
+          />
+          <FormTextarea
+            label="Correction Reason"
+            required
+            value={reissueReason}
+            onChange={(e) => setReissueReason(e.target.value)}
+            placeholder="e.g. Spelling correction in applicant name (min 5 chars)..."
+          />
+        </div>
       </ViewModal>
 
       {/* --- View / Print Certificate Modal --- */}
