@@ -18,6 +18,7 @@ import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
+import { isDakMaskedForUser } from "@/modules/e-office/utils/delegation";
 import type { DakItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -135,20 +136,11 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
       label: isBn ? "বিষয় ও প্রেরক" : "Subject & Sender",
       sortable: true,
       accessor: (d) =>
-        d.isSealed &&
-        d.assignedPostId !== myPostId &&
-        !d.ccPostIds.includes(myPostId) &&
-        activeRole !== "ADMIN" &&
-        activeRole !== "SUPER_ADMIN"
+        isDakMaskedForUser(d, activeRole, myPostId)
           ? "Sealed Confidential Correspondence"
           : d.subject,
       render: (d) => {
-        const masked =
-          d.isSealed &&
-          d.assignedPostId !== myPostId &&
-          !d.ccPostIds.includes(myPostId) &&
-          activeRole !== "ADMIN" &&
-          activeRole !== "SUPER_ADMIN";
+        const masked = isDakMaskedForUser(d, activeRole, myPostId);
         return (
           <div className="max-w-[270px]">
             <div className={`font-bold truncate ${masked ? "text-amber-700 dark:text-warning italic" : "text-foreground"}`}>
