@@ -595,7 +595,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => onNavigate("/e-office/my-desk/awaiting-approval")}
         />
         <KpiStatCard
-          label={isBn ? "এই মাসে নিষ্পত্তি" : "Disposed This Month"}
+          label={isBn ? "মোট নিষ্পত্তি" : "Total Disposed"}
           value={kpis.disposed}
           subtitle={isBn ? "সম্পন্ন নথি ও ডাক" : "Closed & archived"}
           delta="+14.8%"
@@ -606,7 +606,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => onNavigate("/e-office/reports/disposal")}
         />
         <KpiStatCard
-          label={isBn ? "গড় নিষ্পত্তি সময়" : "Avg. Disposal Time"}
+          label={isBn ? "গড় চলমান বয়স" : "Avg. Open Age"}
           value={`${isBn ? toBanglaDigits(kpis.avgDays) : kpis.avgDays} ${isBn ? "দিন" : "Days"}`}
           subtitle={isBn ? "লক্ষ্যমাত্রা: ৫ দিন" : "Target: ≤ 5.0 Days"}
           delta="-0.4d"
