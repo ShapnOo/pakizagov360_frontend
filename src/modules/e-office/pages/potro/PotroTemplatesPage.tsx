@@ -43,7 +43,7 @@ interface PotroTemplatesPageProps {
 }
 
 export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
-  const { language } = useAppStore();
+  const { activeRole, language } = useAppStore();
   const isBn = language === "bn";
   const { db } = useEOfficeDb();
   const [tab, setTab] = useState<"TEMPLATES" | "GROUPS">("TEMPLATES");
@@ -53,6 +53,10 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
   const [selectedPostIds, setSelectedPostIds] = useState<string[]>([]);
 
   const handleCreateGroup = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল গ্রুপ তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot create distribution groups.");
+      return;
+    }
     if (!groupName.trim()) {
       toast.error(isBn ? "গ্রুপের নাম লিখুন।" : "Please enter a group name.");
       return;
@@ -103,7 +107,7 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
           { label: isBn ? "টেমপ্লেট ও প্রাপক গ্রুপ" : "Templates & Distribution Groups" },
         ]}
         primaryAction={
-          tab === "GROUPS"
+          tab === "GROUPS" && activeRole !== "AUD"
             ? {
                 label: isBn ? "নতুন গ্রুপ" : "New Group",
                 icon: Plus,
@@ -189,23 +193,25 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
         size="md"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => {
-                if (!viewingGroup) return;
-                updateMockDb((curr) => ({
-                  ...curr,
-                  distributionGroups: curr.distributionGroups.filter(
-                    (x) => x.id !== viewingGroup.id,
-                  ),
-                }));
-                toast.success(isBn ? "প্রাপক গ্রুপ মুছে ফেলা হয়েছে।" : "Distribution group deleted.");
-                setViewingGroup(null);
-              }}
-              className="h-9 px-4 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold cursor-pointer"
-            >
-              {isBn ? "গ্রুপ মুছুন" : "Delete Group"}
-            </button>
+            {activeRole !== "AUD" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!viewingGroup) return;
+                  updateMockDb((curr) => ({
+                    ...curr,
+                    distributionGroups: curr.distributionGroups.filter(
+                      (x) => x.id !== viewingGroup.id,
+                    ),
+                  }));
+                  toast.success(isBn ? "প্রাপক গ্রুপ মুছে ফেলা হয়েছে।" : "Distribution group deleted.");
+                  setViewingGroup(null);
+                }}
+                className="h-9 px-4 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold cursor-pointer"
+              >
+                {isBn ? "গ্রুপ মুছুন" : "Delete Group"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setViewingGroup(null)}
