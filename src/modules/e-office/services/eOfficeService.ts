@@ -12,6 +12,11 @@ import {
   formatSmarokNumber,
   formatTrackingNumber,
 } from "@/modules/e-office/utils/nothiNumberGenerator";
+import {
+  getActiveDelegatedPostIds,
+  getNextChainStep,
+  resolveApprovalChain,
+} from "@/modules/e-office/utils/delegation";
 import { appendAuditLog, getMockDb, updateMockDb } from "./mockDb";
 
 const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -157,6 +162,7 @@ export async function createNothi(
     }
   }
 
+  const matchedChain = resolveApprovalChain(db.approvalChains, "NOTHI", input.priority);
   const now = new Date().toISOString();
   const newNothi: NothiItem = {
     id: `nothi-${Date.now()}`,
@@ -180,6 +186,7 @@ export async function createNothi(
     guardFileIds: input.guardFileIds,
     flags: [],
     movements: [],
+    chainSnapshot: matchedChain?.steps.map((s) => ({ ...s })),
   };
 
   updateMockDb((curr) =>
@@ -224,19 +231,11 @@ export async function addNoteAndActOnNothi(params: {
   const nothi = db.nothis.find((n) => n.id === params.nothiId);
   if (!nothi) return { ok: false, error: "Nothi not found." };
 
-  const today = new Date().toISOString().slice(0, 10);
-  const delegatedFromIds = db.delegations
-    .filter(
-      (del) =>
-        del.active &&
-        del.toUserId === params.actor.userId &&
-        del.startDate <= today &&
-        del.endDate >= today &&
-        (params.action === "APPROVE" || params.action === "REJECT"
-          ? del.scope === "FULL"
-          : true),
-    )
-    .map((del) => del.fromPostId);
+  const delegatedFromIds = getActiveDelegatedPostIds(
+    db.delegations,
+    params.actor.userId,
+    params.action === "FORWARD" ? "NOTE" : "APPROVE",
+  );
 
   const isAuthorizedHolder =
     params.actor.role === "SUPER_ADMIN" ||
@@ -247,18 +246,26 @@ export async function addNoteAndActOnNothi(params: {
   if (!isAuthorizedHolder) {
     return {
       ok: false,
-      error: "Permission denied: only the current holder (or active delegate) can act on this Nothi.",
+      error: "Permission denied: only the current holder (or active FULL-scope delegate) can act on this Nothi.",
     };
   }
 
   const lastNote = nothi.notes[nothi.notes.length - 1];
   if (
-    (params.action === "APPROVE" || params.action === "REJECT") &&
+    (params.action === "APPROVE" || params.action === "REJECT" || params.action === "RETURN") &&
     lastNote &&
     lastNote.authorPostId === params.actor.postId
   ) {
-    return { ok: false, error: "Self-approval blocked: you cannot approve or reject your own note." };
+    return { ok: false, error: "Self-action blocked: you cannot approve, return, or reject your own latest note." };
   }
+
+  const chainSteps =
+    nothi.chainSnapshot ||
+    resolveApprovalChain(db.approvalChains, "NOTHI", nothi.priority)?.steps;
+  const expectedNext = getNextChainStep(chainSteps, nothi.currentHolderPostId);
+  const isOffChain =
+    params.action === "FORWARD" &&
+    Boolean(params.toPost && expectedNext && params.toPost.postId !== expectedNext.postId);
 
   const nextNo = nothi.notes.length + 1;
   const now = new Date().toISOString();
@@ -332,10 +339,12 @@ export async function addNoteAndActOnNothi(params: {
         actorPostId: params.actor.postId,
         actorName: params.actor.nameEn,
         actorDesignation: params.actor.designationEn,
-        action: `NOTHI_${params.action}`,
+        action: isOffChain ? "CHAIN_OVERRIDE" : `NOTHI_${params.action}`,
         entityType: "NOTHI",
         entityRef: nothi.nothiNo,
-        summary: `${params.action} Note #${nextNo}.`,
+        summary: isOffChain
+          ? `Off-chain forward Note #${nextNo} to ${params.toPost?.nameEn || nextHolder}: ${params.decisionReason || "Override"}`
+          : `${params.action} Note #${nextNo}.`,
       },
     ),
   );
