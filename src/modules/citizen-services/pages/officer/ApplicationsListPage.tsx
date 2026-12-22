@@ -12,6 +12,7 @@ import { useCspDb } from "../../hooks/useCspDb";
 import { CSP_STATUS_META } from "../../constants/cspConstants";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
 import { MaskedValue } from "../../components/shared/MaskedValue";
+import { maskNid } from "../../utils/maskPii";
 import { ApplicationViewModal } from "../../components/officer/ApplicationViewModal";
 import { assignApplicationOfficer } from "../../services/cspService";
 import type { ServiceApplication } from "../../types/cspTypes";
@@ -135,7 +136,7 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
     {
       key: "applicant",
       label: isBn ? "আবেদনকারী" : "Applicant",
-      accessor: (a) => a.applicantName,
+      accessor: (a) => `${a.applicantName} (${maskNid(a.applicantNid)})`,
       render: (a) => (
         <div className="leading-tight">
           <div className="font-bold text-foreground">{a.applicantName}</div>
