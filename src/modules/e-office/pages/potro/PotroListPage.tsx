@@ -533,6 +533,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                   options: [
                     { value: "DRAFT", label: "Draft" },
                     { value: "RETURNED", label: "Returned" },
+                    { value: "REJECTED", label: "Rejected" },
                   ],
                 },
               ]
@@ -808,6 +809,15 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                 .replace(/<\/p>\s*<p>/gi, "\n\n")
                 .replace(/<[^>]*>/g, "")}
             </div>
+
+            {viewingPotro.enclosureNames && viewingPotro.enclosureNames.length > 0 && (
+              <div className="text-[10.5px] text-slate-700 pt-2">
+                <strong className="text-slate-900">
+                  {viewingPotro.language === "bn" ? "সংযুক্তি:" : "Enclosures:"}
+                </strong>{" "}
+                {viewingPotro.enclosureNames.join(", ")}
+              </div>
+            )}
 
             <div className="pt-6 flex justify-end">
               <div className="text-center w-56 space-y-0.5">
