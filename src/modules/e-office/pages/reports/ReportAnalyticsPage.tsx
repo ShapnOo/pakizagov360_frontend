@@ -16,6 +16,7 @@ import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
+import { isDakMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 export type ReportMode =
@@ -62,12 +63,7 @@ export function ReportAnalyticsPage({ mode, onNavigate }: ReportAnalyticsPagePro
   const rows = useMemo<ReportRow[]>(() => {
     if (mode === "DAK") {
       return db.daks.map((d) => {
-        const masked =
-          d.isSealed &&
-          d.assignedPostId !== myPostId &&
-          !d.ccPostIds.includes(myPostId) &&
-          activeRole !== "ADMIN" &&
-          activeRole !== "SUPER_ADMIN";
+        const masked = isDakMaskedForUser(d, activeRole, myPostId);
         return {
           id: d.id,
           refNo: d.diaryNo,
