@@ -83,6 +83,9 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
   const [deliveryMethod, setDeliveryMethod] =
     useState<IssuedCertificate["deliveryMethod"]>("ONLINE");
   const [issueVerified, setIssueVerified] = useState(false);
+  const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [issueSignatory, setIssueSignatory] = useState("post-js");
+  const [postAddress, setPostAddress] = useState("");
 
   // Reissue / Correct modal state
   const [reissueTarget, setReissueTarget] = useState<IssuedCertificate | null>(
@@ -662,18 +665,47 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
       >
         {issueTarget && (
           <div className="space-y-4 text-xs">
-            <div className="rounded-lg bg-muted/40 border border-border p-3.5 space-y-1">
+            <div className="rounded-lg bg-muted/40 border border-border p-3.5 space-y-1.5">
+              <div className="text-[10.5px] font-extrabold uppercase text-primary">
+                Live Certificate Preview Summary
+              </div>
               <div>
-                <strong>Applicant:</strong> {issueTarget.applicantName}
+                <strong>Holder:</strong> {issueTarget.applicantName} •{" "}
+                <strong>NID:</strong> <MaskedValue value={issueTarget.applicantNid} kind="NID" />
               </div>
               <div>
                 <strong>Service:</strong> {getServiceName(issueTarget.serviceId)}
               </div>
               <div>
-                <strong>Signatory:</strong> {profile.nameEn} (
-                {profile.designationEn})
+                <strong>Issue Date:</strong> {issueDate} • <strong>Delivery:</strong> {deliveryMethod}
               </div>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormSelect
+                label="Signatory Authority"
+                value={issueSignatory}
+                onChange={(e) => setIssueSignatory(e.target.value)}
+                options={[
+                  { value: "post-js", label: "Dr. Farhana Rahman (Joint Secretary)" },
+                  { value: "post-sa", label: `${profile.nameEn} (${profile.designationEn})` },
+                ]}
+              />
+              <FormInput
+                label="Issue Date"
+                type="date"
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+              />
+            </div>
+            {deliveryMethod === "POST" && (
+              <FormInput
+                label="Verified Postal Mailing Address"
+                required
+                value={postAddress}
+                onChange={(e) => setPostAddress(e.target.value)}
+                placeholder="House, Road, Thana, District, Postal Code"
+              />
+            )}
             <FormSelect
               label="Delivery Method"
               value={deliveryMethod}
