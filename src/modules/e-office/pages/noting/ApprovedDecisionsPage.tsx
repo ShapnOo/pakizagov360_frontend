@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Eye } from "lucide-react";
+import { ArrowRight, Eye, Printer } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
 import {
@@ -8,10 +8,13 @@ import {
 } from "@/components/shared/data-table/DataTable";
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { NothiViewModal } from "@/modules/e-office/components/RecordViewModals";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { isNothiMaskedForUser } from "@/modules/e-office/utils/delegation";
 import type { NothiItem } from "@/modules/e-office/types/eOfficeTypes";
-import { useAppStore } from "@/stores/useAppStore";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface DecisionRow {
   id: string;
@@ -23,6 +26,8 @@ interface DecisionRow {
   authority: string;
   designation: string;
   decision: "APPROVED" | "REJECTED";
+  securityLevel: NothiItem["securityLevel"];
+  masked: boolean;
 }
 
 interface ApprovedDecisionsPageProps {
@@ -30,33 +35,42 @@ interface ApprovedDecisionsPageProps {
 }
 
 export function ApprovedDecisionsPage({ onNavigate }: ApprovedDecisionsPageProps) {
-  const { language } = useAppStore();
+  const { activeRole, language } = useAppStore();
   const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
+  const [viewingDecision, setViewingDecision] = useState<DecisionRow | null>(null);
   const [viewingNothi, setViewingNothi] = useState<NothiItem | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
 
   const rows = useMemo<DecisionRow[]>(() => {
     const out: DecisionRow[] = [];
     for (const nothi of db.nothis) {
+      const masked = isNothiMaskedForUser(nothi, db.daks, activeRole, profile.postId);
       for (const note of nothi.notes) {
         if (note.decision === "APPROVED" || note.decision === "REJECTED") {
           out.push({
             id: note.id,
             nothiId: nothi.id,
             nothiNo: nothi.nothiNo,
-            subject: nothi.subject,
+            subject: masked
+              ? isBn ? "গোপনীয় নথি (সীমিত)" : "Confidential Nothi (restricted)"
+              : nothi.subject,
             decisionDate: note.createdAt.slice(0, 10),
-            summary: note.decisionReason || note.contentHtml,
+            summary: masked
+              ? isBn ? "সিদ্ধান্তের বিবরণ সংরক্ষিত।" : "Decision summary masked (confidential record)."
+              : note.decisionReason || note.contentHtml,
             authority: note.authorName,
             designation: note.authorDesignation,
             decision: note.decision,
+            securityLevel: nothi.securityLevel,
+            masked,
           });
         }
       }
     }
     return out;
-  }, [db.nothis]);
+  }, [db.nothis, db.daks, activeRole, profile.postId, isBn]);
 
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
@@ -167,17 +181,81 @@ export function ApprovedDecisionsPage({ onNavigate }: ApprovedDecisionsPageProps
         exportFilename="appendix-30-decisions"
         emptyTitle={isBn ? "কোনো চূড়ান্ত সিদ্ধান্ত নথিভুক্ত নেই" : "No final decisions logged yet"}
         emptyDescription={isBn ? "নথি অনুমোদন বা নামঞ্জুর করলে এখানে স্বয়ংক্রিয়ভাবে তালিকাভুক্ত হবে।" : "Approve or reject a Note paragraph in any Nothi to populate this register."}
-        onRowClick={(r) => setViewingNothi(db.nothis.find((n) => n.id === r.nothiId) || null)}
+        onRowClick={(r) => setViewingDecision(r)}
         rowActions={(r) => (
           <DataTableRowActions
             primary={{
               label: "View Decision",
               icon: Eye,
-              onClick: () => setViewingNothi(db.nothis.find((n) => n.id === r.nothiId) || null),
+              onClick: () => setViewingDecision(r),
             }}
           />
         )}
       />
+
+      <ViewModal
+        open={Boolean(viewingDecision)}
+        onOpenChange={(o) => !o && setViewingDecision(null)}
+        title={viewingDecision?.nothiNo || ""}
+        subtitle={viewingDecision?.subject}
+        badge={viewingDecision ? <StatusPill status={viewingDecision.decision} language={language} /> : undefined}
+        size="lg"
+        footer={
+          viewingDecision && (
+            <>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5 text-primary" />
+                <span>{isBn ? "প্রিন্ট" : "Print"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const found = db.nothis.find((n) => n.id === viewingDecision.nothiId) || null;
+                  setViewingDecision(null);
+                  setViewingNothi(found);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>{isBn ? "সংশ্লিষ্ট নথি দেখুন" : "Open Linked Nothi"}</span>
+                <ArrowRight className="size-3.5" />
+              </button>
+            </>
+          )
+        }
+      >
+        {viewingDecision && (
+          <div className="a4-printable space-y-4 text-xs">
+            <div className="rounded-lg bg-muted/30 border border-border/75 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Decision Date</span>
+                <strong className="tabular-nums">{viewingDecision.decisionDate}</strong>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Approving Authority</span>
+                <strong>{viewingDecision.authority}</strong>
+                <div className="text-[10.5px] text-muted-foreground">{viewingDecision.designation}</div>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Classification</span>
+                <strong className="text-primary">{viewingDecision.securityLevel.replace(/_/g, " ")}</strong>
+              </div>
+            </div>
+            <div className="rounded-lg bg-card border border-border/80 p-4 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                {isBn ? "সিদ্ধান্তের পূর্ণ বিবরণ" : "Recorded Decision Summary"}
+              </span>
+              <p className={`text-xs leading-relaxed ${viewingDecision.masked ? "italic text-muted-foreground" : "text-foreground"}`}>
+                {viewingDecision.summary}
+              </p>
+            </div>
+            <PrintMetaFooter classification={viewingDecision.securityLevel} />
+          </div>
+        )}
+      </ViewModal>
 
       <NothiViewModal
         nothi={viewingNothi}
