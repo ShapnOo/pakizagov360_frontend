@@ -1046,9 +1046,27 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                   if (!d) return null;
                   const masked = isDakMaskedForUser(d, activeRole, profile.postId);
                   return (
-                    <div key={d.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      key={d.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        onClose();
+                        window.history.pushState({}, "", `/e-office/dak/${d.id}`);
+                        window.dispatchEvent(new PopStateEvent("popstate"));
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onClose();
+                          window.history.pushState({}, "", `/e-office/dak/${d.id}`);
+                          window.dispatchEvent(new PopStateEvent("popstate"));
+                        }
+                      }}
+                      className="rounded-md border border-border/70 bg-muted/15 hover:bg-primary/[0.06] px-3 py-2 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
                       <div className="min-w-0">
-                        <div className="font-bold text-primary tabular-nums">
+                        <div className="font-bold text-primary tabular-nums underline decoration-primary/40">
                           {d.diaryNo} <span className="text-[10px] font-semibold text-muted-foreground">• DAK</span>
                         </div>
                         <div className="text-[11px] text-foreground truncate">
@@ -1064,9 +1082,27 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                   );
                 })}
                 {linkedPotros.map((p) => p && (
-                  <div key={p.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    key={p.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      onClose();
+                      window.history.pushState({}, "", `/e-office/potro/${p.id}`);
+                      window.dispatchEvent(new PopStateEvent("popstate"));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onClose();
+                        window.history.pushState({}, "", `/e-office/potro/${p.id}`);
+                        window.dispatchEvent(new PopStateEvent("popstate"));
+                      }
+                    }}
+                    className="rounded-md border border-border/70 bg-muted/15 hover:bg-emerald-500/[0.06] px-3 py-2 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors"
+                  >
                     <div className="min-w-0">
-                      <div className="font-bold text-[#006A4E] dark:text-emerald-400 tabular-nums">
+                      <div className="font-bold text-[#006A4E] dark:text-emerald-400 tabular-nums underline decoration-emerald-500/40">
                         {p.smarokNo || p.id} <span className="text-[10px] font-semibold text-muted-foreground">• {p.potroType}</span>
                       </div>
                       <div className="text-[11px] text-foreground truncate">
