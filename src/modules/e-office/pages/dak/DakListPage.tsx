@@ -134,11 +134,20 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
       label: isBn ? "বিষয় ও প্রেরক" : "Subject & Sender",
       sortable: true,
       accessor: (d) =>
-        d.isSealed && d.assignedPostId !== myPostId && activeRole !== "ADMIN" && activeRole !== "SUPER_ADMIN"
+        d.isSealed &&
+        d.assignedPostId !== myPostId &&
+        !d.ccPostIds.includes(myPostId) &&
+        activeRole !== "ADMIN" &&
+        activeRole !== "SUPER_ADMIN"
           ? "Sealed Confidential Correspondence"
           : d.subject,
       render: (d) => {
-        const masked = d.isSealed && d.assignedPostId !== myPostId && activeRole !== "ADMIN" && activeRole !== "SUPER_ADMIN";
+        const masked =
+          d.isSealed &&
+          d.assignedPostId !== myPostId &&
+          !d.ccPostIds.includes(myPostId) &&
+          activeRole !== "ADMIN" &&
+          activeRole !== "SUPER_ADMIN";
         return (
           <div className="max-w-[270px]">
             <div className={`font-bold truncate ${masked ? "text-amber-700 dark:text-warning italic" : "text-foreground"}`}>
@@ -388,11 +397,16 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
                         toast.error(isBn ? "একজন কর্মকর্তা নির্বাচন করুন।" : "Select an officer first.");
                         return;
                       }
+                      const isAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
                       const eligible = selectedRows.filter(
-                        (d) => d.status !== "CLOSED" && d.status !== "NO_ACTION" && d.status !== "IN_NOTHI",
+                        (d) =>
+                          d.status !== "CLOSED" &&
+                          d.status !== "NO_ACTION" &&
+                          d.status !== "IN_NOTHI" &&
+                          (isAdmin || !d.assignedPostId || d.assignedPostId === myPostId),
                       );
                       if (eligible.length === 0) {
-                        toast.error(isBn ? "নির্বাচিত ডাকগুলো প্রেরণযোগ্য নয়।" : "No eligible open Daks selected.");
+                        toast.error(isBn ? "নির্বাচিত ডাকগুলো প্রেরণযোগ্য নয় বা অনুমতি নেই।" : "No eligible open Daks under your desk selected.");
                         return;
                       }
                       setBulkConfirm({ type: "ASSIGN", rows: eligible, clear: clearSelection });
@@ -405,8 +419,22 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      const eligible = selectedRows.filter((d) => d.status !== "CLOSED");
-                      if (eligible.length === 0) return;
+                      const isAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
+                      const eligible = selectedRows.filter(
+                        (d) =>
+                          d.status !== "CLOSED" &&
+                          d.status !== "NO_ACTION" &&
+                          d.status !== "IN_NOTHI" &&
+                          (isAdmin || d.assignedPostId === myPostId),
+                      );
+                      if (eligible.length === 0) {
+                        toast.error(
+                          isBn
+                            ? "নথিতে যুক্ত বা অন্যের ডাক বাল্ক বন্ধ করা যাবে না।"
+                            : "Cannot bulk close IN_NOTHI Daks or Daks assigned to another desk.",
+                        );
+                        return;
+                      }
                       setBulkConfirm({ type: "CLOSE", rows: eligible, clear: clearSelection });
                     }}
                     className="h-8 px-3 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
