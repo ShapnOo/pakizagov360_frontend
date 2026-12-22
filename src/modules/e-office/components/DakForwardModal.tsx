@@ -32,13 +32,13 @@ export function DakForwardModal({
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
   const recipientOptions = db.postHolders.filter((p) => p.postId !== actor.postId);
 
-  const [toPostId, setToPostId] = useState(recipientOptions[0]?.postId || "");
+  const [toPostId, setToPostId] = useState("");
   const [instruction, setInstruction] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (dak) {
-      setToPostId(recipientOptions[0]?.postId || "");
+      setToPostId("");
       setInstruction("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
