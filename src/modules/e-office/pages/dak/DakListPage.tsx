@@ -567,12 +567,22 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
             );
             setBulkPostId("");
           } else {
+            const nowIso = new Date().toISOString();
+            const diaryRefs = bulkConfirm.rows.map((r) => r.diaryNo).join(", ");
             updateMockDb((curr) =>
               appendAuditLog(
                 {
                   ...curr,
                   daks: curr.daks.map((d) =>
-                    ids.has(d.id) ? { ...d, status: "CLOSED" } : d,
+                    ids.has(d.id)
+                      ? {
+                          ...d,
+                          status: "CLOSED",
+                          closeReason: "Bulk disposed from Dak Queue",
+                          closedByName: actor.nameEn,
+                          closedAt: nowIso,
+                        }
+                      : d,
                   ),
                 },
                 {
@@ -583,12 +593,14 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
                   action: "DAK_BULK_CLOSED",
                   entityType: "DAK",
                   entityRef: `${bulkConfirm.rows.length} Daks`,
-                  summary: `Bulk closed ${bulkConfirm.rows.length} Dak(s).`,
+                  summary: `Bulk closed ${bulkConfirm.rows.length} Dak(s): ${diaryRefs}.`,
                 },
               ),
             );
             toast.success(
-              isBn ? `${bulkConfirm.rows.length} টি ডাক বন্ধ হয়েছে।` : `Closed ${bulkConfirm.rows.length} Dak(s).`,
+              isBn
+                ? `${bulkConfirm.rows.length} টি ডাক বন্ধ হয়েছে (${diaryRefs})।`
+                : `Closed ${bulkConfirm.rows.length} Dak(s): ${diaryRefs}.`,
             );
           }
           bulkConfirm.clear();
