@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { SearchableDropdown } from "@/components/shared/form/FormSelect";
 
 export interface FilterFieldOption {
   value: string;
@@ -39,23 +40,19 @@ export function FilterField({
       </label>
 
       {config.type === "select" ? (
-        <select
+        <SearchableDropdown
+          size="sm"
+          options={config.options || []}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onSelect={onChange}
+          placeholder={config.placeholder || allLabel}
+          clearLabel={config.placeholder || allLabel}
           className={cn(
-            "w-full h-9 px-2.5 rounded-lg border text-[11.5px] font-medium outline-none transition-all cursor-pointer",
             isActive
               ? "bg-primary/[0.04] border-primary/45 text-foreground font-semibold ring-1 ring-primary/15"
-              : "bg-background border-border hover:border-primary/40 text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15",
+              : "bg-background border-border hover:border-primary/40 text-foreground font-medium",
           )}
-        >
-          <option value="">{config.placeholder || allLabel}</option>
-          {config.options?.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        />
       ) : (
         <input
           type={config.type}
