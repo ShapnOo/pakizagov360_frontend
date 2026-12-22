@@ -74,6 +74,14 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
 
   const handleSaveDispatch = () => {
     if (!editing) return;
+    if (editing.status === "DELIVERED") {
+      toast.error(
+        isBn
+          ? "ইতোমধ্যে ডেলিভারি নিশ্চিত হওয়া রেকর্ড পরিবর্তন করা যাবে না।"
+          : "Cannot modify dispatch log: this item is already marked Delivered.",
+      );
+      return;
+    }
     if (channel !== "EMAIL" && !trackingNo.trim()) {
       toast.error(
         isBn
@@ -347,7 +355,13 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
 
       <ViewModal
         open={Boolean(selected)}
-        onOpenChange={(o) => !o && setSelected(null)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setSelected(null);
+            setReceiverName("");
+            setFailureReason("");
+          }
+        }}
         title={selected?.smarokNo || ""}
         subtitle={selected?.subject}
         badge={selected ? <StatusPill status={selected.status} language={language} /> : undefined}
