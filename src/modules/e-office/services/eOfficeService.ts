@@ -362,6 +362,7 @@ export async function addNoteAndActOnNothi(params: {
 export async function closeNothi(
   nothiId: string,
   actor: PostHolder,
+  reason?: string,
 ): Promise<{ ok: boolean; error?: string }> {
   await delay();
   const db = getMockDb();
@@ -387,12 +388,23 @@ export async function closeNothi(
     return { ok: false, error: "Cannot close Nothi: a pending Draft/Approval Potro exists." };
   }
 
+  const nowIso = new Date().toISOString();
+  const trimmedReason = reason?.trim() || "Closed after completion of action.";
   updateMockDb((curr) =>
     appendAuditLog(
       {
         ...curr,
         nothis: curr.nothis.map((n) =>
-          n.id === nothiId ? { ...n, status: "CLOSED", lastMovedAt: new Date().toISOString() } : n,
+          n.id === nothiId
+            ? {
+                ...n,
+                status: "CLOSED",
+                lastMovedAt: nowIso,
+                closeReason: trimmedReason,
+                closedByName: actor.nameEn,
+                closedAt: nowIso,
+              }
+            : n,
         ),
       },
       {
@@ -403,7 +415,7 @@ export async function closeNothi(
         action: "NOTHI_CLOSED",
         entityType: "NOTHI",
         entityRef: nothi.nothiNo,
-        summary: `Closed Nothi ${nothi.nothiNo}.`,
+        summary: `Closed Nothi ${nothi.nothiNo}: ${trimmedReason}`,
       },
     ),
   );
