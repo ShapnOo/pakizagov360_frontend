@@ -1,6 +1,7 @@
 import { toBanglaDate } from "@/lib/formatters/banglaDate";
 import { calculateServiceFee } from "../utils/feeCalculator";
 import { addWorkingDays } from "../utils/slaWorkingDays";
+import { canTransition, isTerminalStatus } from "../utils/transitionGuard";
 import {
   formatCertificateNo,
   formatDemandNoteNo,
@@ -163,6 +164,45 @@ export function transitionApplication(params: {
   const target = db.applications.find((a) => a.id === params.applicationId);
   if (!target) return { ok: false, error: "Application not found." };
 
+  const check = canTransition(target.status, params.toStatus);
+  if (!check.ok) return check;
+
+  const service = db.services.find((s) => s.id === target.serviceId);
+  if (
+    params.toStatus === "AWAITING_APPROVAL" &&
+    service?.inspectionRequired &&
+    !target.inspectionReport
+  ) {
+    return {
+      ok: false,
+      error: "Field inspection report is required before forwarding for approval.",
+    };
+  }
+  if (
+    params.toStatus === "AWAITING_APPROVAL" &&
+    target.inspectionReport?.recommendation === "NOT_RECOMMENDED" &&
+    params.remark.trim().length < 10
+  ) {
+    return {
+      ok: false,
+      error: "Override justification (min 10 chars) is required to forward a NOT_RECOMMENDED case.",
+    };
+  }
+  if (params.toStatus === "APPROVED") {
+    const unpaidUpfront = db.payments.some(
+      (p) =>
+        p.applicationId === target.id &&
+        p.stage === "APPLICATION_FEE" &&
+        p.status === "PENDING",
+    );
+    if (unpaidUpfront) {
+      return {
+        ok: false,
+        error: "Cannot approve while application fee payment is still pending.",
+      };
+    }
+  }
+
   const now = new Date().toISOString();
   const pauseSla = params.toStatus === "QUERY_SENT";
 
@@ -253,6 +293,15 @@ export function issueDemandNote(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Cannot issue a Demand Note on a ${app.status} application.` };
+  }
+  const hasPendingDn = db.payments.some(
+    (p) => p.applicationId === app.id && p.stage === "DEMAND_NOTE" && p.status === "PENDING",
+  );
+  if (hasPendingDn) {
+    return { ok: false, error: "A pending Demand Note already exists for this application." };
+  }
   const service = db.services.find((s) => s.id === app.serviceId);
   if (!service) return { ok: false, error: "Service not found." };
 
@@ -334,6 +383,17 @@ export function recordMockPayment(params: {
   const db = getCspDb();
   const pay = db.payments.find((p) => p.id === params.paymentId);
   if (!pay) return { ok: false, error: "Payment record not found." };
+  if (pay.status === "PAID") {
+    return { ok: false, error: "This payment record has already been paid." };
+  }
+  if (
+    params.transactionRef &&
+    db.payments.some(
+      (p) => p.id !== pay.id && p.transactionRef === params.transactionRef?.trim(),
+    )
+  ) {
+    return { ok: false, error: "Duplicate transaction reference detected." };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -417,6 +477,15 @@ export function issueCspCertificate(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (app.status !== "APPROVED") {
+    return { ok: false, error: "Certificate can only be issued for APPROVED applications." };
+  }
+  const dupCert = db.certificates.some(
+    (c) => c.applicationId === app.id && c.status === "VALID",
+  );
+  if (dupCert) {
+    return { ok: false, error: "A VALID certificate already exists for this application. Use Reissue instead." };
+  }
   const service = db.services.find((s) => s.id === app.serviceId);
   if (!service) return { ok: false, error: "Service not found." };
 
