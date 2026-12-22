@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BellRing,
@@ -56,7 +56,16 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
   const { db } = useEOfficeDb();
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [viewingPotro, setViewingPotro] = useState<PotroItem | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openId = new URLSearchParams(window.location.search).get("openId");
+    if (!openId) return;
+    const found = db.potros.find((p) => p.id === openId);
+    if (found) setViewingPotro(found);
+  }, [db.potros]);
   const [showReturnForm, setShowReturnForm] = useState(false);
+  const [reviewActionMode, setReviewActionMode] = useState<"RETURN" | "REJECT" | null>(null);
   const [returnReason, setReturnReason] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<{
     type: "APPROVE" | "JARI";
@@ -93,11 +102,17 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
   }, [baseRows, filters]);
 
   const handleIssueJari = async (potro: PotroItem) => {
-    if (!canDecidePotro) {
+    if (
+      !canDecidePotro ||
+      (activeRole !== "SUPER_ADMIN" &&
+        activeRole !== "ADMIN" &&
+        potro.signatoryPostId &&
+        potro.signatoryPostId !== actor.postId)
+    ) {
       toast.error(
         isBn
-          ? "আপনার রোলের পত্রজারি করার অনুমতি নেই।"
-          : "Your role is not authorized to issue (Jari) official letters.",
+          ? "শুধুমাত্র স্বাক্ষরকারী কর্মকর্তা বা অ্যাডমিন এই পত্র জারি করতে পারবেন।"
+          : "Only the designated Signatory or Admin can issue (Jari) this letter.",
       );
       return;
     }
@@ -176,17 +191,18 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
   };
 
   const handleReturnDraft = (potro: PotroItem) => {
-    if (!canDecidePotro) {
+    if (!canDecidePotro || !isAssignedApprover(potro)) {
       toast.error(
         isBn
-          ? "আপনার রোলের খসড়া ফেরত পাঠানোর অনুমতি নেই।"
-          : "Your role is not authorized to return Potro drafts.",
+          ? "আপনি এই খসড়া ফেরত পাঠানোর অনুমোদিত কর্মকর্তা নন।"
+          : "Only the designated approver or Admin can return this draft.",
       );
       return;
     }
     if (potro.status !== "AWAITING_APPROVAL") return;
-    if (!showReturnForm) {
+    if (!showReturnForm || reviewActionMode !== "RETURN") {
       setShowReturnForm(true);
+      setReviewActionMode("RETURN");
       return;
     }
     const trimmed = returnReason.trim();
@@ -224,16 +240,17 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
     );
     setViewingPotro(updated);
     setShowReturnForm(false);
+    setReviewActionMode(null);
     setReturnReason("");
     toast.info(isBn ? "খসড়া সংশোধনের জন্য ফেরত পাঠানো হয়েছে।" : "Draft returned for revision.");
   };
 
   const handleRejectDraft = (potro: PotroItem) => {
-    if (!canDecidePotro) {
+    if (!canDecidePotro || !isAssignedApprover(potro)) {
       toast.error(
         isBn
-          ? "আপনার রোলের খসড়া বাতিল করার অনুমতি নেই।"
-          : "Your role is not authorized to reject Potro drafts.",
+          ? "আপনি এই খসড়া বাতিল করার অনুমোদিত কর্মকর্তা নন।"
+          : "Only the designated approver or Admin can reject this draft.",
       );
       return;
     }
@@ -246,8 +263,9 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       );
       return;
     }
-    if (!showReturnForm) {
+    if (!showReturnForm || reviewActionMode !== "REJECT") {
       setShowReturnForm(true);
+      setReviewActionMode("REJECT");
       return;
     }
     const trimmed = returnReason.trim();
@@ -592,32 +610,32 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                 <>
                   <button
                     type="button"
-                    disabled={!canDecidePotro}
+                    disabled={!canDecidePotro || !isAssignedApprover(viewingPotro)}
                     onClick={() => handleReturnDraft(viewingPotro)}
                     className="h-9 px-3.5 rounded-lg border border-amber-500/35 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <RotateCcw className="size-3.5" />
                     <span>
-                      {showReturnForm
+                      {showReturnForm && reviewActionMode === "RETURN"
                         ? isBn ? "ফেরত নিশ্চিত করুন" : "Confirm Return"
                         : isBn ? "ফেরত পাঠান" : "Return"}
                     </span>
                   </button>
                   <button
                     type="button"
-                    disabled={!canDecidePotro || viewingPotro.createdByPostId === actor.postId}
+                    disabled={!canDecidePotro || !isAssignedApprover(viewingPotro) || viewingPotro.createdByPostId === actor.postId}
                     onClick={() => handleRejectDraft(viewingPotro)}
                     className="h-9 px-3.5 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <span>
-                      {showReturnForm
+                      {showReturnForm && reviewActionMode === "REJECT"
                         ? isBn ? "বাতিল নিশ্চিত" : "Confirm Reject"
                         : isBn ? "বাতিল" : "Reject"}
                     </span>
                   </button>
                   <button
                     type="button"
-                    disabled={!canDecidePotro || viewingPotro.createdByPostId === actor.postId}
+                    disabled={!canDecidePotro || !isAssignedApprover(viewingPotro) || viewingPotro.createdByPostId === actor.postId}
                     title={
                       !canDecidePotro
                         ? isBn
