@@ -95,6 +95,8 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const [dNothiMode, setDNothiMode] = useState<"INTEGRATE" | "STANDALONE">(db.dNothiConfig.mode);
   const [dNothiEndpoint, setDNothiEndpoint] = useState(db.dNothiConfig.endpoint);
   const [testingConn, setTestingConn] = useState(false);
+  const [sealPreview, setSealPreview] = useState<string | null>(null);
+  const [sigPreview, setSigPreview] = useState<string | null>(null);
 
   const meta = MODE_META[mode];
 
@@ -193,15 +195,14 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
           ...curr.dNothiConfig,
           mode: dNothiMode,
           endpoint: dNothiEndpoint,
-          lastSyncAt: new Date().toISOString(),
         },
       }));
       toast.success(
         isBn
-          ? "ডি-নথি গেটওয়ে সংযোগ সফল হয়েছে (মক)।"
-          : "D-Nothi gateway connection verified (mock).",
+          ? "ডি-নথি কনফিগারেশন যাচাই হয়েছে (মক — কোনো লাইভ সিঙ্ক হয়নি)।"
+          : "D-Nothi configuration checked (mock only — no live sync performed).",
       );
-    }, 550);
+    }, 450);
   };
 
   return (
@@ -500,6 +501,29 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
               <button
                 type="button"
                 onClick={() => {
+                  const invalid = chains.find(
+                    (ch) => ch.steps.length === 0 || !ch.steps.some((s) => s.canApprove),
+                  );
+                  if (invalid) {
+                    toast.error(
+                      isBn
+                        ? `"${invalid.nameBn}" ক্রমে অন্তত একজন অনুমোদনকারী (Can Approve) থাকতে হবে।`
+                        : `Chain "${invalid.nameEn}" must include at least one Approver (Can Approve) step.`,
+                    );
+                    return;
+                  }
+                  const hasDup = chains.find((ch) => {
+                    const ids = ch.steps.map((s) => s.postId);
+                    return new Set(ids).size !== ids.length;
+                  });
+                  if (hasDup) {
+                    toast.error(
+                      isBn
+                        ? `"${hasDup.nameBn}" ক্রমে একই কর্মকর্তা দুবার থাকতে পারবেন না।`
+                        : `Chain "${hasDup.nameEn}" contains duplicate officers.`,
+                    );
+                    return;
+                  }
                   updateMockDb((curr) =>
                     appendAuditLog(
                       { ...curr, approvalChains: chains },
@@ -510,17 +534,17 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                         actorDesignation: profile.designationEn,
                         action: "APPROVAL_CHAIN_UPDATED",
                         entityType: "SETTINGS",
-                        entityRef: chains[0]?.id || "CHAIN",
-                        summary: `Saved approval chain with ${chains[0]?.steps.length || 0} step(s).`,
+                        entityRef: `${chains.length} chains`,
+                        summary: `Saved ${chains.length} approval chain(s).`,
                       },
                     ),
                   );
-                  toast.success(isBn ? "অনুমোদন ক্রম সংরক্ষিত হয়েছে।" : "Approval chain saved.");
+                  toast.success(isBn ? "অনুমোদন ক্রম সংরক্ষিত হয়েছে।" : "Approval chains saved.");
                 }}
                 className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Save className="size-3.5" />
-                <span>{isBn ? "ক্রম সংরক্ষণ" : "Save Chain"}</span>
+                <span>{isBn ? "ক্রম সংরক্ষণ" : "Save Chains"}</span>
               </button>
             </div>
 
@@ -530,11 +554,32 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                   <div className="font-extrabold text-xs text-foreground">
                     {isBn ? chain.nameBn : chain.nameEn}
                   </div>
-                  {chain.isDefault && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-[#006A4E] dark:text-emerald-400 text-[10px] font-bold">
-                      {isBn ? "ডিফল্ট ক্রম" : "Default Chain"}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={chain.appliesTo || "ALL"}
+                      onChange={(e) =>
+                        setChains((prev) =>
+                          prev.map((ch, idx) =>
+                            idx === cIdx
+                              ? { ...ch, appliesTo: e.target.value as "ALL" | "NOTHI" | "POTRO" | "URGENT" }
+                              : ch,
+                          ),
+                        )
+                      }
+                      aria-label="Chain applies to"
+                      className="h-7 px-2 rounded-md bg-card border border-border text-[10.5px] font-bold outline-none focus:border-primary"
+                    >
+                      <option value="ALL">{isBn ? "সব নথি ও পত্র" : "All Nothi & Potro"}</option>
+                      <option value="NOTHI">{isBn ? "শুধু নথি" : "Nothi Only"}</option>
+                      <option value="POTRO">{isBn ? "শুধু পত্র" : "Potro Only"}</option>
+                      <option value="URGENT">{isBn ? "জরুরি / অতি জরুরি" : "Urgent / Top Priority"}</option>
+                    </select>
+                    {chain.isDefault && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-[#006A4E] dark:text-emerald-400 text-[10px] font-bold">
+                        {isBn ? "ডিফল্ট ক্রম" : "Default"}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -555,14 +600,14 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                               {step.canApprove ? (isBn ? " • অনুমোদনকারী" : " • Approver") : ""}
                             </div>
                           </div>
-                          {cIdx === 0 && chain.steps.length > 1 && (
+                          {chain.steps.length > 1 && (
                             <button
                               type="button"
                               aria-label="Remove step"
                               onClick={() =>
                                 setChains((prev) =>
                                   prev.map((ch, idx) =>
-                                    idx === 0
+                                    idx === cIdx
                                       ? {
                                           ...ch,
                                           steps: ch.steps
@@ -587,66 +632,68 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                   })}
                 </div>
 
-                {cIdx === 0 && (
-                  <div className="pt-2 border-t border-border/60 flex flex-wrap items-center gap-2">
-                    <select
-                      value={newStepPostId}
-                      onChange={(e) => setNewStepPostId(e.target.value)}
-                      aria-label="Select officer for step"
-                      className="h-8.5 px-2.5 rounded-lg bg-card border border-border text-xs font-semibold outline-none focus:border-primary"
-                    >
-                      <option value="">{isBn ? "পদ/কর্মকর্তা নির্বাচন..." : "Select post to add..."}</option>
-                      {db.postHolders.map((p) => (
-                        <option key={p.postId} value={p.postId}>
-                          {isBn ? `${p.nameBn} (${p.designationBn})` : `${p.nameEn} (${p.designationEn})`}
-                        </option>
-                      ))}
-                    </select>
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newStepCanApprove}
-                        onChange={(e) => setNewStepCanApprove(e.target.checked)}
-                        className="accent-primary"
-                      />
-                      <span>{isBn ? "অনুমোদন ক্ষমতা" : "Can Approve"}</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newStepPostId) {
-                          toast.error(isBn ? "কর্মকর্তা নির্বাচন করুন।" : "Select an officer first.");
-                          return;
-                        }
-                        const ph = db.postHolders.find((p) => p.postId === newStepPostId);
-                        setChains((prev) =>
-                          prev.map((ch, idx) =>
-                            idx === 0
-                              ? {
-                                  ...ch,
-                                  steps: [
-                                    ...ch.steps,
-                                    {
-                                      order: ch.steps.length + 1,
-                                      postId: newStepPostId,
-                                      roleLabel: ph?.designationEn || "Reviewer",
-                                      canApprove: newStepCanApprove,
-                                    },
-                                  ],
-                                }
-                              : ch,
-                          ),
-                        );
-                        setNewStepPostId("");
-                        setNewStepCanApprove(false);
-                      }}
-                      className="h-8.5 px-3 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                    >
-                      <Plus className="size-3.5" />
-                      <span>{isBn ? "ধাপ যোগ করুন" : "Add Step"}</span>
-                    </button>
-                  </div>
-                )}
+                <div className="pt-2 border-t border-border/60 flex flex-wrap items-center gap-2">
+                  <select
+                    value={newStepPostId}
+                    onChange={(e) => setNewStepPostId(e.target.value)}
+                    aria-label="Select officer for step"
+                    className="h-8.5 px-2.5 rounded-lg bg-card border border-border text-xs font-semibold outline-none focus:border-primary"
+                  >
+                    <option value="">{isBn ? "পদ/কর্মকর্তা নির্বাচন..." : "Select post to add..."}</option>
+                    {db.postHolders.map((p) => (
+                      <option key={p.postId} value={p.postId}>
+                        {isBn ? `${p.nameBn} (${p.designationBn})` : `${p.nameEn} (${p.designationEn})`}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newStepCanApprove}
+                      onChange={(e) => setNewStepCanApprove(e.target.checked)}
+                      className="accent-primary"
+                    />
+                    <span>{isBn ? "অনুমোদন ক্ষমতা" : "Can Approve"}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newStepPostId) {
+                        toast.error(isBn ? "কর্মকর্তা নির্বাচন করুন।" : "Select an officer first.");
+                        return;
+                      }
+                      if (chain.steps.some((s) => s.postId === newStepPostId)) {
+                        toast.error(isBn ? "এই কর্মকর্তা ইতোমধ্যে এই ক্রমে আছেন।" : "This officer is already in this chain.");
+                        return;
+                      }
+                      const ph = db.postHolders.find((p) => p.postId === newStepPostId);
+                      setChains((prev) =>
+                        prev.map((ch, idx) =>
+                          idx === cIdx
+                            ? {
+                                ...ch,
+                                steps: [
+                                  ...ch.steps,
+                                  {
+                                    order: ch.steps.length + 1,
+                                    postId: newStepPostId,
+                                    roleLabel: ph?.designationEn || "Reviewer",
+                                    canApprove: newStepCanApprove,
+                                  },
+                                ],
+                              }
+                            : ch,
+                        ),
+                      );
+                      setNewStepPostId("");
+                      setNewStepCanApprove(false);
+                    }}
+                    className="h-8.5 px-3 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Plus className="size-3.5" />
+                    <span>{isBn ? "ধাপ যোগ করুন" : "Add Step"}</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -679,23 +726,75 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
       )}
 
       {mode === "LETTERHEAD" && (
-        <div className="rounded-2xl bg-white text-slate-900 border border-slate-200 p-8 shadow-sm max-w-2xl space-y-4 text-center">
-          <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-16 mx-auto object-contain" />
-          <div className="text-base font-extrabold">
-            {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
-          </div>
-          <div className="text-xs font-semibold text-slate-600">
-            {isBn ? "জনপ্রশাসন মন্ত্রণালয় • প্রশাসন অনুবিভাগ" : "Ministry of Public Administration • Administration Wing"}
-          </div>
-          <div className="pt-4 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
-            <ShieldCheck className="size-3.5 text-[#006A4E]" />
-            <span>Official crest loaded from /images/bangladesh-gov-logo.png</span>
+        <div className="space-y-4 max-w-3xl">
+          <div className="rounded-lg bg-white text-slate-900 border border-slate-200 p-8 shadow-sm space-y-4 text-center">
+            <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-16 mx-auto object-contain" />
+            <div className="text-base font-extrabold">
+              {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+            </div>
+            <div className="text-xs font-semibold text-slate-600">
+              {isBn ? "জনপ্রশাসন মন্ত্রণালয় • প্রশাসন অনুবিভাগ" : "Ministry of Public Administration • Administration Wing"}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200 text-xs">
+              <div className="rounded-lg border border-dashed border-slate-300 p-4 space-y-2">
+                <div className="font-bold text-slate-700">{isBn ? "দাপ্তরিক সিল প্রিভিউ" : "Official Seal Preview"}</div>
+                {sealPreview ? (
+                  <img src={sealPreview} alt="Seal preview" className="h-14 mx-auto object-contain" />
+                ) : (
+                  <div className="text-[11px] text-slate-400">{isBn ? "কোনো সিল আপলোড করা হয়নি" : "No seal image uploaded"}</div>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  aria-label="Upload official seal"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setSealPreview(URL.createObjectURL(f));
+                  }}
+                  className="text-[10.5px] mx-auto block"
+                />
+              </div>
+              <div className="rounded-lg border border-dashed border-slate-300 p-4 space-y-2">
+                <div className="font-bold text-slate-700">{isBn ? "স্বাক্ষর প্রিভিউ (মক)" : "Soft Signature Preview"}</div>
+                {sigPreview ? (
+                  <img src={sigPreview} alt="Signature preview" className="h-14 mx-auto object-contain" />
+                ) : (
+                  <div className="text-[11px] text-slate-400">{isBn ? "কোনো স্বাক্ষর আপলোড করা হয়নি" : "No signature image uploaded"}</div>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  aria-label="Upload soft signature"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setSigPreview(URL.createObjectURL(f));
+                  }}
+                  className="text-[10.5px] mx-auto block"
+                />
+              </div>
+            </div>
+            <div className="pt-3 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+              <ShieldCheck className="size-3.5 text-[#006A4E]" />
+              <span>
+                {isBn
+                  ? "ICT Act 2006 অনুযায়ী বৈধ ডিজিটাল স্বাক্ষরের জন্য ব্যাকএন্ড CA সার্টিফিকেট (PKI) প্রয়োজন।"
+                  : "Local preview only — legally binding digital signatures under ICT Act 2006 require backend CA certificate (PKI)."}
+              </span>
+            </div>
           </div>
         </div>
       )}
 
       {mode === "D_NOTHI" && (
         <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-4 max-w-2xl">
+          <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-foreground leading-relaxed">
+            <strong className="block mb-0.5">
+              {isBn ? "ডি-নথি API সীমাবদ্ধতা (স্বচ্ছতা নোট)" : "D-Nothi Integration Scope Notice"}
+            </strong>
+            {isBn
+              ? "অফিসিয়াল ডি-নথি ইন্টিগ্রেশন API কেবল ডাক জমা, পুনঃজমা, ট্র্যাকিং ও ফিডব্যাক সমর্থন করে — নথি সিঙ্ক বা আউটবাউন্ড পত্রজারি API দ্বারা সমর্থিত নয়।"
+              : "Official D-Nothi Integration API supports Dak submit, resubmit, tracking, and feedback only. Full Nothi sync and outbound Potro dispatch are NOT supported via API."}
+          </div>
           <FormSelect
             label="Integration Mode"
             value={dNothiMode}
