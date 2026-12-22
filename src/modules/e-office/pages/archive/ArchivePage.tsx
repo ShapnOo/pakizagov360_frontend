@@ -53,7 +53,7 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
   const { db } = useEOfficeDb();
 
   const [classifying, setClassifying] = useState<NothiItem | null>(null);
-  const [retentionClass, setRetentionClass] = useState<RetentionClass>("CLASS_C");
+  const [retentionClass, setRetentionClass] = useState<RetentionClass | "">("");
   const [recordRoom, setRecordRoom] = useState("");
   const [almirahNo, setAlmirahNo] = useState("");
   const [shelfNo, setShelfNo] = useState("");
@@ -139,6 +139,10 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
 
   const handleClassify = () => {
     if (!classifying) return;
+    if (!retentionClass) {
+      toast.error(isBn ? "সংরক্ষণ শ্রেণি নির্বাচন করুন।" : "Please select a Retention Class.");
+      return;
+    }
     if (!recordRoom.trim() || !almirahNo.trim() || !shelfNo.trim() || !bundleNo.trim()) {
       toast.error(
         isBn
@@ -216,6 +220,14 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
         isBn
           ? "দুইজন অনুমোদনকারী ভিন্ন কর্মকর্তা হতে হবে।"
           : "Approver 1 and Approver 2 must be different officers.",
+      );
+      return;
+    }
+    if (approver1PostId === profile.postId || approver2PostId === profile.postId) {
+      toast.error(
+        isBn
+          ? "প্রস্তাবকারী নিজে অনুমোদনকারী হতে পারবেন না।"
+          : "Segregation of duties: proposer cannot be selected as an approver.",
       );
       return;
     }
@@ -357,6 +369,14 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
       return;
     }
 
+    if (!isSuper && activeRole !== "ADMIN" && activeRole !== "AUTH") {
+      toast.error(
+        isBn
+          ? "চূড়ান্ত বিনষ্টকরণের ক্ষমতা শুধুমাত্র অ্যাডমিন বা অনুমোদনকারী কর্তৃপক্ষের।"
+          : "Only Super Admin, Admin, or Approving Authority can execute final destruction.",
+      );
+      return;
+    }
     // Final execution: transition certificate to COMPLETED and linked archives to DESTROYED
     updateMockDb((curr) =>
       appendAuditLog(
@@ -512,7 +532,7 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                   icon: Archive,
                   onClick: () => {
                     setClassifying(n);
-                    setRetentionClass(n.retentionClass || "CLASS_C");
+                    setRetentionClass(n.retentionClass || "");
                     setRecordRoom("");
                     setAlmirahNo("");
                     setShelfNo("");
@@ -809,10 +829,18 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             required
             value={retentionClass}
             onChange={(e) => setRetentionClass(e.target.value as RetentionClass)}
-            options={Object.entries(RETENTION_META).map(([k, v]) => ({
-              value: k,
-              label: isBn ? v.labelBn : v.labelEn,
-            }))}
+            options={Object.entries(RETENTION_META).map(([k, v]) => {
+              const yrs = getRetYears(k as RetentionClass);
+              return {
+                value: k,
+                label:
+                  k === "CLASS_A"
+                    ? isBn ? v.labelBn : v.labelEn
+                    : isBn
+                      ? `${v.labelBn.split("(")[0].trim()} (${yrs} বছর)`
+                      : `${v.labelEn.split("(")[0].trim()} (${yrs} Years)`,
+              };
+            })}
           />
           <div className="grid grid-cols-2 gap-3">
             <FormInput label={isBn ? "রেকর্ড রুম" : "Record Room"} value={recordRoom} onChange={(e) => setRecordRoom(e.target.value)} />
