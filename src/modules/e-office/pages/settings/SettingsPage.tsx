@@ -206,6 +206,14 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   };
 
   const handleTestDNothi = () => {
+    if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+      toast.error(
+        isBn
+          ? "শুধুমাত্র অ্যাডমিন ডি-নথি সেটিংস পরিবর্তন করতে পারবেন।"
+          : "Permission denied: only Admin can update D-Nothi settings.",
+      );
+      return;
+    }
     const trimmedUrl = dNothiEndpoint.trim();
     if (dNothiMode === "INTEGRATE" && !/^https?:\/\/\S+$/i.test(trimmedUrl)) {
       toast.error(
