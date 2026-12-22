@@ -73,6 +73,10 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
   }, [rows, filters]);
 
   const handleSaveDispatch = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল প্রেরণ তথ্য পরিবর্তন করতে পারবেন না।" : "Read-only role: Auditors cannot update dispatch logs.");
+      return;
+    }
     if (!editing) return;
     if (editing.status === "DELIVERED") {
       toast.error(
@@ -130,6 +134,10 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
   };
 
   const handleMarkDelivered = (row: DispatchRow) => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল ডেলিভারি নিশ্চিত করতে পারবেন না।" : "Read-only role: Auditors cannot mark deliveries.");
+      return;
+    }
     if (!receiverName.trim()) {
       toast.error(isBn ? "প্রাপক / গ্রহণকারীর নাম লিখুন।" : "Please enter receiver name for acknowledgement.");
       return;
@@ -180,6 +188,10 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
   };
 
   const handleMarkFailed = (row: DispatchRow) => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল ব্যর্থ চিহ্নিত করতে পারবেন না।" : "Read-only role: Auditors cannot mark deliveries.");
+      return;
+    }
     if (!failureReason.trim()) {
       toast.error(isBn ? "ব্যর্থতার কারণ লিখুন।" : "Please enter a failure reason.");
       return;
