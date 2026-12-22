@@ -11,7 +11,6 @@ import {
   Send,
   ShieldAlert,
   Trash2,
-  Upload,
   UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +39,7 @@ import { DynamicFormRenderer } from "../../components/shared/DynamicFormRenderer
 import { MaskedValue } from "../../components/shared/MaskedValue";
 import { QrCodeDisplay } from "../../components/shared/QrCodeDisplay";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
+import { FileUploadPicker } from "../../components/shared/FileUploadPicker";
 import type {
   CitizenProfile,
   PaymentMethod,
@@ -153,6 +153,11 @@ export function AssistedCounterPage({
   >({});
   const [uploadedDocs, setUploadedDocs] = useState<UploadedDocItem[]>([]);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  // Phase 11: Representative / UDC Operator Mode
+  const [intakeChannel, setIntakeChannel] = useState<"COUNTER" | "REPRESENTATIVE">("COUNTER");
+  const [repName, setRepName] = useState("");
+  const [repNid, setRepNid] = useState("");
+  const [operatorDeclared, setOperatorDeclared] = useState(false);
 
   // --- DRAFTS mode state ---
   const [deleteDraft, setDeleteDraft] = useState<ServiceApplication | null>(
@@ -282,27 +287,6 @@ export function AssistedCounterPage({
     setStep((s) => Math.min(3, s + 1));
   };
 
-  const handleMockUpload = (checklistItemId: string, documentName: string) => {
-    const now = new Date().toISOString();
-    setUploadedDocs((prev) => {
-      const rest = prev.filter((d) => d.checklistItemId !== checklistItemId);
-      return [
-        ...rest,
-        {
-          checklistItemId,
-          documentName,
-          fileName: `${documentName.replace(/[^a-zA-Z0-9]+/g, "_")}.pdf`,
-          mimeType: "application/pdf",
-          sizeBytes: 245760,
-          url: "#mock-pdf",
-          uploadedAt: now,
-          verificationStatus: "PENDING",
-        },
-      ];
-    });
-    toast.success(`Attached "${documentName}" (demo PDF).`);
-  };
-
   const handleSaveDraft = () => {
     if (isReadOnly) {
       toast.error("Viewer/Auditor role is read-only.");
@@ -382,6 +366,14 @@ export function AssistedCounterPage({
       toast.error("Please complete required fields before submitting.");
       return;
     }
+    if (intakeChannel === "REPRESENTATIVE" && (!repName.trim() || repNid.trim().length < 10)) {
+      toast.error("Representative name and valid NID are required in Representative mode.");
+      return;
+    }
+    if (!operatorDeclared) {
+      toast.error("Please confirm the Operator Declaration before submitting.");
+      return;
+    }
     const res = submitCitizenApplication({
       serviceId,
       citizenId: selectedCitizenId || `walkin-${Date.now()}`,
@@ -389,11 +381,14 @@ export function AssistedCounterPage({
       applicantMobile: applicantMobile.trim(),
       applicantNid: applicantNid.trim(),
       serviceArea: { division, district, zone, ward },
-      purpose: purpose.trim(),
+      purpose:
+        intakeChannel === "REPRESENTATIVE"
+          ? `${purpose.trim()} [Filed via Representative: ${repName.trim()}]`
+          : purpose.trim(),
       deliveryMethod,
       formValues,
       documents: uploadedDocs,
-      channel: "COUNTER",
+      channel: intakeChannel,
     });
 
     if (!res.ok || !res.application) {
@@ -966,40 +961,26 @@ export function AssistedCounterPage({
                     (u) => u.checklistItemId === doc.id,
                   );
                   return (
-                    <div
+                    <FileUploadPicker
                       key={doc.id}
-                      className="rounded-lg border border-border/80 bg-background p-3 flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-foreground">
-                          {isBn ? doc.nameBn : doc.nameEn}
-                          {doc.required && (
-                            <span className="text-destructive ml-1">*</span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {doc.allowedTypes}
-                          {attached && (
-                            <span className="ml-2 text-success font-semibold">
-                              • Attached: {attached.fileName}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleMockUpload(
-                            doc.id,
-                            isBn ? doc.nameBn : doc.nameEn,
-                          )
-                        }
-                        className="h-8 px-3 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Upload className="size-3.5" />
-                        {attached ? "Replace" : "Attach Scan"}
-                      </button>
-                    </div>
+                      checklistItemId={doc.id}
+                      documentName={isBn ? doc.nameBn : doc.nameEn}
+                      required={doc.required}
+                      allowedTypes={doc.allowedTypes}
+                      maxSizeMb={doc.maxSizeMb}
+                      currentFile={attached}
+                      onUpload={(uploaded) =>
+                        setUploadedDocs((prev) => [
+                          ...prev.filter((d) => d.checklistItemId !== doc.id),
+                          uploaded,
+                        ])
+                      }
+                      onRemove={() =>
+                        setUploadedDocs((prev) =>
+                          prev.filter((d) => d.checklistItemId !== doc.id),
+                        )
+                      }
+                    />
                   );
                 })}
               </div>
@@ -1052,34 +1033,75 @@ export function AssistedCounterPage({
           )}
 
           {step === 3 && selectedService && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="rounded-lg border border-border p-4 space-y-2">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                  Citizen & Intake Details
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-lg border border-border p-4 space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                    Citizen & Intake Details
+                  </div>
+                  <div><strong>Name:</strong> {applicantName}</div>
+                  <div><strong>Mobile:</strong> {applicantMobile}</div>
+                  <div><strong>NID:</strong> <MaskedValue value={applicantNid} kind="NID" canReveal /></div>
+                  <div><strong>Area:</strong> {ward}, {zone}, {district}, {division}</div>
+                  <div><strong>Delivery:</strong> {deliveryMethod}</div>
+                  <div><strong>Purpose:</strong> {purpose}</div>
                 </div>
-                <div><strong>Name:</strong> {applicantName}</div>
-                <div><strong>Mobile:</strong> {applicantMobile}</div>
-                <div><strong>NID:</strong> <MaskedValue value={applicantNid} kind="NID" canReveal /></div>
-                <div><strong>Area:</strong> {ward}, {zone}, {district}, {division}</div>
-                <div><strong>Delivery:</strong> {deliveryMethod}</div>
-                <div><strong>Purpose:</strong> {purpose}</div>
+                <div className="rounded-lg border border-border p-4 space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                    Service & Fee Summary
+                  </div>
+                  <div><strong>Service:</strong> {isBn ? selectedService.nameBn : selectedService.nameEn}</div>
+                  <div><strong>SLA:</strong> {selectedService.slaWorkingDays} working days</div>
+                  <div><strong>Attached Docs:</strong> {uploadedDocs.length} / {selectedService.documentChecklist.length}</div>
+                  <div>
+                    <strong>Payable Total:</strong>{" "}
+                    <span className="text-primary font-extrabold">
+                      ৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground pt-1">
+                    Submitting will auto-create a linked e-Office Dak entry and open the printable Acknowledgement Slip.
+                  </div>
+                </div>
               </div>
-              <div className="rounded-lg border border-border p-4 space-y-2">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                  Service & Fee Summary
+
+              <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-extrabold text-primary">Filing Mode:</span>
+                  <button
+                    type="button"
+                    onClick={() => setIntakeChannel("COUNTER")}
+                    className={`h-7 px-3 rounded-full text-[11px] font-bold cursor-pointer ${
+                      intakeChannel === "COUNTER" ? "bg-primary text-primary-foreground" : "border border-border bg-card"
+                    }`}
+                  >
+                    Self (Walk-in Citizen)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIntakeChannel("REPRESENTATIVE")}
+                    className={`h-7 px-3 rounded-full text-[11px] font-bold cursor-pointer ${
+                      intakeChannel === "REPRESENTATIVE" ? "bg-primary text-primary-foreground" : "border border-border bg-card"
+                    }`}
+                  >
+                    Representative / UDC Assisted
+                  </button>
                 </div>
-                <div><strong>Service:</strong> {isBn ? selectedService.nameBn : selectedService.nameEn}</div>
-                <div><strong>SLA:</strong> {selectedService.slaWorkingDays} working days</div>
-                <div><strong>Attached Docs:</strong> {uploadedDocs.length} / {selectedService.documentChecklist.length}</div>
-                <div>
-                  <strong>Payable Total:</strong>{" "}
-                  <span className="text-primary font-extrabold">
-                    ৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}
-                  </span>
-                </div>
-                <div className="text-[11px] text-muted-foreground pt-1">
-                  Submitting will auto-create a linked e-Office Dak entry and open the printable Acknowledgement Slip.
-                </div>
+                {intakeChannel === "REPRESENTATIVE" && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <FormInput label="Representative Full Name" required value={repName} onChange={(e) => setRepName(e.target.value)} />
+                    <FormInput label="Representative NID" required value={repNid} onChange={(e) => setRepNid(e.target.value)} placeholder="10 / 13 / 17 digits" />
+                  </div>
+                )}
+                <label className="flex items-start gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={operatorDeclared}
+                    onChange={(e) => setOperatorDeclared(e.target.checked)}
+                    className="size-4 accent-primary mt-0.5"
+                  />
+                  <span>Operator Declaration: I have verified citizen identity / authorization and original documents presented at the counter.</span>
+                </label>
               </div>
             </div>
           )}
