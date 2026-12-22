@@ -101,6 +101,9 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
     setUploadOpen(false);
     setTitle("");
     setReferenceNo("");
+    setIssueDate("");
+    setIssuingAuthority("");
+    setCategory("RULE");
     setFiles([]);
   };
 
