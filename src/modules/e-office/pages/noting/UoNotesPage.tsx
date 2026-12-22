@@ -160,8 +160,12 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
       );
       return;
     }
-    if (!replyText.trim()) {
-      toast.error(isBn ? "উত্তর বা মন্তব্য লিখুন।" : "Please enter a reply or remark.");
+    if (replyText.trim().length < 5) {
+      toast.error(
+        isBn
+          ? "উত্তর বা মন্তব্য কমপক্ষে ৫ অক্ষর লিখুন।"
+          : "Please enter at least 5 characters for your reply or remark.",
+      );
       return;
     }
     const updated: UoNoteItem = {
