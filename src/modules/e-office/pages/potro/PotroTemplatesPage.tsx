@@ -57,6 +57,7 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
   const [tab, setTab] = useState<"TEMPLATES" | "GROUPS">("TEMPLATES");
   const [viewingGroup, setViewingGroup] = useState<DistributionGroup | null>(null);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [selectedPostIds, setSelectedPostIds] = useState<string[]>([]);
   const [createTplOpen, setCreateTplOpen] = useState(false);
@@ -124,21 +125,34 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
         organization: p.sectionNameEn,
         email: p.email,
       }));
-    const newGroup: DistributionGroup = {
-      id: `dg-${Date.now()}`,
-      nameEn: groupName.trim(),
-      nameBn: groupName.trim(),
-      members,
-    };
-    updateMockDb((curr) => ({
-      ...curr,
-      distributionGroups: [newGroup, ...curr.distributionGroups],
-    }));
-    toast.success(
-      isBn
-        ? `নতুন প্রাপক গ্রুপ তৈরি হয়েছে (${members.length} জন সদস্য)।`
-        : `Distribution group created with ${members.length} member(s).`,
-    );
+    if (editingGroupId) {
+      updateMockDb((curr) => ({
+        ...curr,
+        distributionGroups: curr.distributionGroups.map((g) =>
+          g.id === editingGroupId
+            ? { ...g, nameEn: groupName.trim(), nameBn: groupName.trim(), members }
+            : g,
+        ),
+      }));
+      toast.success(isBn ? "প্রাপক গ্রুপ হালনাগাদ হয়েছে।" : "Distribution group updated.");
+      setEditingGroupId(null);
+    } else {
+      const newGroup: DistributionGroup = {
+        id: `dg-${Date.now()}`,
+        nameEn: groupName.trim(),
+        nameBn: groupName.trim(),
+        members,
+      };
+      updateMockDb((curr) => ({
+        ...curr,
+        distributionGroups: [newGroup, ...curr.distributionGroups],
+      }));
+      toast.success(
+        isBn
+          ? `নতুন প্রাপক গ্রুপ তৈরি হয়েছে (${members.length} জন সদস্য)।`
+          : `Distribution group created with ${members.length} member(s).`,
+      );
+    }
     setGroupName("");
     setSelectedPostIds([]);
     setCreateGroupOpen(false);
@@ -267,23 +281,44 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
         footer={
           <>
             {activeRole !== "AUD" && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!viewingGroup) return;
-                  updateMockDb((curr) => ({
-                    ...curr,
-                    distributionGroups: curr.distributionGroups.filter(
-                      (x) => x.id !== viewingGroup.id,
-                    ),
-                  }));
-                  toast.success(isBn ? "প্রাপক গ্রুপ মুছে ফেলা হয়েছে।" : "Distribution group deleted.");
-                  setViewingGroup(null);
-                }}
-                className="h-9 px-4 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold cursor-pointer"
-              >
-                {isBn ? "গ্রুপ মুছুন" : "Delete Group"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!viewingGroup) return;
+                    setEditingGroupId(viewingGroup.id);
+                    setGroupName(viewingGroup.nameEn);
+                    const matchedIds = db.postHolders
+                      .filter((p) =>
+                        viewingGroup.members.some((m) => m.name.includes(p.nameEn)),
+                      )
+                      .map((p) => p.postId);
+                    setSelectedPostIds(matchedIds);
+                    setViewingGroup(null);
+                    setCreateGroupOpen(true);
+                  }}
+                  className="h-9 px-4 rounded-lg border border-primary/35 text-primary hover:bg-primary/10 text-xs font-bold cursor-pointer"
+                >
+                  {isBn ? "সম্পাদনা" : "Edit Group"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!viewingGroup) return;
+                    updateMockDb((curr) => ({
+                      ...curr,
+                      distributionGroups: curr.distributionGroups.filter(
+                        (x) => x.id !== viewingGroup.id,
+                      ),
+                    }));
+                    toast.success(isBn ? "প্রাপক গ্রুপ মুছে ফেলা হয়েছে।" : "Distribution group deleted.");
+                    setViewingGroup(null);
+                  }}
+                  className="h-9 px-4 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold cursor-pointer"
+                >
+                  {isBn ? "গ্রুপ মুছুন" : "Delete Group"}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -307,8 +342,19 @@ export function PotroTemplatesPage({ onNavigate }: PotroTemplatesPageProps) {
 
       <ViewModal
         open={createGroupOpen}
-        onOpenChange={setCreateGroupOpen}
-        title={isBn ? "নতুন প্রাপক গ্রুপ" : "Create Distribution Group"}
+        onOpenChange={(o) => {
+          setCreateGroupOpen(o);
+          if (!o) {
+            setEditingGroupId(null);
+            setGroupName("");
+            setSelectedPostIds([]);
+          }
+        }}
+        title={
+          editingGroupId
+            ? isBn ? "প্রাপক গ্রুপ সম্পাদনা" : "Edit Distribution Group"
+            : isBn ? "নতুন প্রাপক গ্রুপ" : "Create Distribution Group"
+        }
         size="md"
         footer={
           <>
