@@ -1272,10 +1272,25 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       >
         {viewingRow && (() => {
           const dak = viewingRow.itemType === "DAK" ? db.daks.find((d) => d.id === viewingRow.id) : undefined;
+          const dakMasked = Boolean(
+            dak &&
+              dak.isSealed &&
+              dak.assignedPostId !== activeUserPost.postId &&
+              !dak.ccPostIds.includes(activeUserPost.postId) &&
+              activeRole !== "ADMIN" &&
+              activeRole !== "SUPER_ADMIN",
+          );
           const nothi = viewingRow.itemType === "NOTHI" ? db.nothis.find((n) => n.id === viewingRow.id) : undefined;
           const lastNote = nothi?.notes[nothi.notes.length - 1];
           return (
             <div className="space-y-4 text-xs">
+              {dakMasked && (
+                <div className="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs font-semibold text-foreground">
+                  {isBn
+                    ? "সিলকৃত / গোপনীয় ডাক — শুধুমাত্র নির্ধারিত প্রাপক বা অ্যাডমিন বিস্তারিত দেখতে পারবেন।"
+                    : "Sealed / Confidential Correspondence — details are restricted to the recipient or Admin."}
+                </div>
+              )}
               <div className="rounded-lg bg-muted/30 border border-border/75 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">
