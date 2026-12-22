@@ -114,6 +114,7 @@ export function SidebarNavGroup({
             </button>
 
             <div
+              aria-hidden={!isOpen}
               className={cn(
                 "overflow-hidden transition-all duration-300 space-y-0.5 pl-3.5 bg-sidebar-accent/25 rounded-xl",
                 isOpen ? "max-h-[900px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
@@ -127,6 +128,7 @@ export function SidebarNavGroup({
                   <button
                     key={sub.id}
                     type="button"
+                    tabIndex={isOpen ? 0 : -1}
                     onClick={() => onNavigate(sub.to)}
                     className={cn(
                       "group w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[11px] transition-all duration-150 cursor-pointer text-left",
