@@ -71,8 +71,13 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const [uSectionId, setUSectionId] = useState("");
   const [uRole, setURole] = useState<EOfficeRole>("SO");
   const [uEmail, setUEmail] = useState("");
+  const [uEmpId, setUEmpId] = useState("");
+  const [uGrade, setUGrade] = useState("");
+  const [uSupervisorId, setUSupervisorId] = useState("");
   const [transferUser, setTransferUser] = useState<PostHolder | null>(null);
   const [transferSectionId, setTransferSectionId] = useState("");
+  const [transferOrderNo, setTransferOrderNo] = useState("");
+  const [transferEffectiveDate, setTransferEffectiveDate] = useState("");
   const [handoverToPostId, setHandoverToPostId] = useState("");
   const [viewingAudit, setViewingAudit] = useState<AuditLog | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -282,6 +287,9 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                     setUSectionId("");
                     setURole("SO");
                     setUEmail("");
+                    setUEmpId("");
+                    setUGrade("");
+                    setUSupervisorId("");
                     setUserFormOpen(true);
                   },
                 }
@@ -388,6 +396,9 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                       setUSectionId(viewingUser.sectionId);
                       setURole(viewingUser.role);
                       setUEmail(viewingUser.email);
+                      setUEmpId(viewingUser.employeeId || "");
+                      setUGrade(viewingUser.grade || "");
+                      setUSupervisorId(viewingUser.supervisorPostId || "");
                       setViewingUser(null);
                       setUserFormOpen(true);
                     }}
@@ -1265,6 +1276,9 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                                 sectionNameBn: sec?.nameBn || p.sectionNameBn,
                                 role: uRole,
                                 email: uEmail.trim(),
+                                employeeId: uEmpId.trim() || undefined,
+                                grade: uGrade.trim() || undefined,
+                                supervisorPostId: uSupervisorId || undefined,
                               }
                             : p,
                         ),
@@ -1296,6 +1310,9 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                     sectionNameBn: sec?.nameBn || uSectionId,
                     role: uRole,
                     email: uEmail.trim(),
+                    employeeId: uEmpId.trim() || undefined,
+                    grade: uGrade.trim() || undefined,
+                    supervisorPostId: uSupervisorId || undefined,
                   };
                   updateMockDb((curr) =>
                     appendAuditLog(
@@ -1361,6 +1378,21 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
             <div className="md:col-span-2">
               <FormInput label="Official Email" required type="email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} placeholder="name@gov360.gov.bd" />
             </div>
+            <FormInput label="Employee ID (Optional)" value={uEmpId} onChange={(e) => setUEmpId(e.target.value)} placeholder="e.g. EMP-1042" />
+            <FormInput label="Pay Grade (Optional)" value={uGrade} onChange={(e) => setUGrade(e.target.value)} placeholder="e.g. Grade-5" />
+            <div className="md:col-span-2">
+              <FormSelect
+                label="Reporting Supervisor (Optional)"
+                value={uSupervisorId}
+                onChange={(e) => setUSupervisorId(e.target.value)}
+                options={[
+                  { value: "", label: "None / Top-Level" },
+                  ...db.postHolders
+                    .filter((p) => p.postId !== editingUser?.postId)
+                    .map((p) => ({ value: p.postId, label: `${p.nameEn} (${p.designationEn})` })),
+                ]}
+              />
+            </div>
           </div>
         </div>
       </ViewModal>
@@ -1387,6 +1419,22 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                 onClick={() => {
                   if (!transferSectionId) {
                     toast.error(isBn ? "নতুন শাখা নির্বাচন করুন।" : "Please select a target section.");
+                    return;
+                  }
+                  if (transferSectionId === transferUser.sectionId) {
+                    toast.error(
+                      isBn
+                        ? "কর্মকর্তা ইতোমধ্যে এই শাখায় কর্মরত আছেন — ভিন্ন শাখা নির্বাচন করুন।"
+                        : "Target section matches current section. Choose a different section.",
+                    );
+                    return;
+                  }
+                  if (!transferOrderNo.trim() || !transferEffectiveDate) {
+                    toast.error(
+                      isBn
+                        ? "বদলির আদেশ নং এবং কার্যকর তারিখ আবশ্যক।"
+                        : "Transfer Order No and Effective Date are required.",
+                    );
                     return;
                   }
                   const sec = db.organogram.find((o) => o.id === transferSectionId);
@@ -1496,6 +1544,20 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                   options={db.postHolders
                     .filter((p) => p.postId !== transferUser.postId)
                     .map((p) => ({ value: p.postId, label: `${p.nameEn} (${p.designationEn})` }))}
+                />
+                <FormInput
+                  label="Transfer Order No"
+                  required
+                  value={transferOrderNo}
+                  onChange={(e) => setTransferOrderNo(e.target.value)}
+                  placeholder="e.g. 05.00.0000.130.08.019.26"
+                />
+                <FormInput
+                  label="Effective Date"
+                  type="date"
+                  required
+                  value={transferEffectiveDate}
+                  onChange={(e) => setTransferEffectiveDate(e.target.value)}
                 />
               </div>
             </div>
