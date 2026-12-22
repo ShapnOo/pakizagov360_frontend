@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormDateField } from "@/components/shared/form/FormDateField";
@@ -37,6 +38,10 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
   const [receiverName, setReceiverName] = useState("");
   const [proofDate, setProofDate] = useState(new Date().toISOString().slice(0, 10));
   const [failureReason, setFailureReason] = useState("");
+  const [confirmProof, setConfirmProof] = useState<{
+    type: "DELIVERED" | "FAILED";
+    row: DispatchRow;
+  } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
 
   const [channel, setChannel] = useState<DispatchLog["channel"]>("POST");
@@ -69,6 +74,14 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
 
   const handleSaveDispatch = () => {
     if (!editing) return;
+    if (channel !== "EMAIL" && !trackingNo.trim()) {
+      toast.error(
+        isBn
+          ? "ডাক / কুরিয়ার / পিয়ন বুকের জন্য ট্র্যাকিং বা পিয়ন বুক নং আবশ্যক।"
+          : "Tracking or Peon Book No. is required for physical dispatch.",
+      );
+      return;
+    }
     updateMockDb((curr) =>
       appendAuditLog(
         {
@@ -358,7 +371,13 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
               <>
                 <button
                   type="button"
-                  onClick={() => handleMarkFailed(selected)}
+                  onClick={() => {
+                    if (!failureReason.trim()) {
+                      toast.error(isBn ? "ব্যর্থতার কারণ লিখুন।" : "Please enter a failure reason.");
+                      return;
+                    }
+                    setConfirmProof({ type: "FAILED", row: selected });
+                  }}
                   className="h-9 px-3.5 rounded-lg border border-destructive/35 text-destructive hover:bg-destructive/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <XCircle className="size-3.5" />
@@ -366,7 +385,13 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleMarkDelivered(selected)}
+                  onClick={() => {
+                    if (!receiverName.trim()) {
+                      toast.error(isBn ? "প্রাপক / গ্রহণকারীর নাম লিখুন।" : "Please enter receiver name for acknowledgement.");
+                      return;
+                    }
+                    setConfirmProof({ type: "DELIVERED", row: selected });
+                  }}
                   className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="size-3.5" />
@@ -517,12 +542,50 @@ export function DispatchRegisterPage({ onNavigate }: DispatchRegisterPageProps) 
           />
           <FormInput
             label={isBn ? "ট্র্যাকিং / পিয়ন বুক নং" : "Tracking / Peon Book No"}
+            required={channel !== "EMAIL"}
             value={trackingNo}
             onChange={(e) => setTrackingNo(e.target.value)}
             placeholder="PB-2026-041"
           />
         </div>
       </ViewModal>
+
+      <ConfirmDialog
+        open={Boolean(confirmProof)}
+        onOpenChange={(o) => !o && setConfirmProof(null)}
+        title={
+          confirmProof?.type === "DELIVERED"
+            ? isBn
+              ? "ডেলিভারি / প্রাপ্তিস্বীকার নিশ্চিতকরণ"
+              : "Confirm Delivery Acknowledgement?"
+            : isBn
+              ? "প্রেরণ ব্যর্থতা নিশ্চিতকরণ"
+              : "Confirm Failed Delivery?"
+        }
+        description={
+          confirmProof?.type === "DELIVERED"
+            ? `${confirmProof.row.smarokNo} → ${receiverName.trim()} (${proofDate})`
+            : `${confirmProof?.row.smarokNo || ""} — ${failureReason.trim()}`
+        }
+        confirmLabel={
+          confirmProof?.type === "DELIVERED"
+            ? isBn
+              ? "হ্যাঁ, নিশ্চিত করুন"
+              : "Yes, Mark Delivered"
+            : isBn
+              ? "হ্যাঁ, ব্যর্থ চিহ্নিত করুন"
+              : "Yes, Mark Failed"
+        }
+        cancelLabel={isBn ? "বাতিল" : "Cancel"}
+        variant={confirmProof?.type === "FAILED" ? "destructive" : "default"}
+        onConfirm={() => {
+          if (!confirmProof) return;
+          const { type, row } = confirmProof;
+          setConfirmProof(null);
+          if (type === "DELIVERED") handleMarkDelivered(row);
+          else handleMarkFailed(row);
+        }}
+      />
     </div>
   );
 }
