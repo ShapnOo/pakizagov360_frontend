@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Eye, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -39,9 +39,20 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
   const [viewingUo, setViewingUo] = useState<UoNoteItem | null>(null);
   const [replyText, setReplyText] = useState("");
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openId = new URLSearchParams(window.location.search).get("openId");
+    if (!openId) return;
+    const found = db.uoNotes.find((u) => u.id === openId);
+    if (found) {
+      setViewingUo(found);
+      setReplyText(found.replyText || "");
+    }
+  }, [db.uoNotes]);
+
   const [subject, setSubject] = useState("");
-  const [toSectionId, setToSectionId] = useState("sec-budget");
-  const [toPostId, setToPostId] = useState("post-so-1");
+  const [toSectionId, setToSectionId] = useState("");
+  const [toPostId, setToPostId] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("ORDINARY");
   const [queryText, setQueryText] = useState("");
 
@@ -66,6 +77,10 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
   }, [rows, filters]);
 
   const handleCreate = () => {
+    if (!toSectionId || !toPostId) {
+      toast.error(isBn ? "প্রাপক শাখা ও কর্মকর্তা নির্বাচন করুন।" : "Please select recipient section and officer.");
+      return;
+    }
     if (!subject.trim() || !queryText.trim()) {
       toast.error("Subject and query text are required.");
       return;
@@ -101,6 +116,8 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
     toast.success(`UO Note created: ${newUo.refNo}`);
     setCreateOpen(false);
     setSubject("");
+    setToSectionId("");
+    setToPostId("");
     setQueryText("");
   };
 
