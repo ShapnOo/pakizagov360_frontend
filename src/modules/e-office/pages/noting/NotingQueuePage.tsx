@@ -13,6 +13,15 @@ import { NothiViewModal } from "@/modules/e-office/components/RecordViewModals";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { getActiveDelegatedPostIds } from "@/modules/e-office/utils/delegation";
+import { daysSince } from "@/modules/e-office/utils/slaCalculator";
+
+const RANK: Record<NothiItem["priority"], number> = {
+  TOP_PRIORITY: 5,
+  IMMEDIATE: 4,
+  URGENT: 3,
+  REMINDER: 2,
+  ORDINARY: 1,
+};
 import type { NothiItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -51,18 +60,24 @@ export function NotingQueuePage({ mode, onNavigate }: NotingQueuePageProps) {
   }, [activeRole, db.delegations, db.nothis, mode, profile.postId, profile.userId]);
 
   const filteredRows = useMemo(() => {
-    return rows.filter((n) => {
-      if (filters.sectionId && n.sectionId !== filters.sectionId) return false;
-      if (filters.priority && n.priority !== filters.priority) return false;
-      if (filters.securityLevel && n.securityLevel !== filters.securityLevel) return false;
-      if (filters.submittedBy) {
-        const lastNote = n.notes[n.notes.length - 1];
-        const postId = lastNote?.authorPostId || n.previousSenderPostId || "";
-        if (postId !== filters.submittedBy) return false;
-      }
-      if (filters.fromDate && n.lastMovedAt.slice(0, 10) < filters.fromDate) return false;
-      return true;
-    });
+    return rows
+      .filter((n) => {
+        if (filters.sectionId && n.sectionId !== filters.sectionId) return false;
+        if (filters.priority && n.priority !== filters.priority) return false;
+        if (filters.securityLevel && n.securityLevel !== filters.securityLevel) return false;
+        if (filters.submittedBy) {
+          const lastNote = n.notes[n.notes.length - 1];
+          const postId = lastNote?.authorPostId || n.previousSenderPostId || "";
+          if (postId !== filters.submittedBy) return false;
+        }
+        if (filters.fromDate && n.createdAt.slice(0, 10) < filters.fromDate) return false;
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          RANK[b.priority] - RANK[a.priority] ||
+          daysSince(b.createdAt.slice(0, 10)) - daysSince(a.createdAt.slice(0, 10)),
+      );
   }, [rows, filters]);
 
   const columns: DataTableColumn<NothiItem>[] = [
@@ -125,9 +140,32 @@ export function NotingQueuePage({ mode, onNavigate }: NotingQueuePageProps) {
       ),
     },
     {
+      key: "aging",
+      label: isBn ? "বয়স (সৃষ্টির পর)" : "Aging (Created)",
+      sortable: true,
+      accessor: (n) => daysSince(n.createdAt.slice(0, 10)),
+      render: (n) => {
+        const d = daysSince(n.createdAt.slice(0, 10));
+        return (
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+              d >= 15
+                ? "bg-destructive/15 text-destructive"
+                : d >= 7
+                  ? "bg-warning/15 text-amber-700 dark:text-warning"
+                  : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {d}d
+          </span>
+        );
+      },
+    },
+    {
       key: "priority",
       label: isBn ? "অগ্রাধিকার" : "Priority",
-      accessor: (n) => n.priority,
+      sortable: true,
+      accessor: (n) => RANK[n.priority],
       render: (n) => <PriorityBadge priority={n.priority} language={language} />,
     },
     {
