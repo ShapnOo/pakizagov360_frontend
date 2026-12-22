@@ -8,7 +8,6 @@ import {
   type DataTableColumn,
 } from "@/components/shared/data-table/DataTable";
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
-import { DetailSheet } from "@/components/shared/feedback/DetailSheet";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -51,6 +50,10 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
   });
 
   const handleSave = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল গার্ড ফাইল আপলোড করতে পারবেন না।" : "Read-only role: Auditors cannot upload Guard Files.");
+      return;
+    }
     if (!title.trim() || !referenceNo.trim()) {
       toast.error(isBn ? "শিরোনাম ও স্মারক নং আবশ্যক।" : "Title and Reference No are required.");
       return;
@@ -151,11 +154,15 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
           { label: isBn ? "গার্ড ফাইল" : "Guard File" },
         ]}
         statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
-        primaryAction={{
-          label: isBn ? "গার্ড ফাইল আপলোড" : "Upload Guard File",
-          icon: Plus,
-          onClick: () => setUploadOpen(true),
-        }}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "গার্ড ফাইল আপলোড" : "Upload Guard File",
+                icon: Plus,
+                onClick: () => setUploadOpen(true),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
@@ -224,43 +231,100 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
         )}
       />
 
-      <DetailSheet
+      <ViewModal
         open={uploadOpen}
         onOpenChange={setUploadOpen}
-        title={isBn ? "নতুন গার্ড ফাইল আপলোড" : "Upload Guard File"}
-        size="md"
+        title={isBn ? "নতুন গার্ড ফাইল ও রেফারেন্স আপলোড" : "Upload Guard File / Reference Document"}
+        subtitle={
+          isBn
+            ? "আইন, বিধিমালা, নীতিমালা, পরিপত্র বা স্থায়ী আদেশ সংরক্ষণ করুন যাতে যেকোনো নথিতে সংযুক্ত করা যায়।"
+            : "Store Acts, Rules, Policies, Circulars, or Standing Orders for linking inside any Nothi."
+        }
+        size="xl"
         footer={
           <>
-            <button type="button" onClick={() => setUploadOpen(false)} className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer">
-              Cancel
+            <button
+              type="button"
+              onClick={() => setUploadOpen(false)}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বাতিল" : "Cancel"}
             </button>
-            <button type="button" onClick={handleSave} className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">
-              Save Guard File
+            <button
+              type="button"
+              onClick={handleSave}
+              className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "গার্ড ফাইল সংরক্ষণ করুন" : "Save Guard File"}
             </button>
           </>
         }
       >
-        <div className="space-y-4">
-          <FormInput label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} />
-          <FormSelect
-            label="Category"
-            required
-            value={category}
-            onChange={(e) => setCategory(e.target.value as GuardFile["category"])}
-            options={[
-              { value: "ACT", label: "Act" },
-              { value: "RULE", label: "Rule" },
-              { value: "POLICY", label: "Policy" },
-              { value: "CIRCULAR", label: "Circular" },
-              { value: "STANDING_ORDER", label: "Standing Order" },
-            ]}
-          />
-          <FormInput label="Reference No" required value={referenceNo} onChange={(e) => setReferenceNo(e.target.value)} />
-          <FormDateField label="Issue Date" required value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-          <FormInput label="Issuing Authority" required value={issuingAuthority} onChange={(e) => setIssuingAuthority(e.target.value)} />
-          <FormFileUpload label="Document PDF" files={files} onChange={setFiles} colSpan={1} />
+        <div className="space-y-4 text-xs">
+          <div className="rounded-lg bg-primary/[0.04] border border-primary/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-primary/12 text-primary font-extrabold">{category}</span>
+              <span className="font-bold text-foreground tabular-nums">{referenceNo || "Ref No pending"}</span>
+              <span className="text-muted-foreground">•</span>
+              <span className="text-muted-foreground tabular-nums">{issueDate}</span>
+            </div>
+            <span className="font-semibold text-muted-foreground">
+              {files[0] ? `${files[0].name} (${(files[0].size / 1024).toFixed(0)} KB)` : isBn ? "কোনো ফাইল সংযুক্ত নয়" : "No file attached yet"}
+            </span>
+          </div>
+
+          <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <FormInput
+              label={isBn ? "শিরোনাম" : "Title"}
+              required
+              colSpan={2}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={isBn ? "যেমন: সচিবালয় নির্দেশমালা ২০২৪..." : "e.g., Secretariat Instructions 2024 — Revised Retention Chapter"}
+            />
+            <FormSelect
+              label={isBn ? "শ্রেণি (Category)" : "Category"}
+              required
+              value={category}
+              onChange={(e) => setCategory(e.target.value as GuardFile["category"])}
+              options={[
+                { value: "ACT", label: "Act" },
+                { value: "RULE", label: "Rule" },
+                { value: "POLICY", label: "Policy" },
+                { value: "CIRCULAR", label: "Circular" },
+                { value: "STANDING_ORDER", label: "Standing Order" },
+              ]}
+            />
+            <FormInput
+              label={isBn ? "স্মারক / রেফারেন্স নং" : "Reference No"}
+              required
+              value={referenceNo}
+              onChange={(e) => setReferenceNo(e.target.value)}
+              placeholder="05.00.0000.130.08.001.24"
+            />
+            <FormDateField
+              label={isBn ? "জারির তারিখ" : "Issue Date"}
+              required
+              value={issueDate}
+              onChange={(e) => setIssueDate(e.target.value)}
+            />
+            <FormInput
+              label={isBn ? "ইস্যুকারী কর্তৃপক্ষ" : "Issuing Authority"}
+              required
+              value={issuingAuthority}
+              onChange={(e) => setIssuingAuthority(e.target.value)}
+            />
+            <div className="md:col-span-2">
+              <FormFileUpload
+                label={isBn ? "দাপ্তরিক নথি / PDF আপলোড" : "Document File (PDF / Image)"}
+                files={files}
+                onChange={setFiles}
+                colSpan={1}
+              />
+            </div>
+          </div>
         </div>
-      </DetailSheet>
+      </ViewModal>
 
       <ViewModal
         open={Boolean(previewItem)}
