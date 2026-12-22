@@ -52,14 +52,18 @@ export function ViewModal({
         >
           {/* Official Top Accent Strip */}
           <div
-            className="h-1 shrink-0"
+            data-print-hide
+            className="h-1 shrink-0 print:hidden"
             style={{
               background: "linear-gradient(90deg, #006A4E 0%, #0B4F6C 60%, #1D4ED8 100%)",
             }}
           />
 
           {/* Clean Header — Accent Shade + Title & Subtitle only */}
-          <div className="px-6 py-4 border-b border-border/80 bg-gradient-to-r from-[#f4faf8] via-card to-[#f4f7fc] dark:from-[#062119]/70 dark:via-card dark:to-[#0a1d36]/60 flex items-start justify-between gap-4 shrink-0">
+          <div
+            data-print-hide
+            className="px-6 py-4 border-b border-border/80 bg-gradient-to-r from-[#f4faf8] via-card to-[#f4f7fc] dark:from-[#062119]/70 dark:via-card dark:to-[#0a1d36]/60 flex items-start justify-between gap-4 shrink-0 print:hidden"
+          >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Dialog.Title className="text-[16px] font-extrabold tracking-tight text-foreground truncate">
