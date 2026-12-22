@@ -73,10 +73,6 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
     existing?.status === "APPROVED_AWAITING_JARI";
 
   const [nothiId, setNothiId] = useState(initialNothiId);
-  const [potroType, setPotroType] = useState<PotroType>(
-    existing?.potroType || templatePreset?.potroType || "OFFICIAL_LETTER",
-  );
-  const [docLang, setDocLang] = useState<"en" | "bn">(existing?.language || language);
   const draftStorageKey = `gov360_potro_draft_${potroId || "new"}`;
   const savedDraft = useMemo(() => {
     if (typeof window === "undefined" || isLockedIssued) return null;
@@ -88,13 +84,24 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
             referenceText?: string;
             bodyText?: string;
             signatoryPostId?: string;
+            approverPostId?: string;
+            potroType?: PotroType;
+            docLang?: "en" | "bn";
             recipientsTo?: PotroRecipient[];
+            recipientsCc?: PotroRecipient[];
           })
         : null;
     } catch {
       return null;
     }
   }, [draftStorageKey, isLockedIssued]);
+
+  const [potroType, setPotroType] = useState<PotroType>(
+    savedDraft?.potroType || existing?.potroType || templatePreset?.potroType || "OFFICIAL_LETTER",
+  );
+  const [docLang, setDocLang] = useState<"en" | "bn">(
+    savedDraft?.docLang || existing?.language || language,
+  );
 
   const [subject, setSubject] = useState(
     savedDraft?.subject || existing?.subject || templatePreset?.subject || "",
@@ -112,22 +119,56 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   const [signatoryPostId, setSignatoryPostId] = useState(
     savedDraft?.signatoryPostId || existing?.signatoryPostId || "",
   );
-  const [approverPostId, setApproverPostId] = useState(existing?.approverPostId || "");
+  const [approverPostId, setApproverPostId] = useState(
+    savedDraft?.approverPostId || existing?.approverPostId || "",
+  );
   const [expectedReplyDate, setExpectedReplyDate] = useState(existing?.expectedReplyDate || "");
   const [recipientsTo, setRecipientsTo] = useState<PotroRecipient[]>(
     savedDraft?.recipientsTo || existing?.recipientsTo || [],
   );
+  const [recipientsCc, setRecipientsCc] = useState<PotroRecipient[]>(
+    savedDraft?.recipientsCc || existing?.recipientsCc || [],
+  );
 
   useEffect(() => {
     if (typeof window === "undefined" || isLockedIssued) return;
-    if (subject || referenceText || bodyText || signatoryPostId || recipientsTo.length > 0) {
+    if (
+      subject ||
+      referenceText ||
+      bodyText ||
+      signatoryPostId ||
+      approverPostId ||
+      recipientsTo.length > 0 ||
+      recipientsCc.length > 0
+    ) {
       sessionStorage.setItem(
         draftStorageKey,
-        JSON.stringify({ subject, referenceText, bodyText, signatoryPostId, recipientsTo }),
+        JSON.stringify({
+          subject,
+          referenceText,
+          bodyText,
+          signatoryPostId,
+          approverPostId,
+          potroType,
+          docLang,
+          recipientsTo,
+          recipientsCc,
+        }),
       );
     }
-  }, [bodyText, draftStorageKey, isLockedIssued, recipientsTo, referenceText, signatoryPostId, subject]);
-  const [recipientsCc, setRecipientsCc] = useState<PotroRecipient[]>(existing?.recipientsCc || []);
+  }, [
+    approverPostId,
+    bodyText,
+    docLang,
+    draftStorageKey,
+    isLockedIssued,
+    potroType,
+    recipientsCc,
+    recipientsTo,
+    referenceText,
+    signatoryPostId,
+    subject,
+  ]);
   const [recName, setRecName] = useState("");
   const [recOrg, setRecOrg] = useState("");
   const [recType, setRecType] = useState<"TO" | "CC">("TO");
@@ -172,7 +213,6 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   }, [approverPostId, chainApprover?.postId, existing, profile.postId]);
   const actor =
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
-  const todayIso = new Date().toISOString().slice(0, 10);
 
   const addGroupToRecipients = (groupId: string, type: "TO" | "CC") => {
     const group = db.distributionGroups.find((g) => g.id === groupId);
@@ -312,7 +352,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="rounded-2xl bg-card border border-border/80 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div data-print-hide className="rounded-2xl bg-card border border-border/80 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -657,8 +697,18 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
                 </span>
               </div>
               <div className="text-right tabular-nums">
-                {docLang === "bn" && <div>{existing?.issueDateBangla || toBanglaDate(existing?.issueDateIso || todayIso)}</div>}
-                <div>{existing?.issueDateIso || todayIso}</div>
+                {existing?.issueDateIso ? (
+                  <>
+                    {docLang === "bn" && (
+                      <div>{existing.issueDateBangla || toBanglaDate(existing.issueDateIso)}</div>
+                    )}
+                    <div>{existing.issueDateIso}</div>
+                  </>
+                ) : (
+                  <div className="italic text-slate-500">
+                    {docLang === "bn" ? "অজারিকৃত / খসড়া" : "Unissued / Draft"}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -715,7 +765,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
                   {docLang === "bn" ? "অনুলিপি:" : "Copy for kind information:"}
                 </div>
                 <ol className="list-decimal list-inside space-y-0.5">
-                  {recipientsCc.slice(0, 5).map((r) => (
+                  {recipientsCc.map((r) => (
                     <li key={r.id}>{r.name} — {r.organization}</li>
                   ))}
                 </ol>
