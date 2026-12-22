@@ -18,6 +18,8 @@ import {
 } from "@/components/shared/data-table/DataTable";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
+import { FormTextarea } from "@/components/shared/form/FormTextarea";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useCspDb } from "../../hooks/useCspDb";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
@@ -103,6 +105,8 @@ export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
     db.settings.escalationOverduePercent,
   );
   const [headPct, setHeadPct] = useState(db.settings.escalationHeadPercent);
+  const [editTplId, setEditTplId] = useState<string | null>(null);
+  const [editTplBody, setEditTplBody] = useState("");
 
   if (mode === "AUDIT_LOG" && !canViewAudit) {
     return (
@@ -477,22 +481,34 @@ export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
               </p>
               <div className="pt-2 border-t border-border flex items-center justify-between text-[11px]">
                 <span className="font-mono text-muted-foreground">{tpl.event}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateCspDb((curr) => ({
-                      ...curr,
-                      notificationTemplates: curr.notificationTemplates.map((x) =>
-                        x.id === tpl.id ? { ...x, active: !x.active } : x,
-                      ),
-                    }))
-                  }
-                  className={`font-bold cursor-pointer ${
-                    tpl.active ? "text-success" : "text-muted-foreground"
-                  }`}
-                >
-                  {tpl.active ? "Enabled" : "Disabled"}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditTplId(tpl.id);
+                      setEditTplBody(tpl.body);
+                    }}
+                    className="font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCspDb((curr) => ({
+                        ...curr,
+                        notificationTemplates: curr.notificationTemplates.map((x) =>
+                          x.id === tpl.id ? { ...x, active: !x.active } : x,
+                        ),
+                      }))
+                    }
+                    className={`font-bold cursor-pointer ${
+                      tpl.active ? "text-success" : "text-muted-foreground"
+                    }`}
+                  >
+                    {tpl.active ? "Enabled" : "Disabled"}
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -556,6 +572,69 @@ export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
           exportFilename="csp-audit-log"
         />
       )}
+
+      <ViewModal
+        open={Boolean(editTplId)}
+        onOpenChange={(open) => !open && setEditTplId(null)}
+        title="Edit Notification Template"
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditTplId(null)}
+              className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editTplId || editTplBody.trim().length < 5) {
+                  toast.error("Template body must be at least 5 characters.");
+                  return;
+                }
+                updateCspDb((curr) =>
+                  appendCspAuditLog(
+                    {
+                      ...curr,
+                      notificationTemplates: curr.notificationTemplates.map((t) =>
+                        t.id === editTplId ? { ...t, body: editTplBody.trim() } : t,
+                      ),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "TEMPLATE_UPDATED",
+                      entityType: "TEMPLATE",
+                      entityRef: editTplId,
+                      summary: "Updated notification template text.",
+                    },
+                  ),
+                );
+                toast.success("Notification template saved.");
+                setEditTplId(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Template
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2 text-xs">
+          <FormTextarea
+            label="Message Body"
+            required
+            value={editTplBody}
+            onChange={(e) => setEditTplBody(e.target.value)}
+            placeholder="Use placeholders like {{tracking_no}} or {{service_name}}"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Available placeholders: <code>{"{{tracking_no}}"}</code>, <code>{"{{service_name}}"}</code>
+          </p>
+        </div>
+      </ViewModal>
     </div>
   );
 }
