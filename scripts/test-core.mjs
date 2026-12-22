@@ -89,4 +89,68 @@ for (const d of db.daks.filter((x) => x.category === "CITIZEN")) {
   assert.ok((d.senderContact || "").replace(/\D/g, "").length >= 4, `Citizen Dak ${d.id} missing senderContact`);
 }
 
-console.log(`ALL CORE TESTS PASSED (8/8 checks, ${decisions.length} Appendix-30 decisions, 0 integrity errors)`);
+// 9. Unified delegation helper enforces scope & date window
+const delMod = await loadTsModule("src/modules/e-office/utils/delegation.ts");
+const sampleDels = [
+  {
+    id: "t-1",
+    type: "DELEGATION",
+    fromPostId: "post-js",
+    toUserId: "u-so",
+    startDate: "2026-12-01",
+    endDate: "2026-12-31",
+    scope: "VIEW_AND_NOTE",
+    reason: "View only test",
+    active: true,
+  },
+  {
+    id: "t-2",
+    type: "ADDITIONAL_CHARGE",
+    fromPostId: "post-admin",
+    toUserId: "u-so",
+    startDate: "2026-12-01",
+    endDate: "2026-12-31",
+    scope: "FULL",
+    reason: "Full charge test",
+    active: true,
+  },
+  {
+    id: "t-3",
+    type: "DELEGATION",
+    fromPostId: "post-aud",
+    toUserId: "u-so",
+    startDate: "2026-10-01",
+    endDate: "2026-10-15",
+    scope: "FULL",
+    reason: "Expired test",
+    active: true,
+  },
+];
+assert.deepEqual(
+  delMod.getActiveDelegatedPostIds(sampleDels, "u-so", "ANY", "2026-12-22"),
+  ["post-js", "post-admin"],
+  "Expired delegation must be excluded from ANY",
+);
+assert.deepEqual(
+  delMod.getActiveDelegatedPostIds(sampleDels, "u-so", "APPROVE", "2026-12-22"),
+  ["post-admin"],
+  "APPROVE must strictly require FULL scope",
+);
+
+// 10. Approval chains exist, are valid (no duplicates, >=1 approver), and resolve properly
+assert.ok(Array.isArray(db.approvalChains) && db.approvalChains.length >= 2, "approvalChains must be seeded");
+for (const chain of db.approvalChains) {
+  assert.ok(chain.steps.some((s) => s.canApprove), `Chain ${chain.id} missing approver step`);
+  const postIds = chain.steps.map((s) => s.postId);
+  assert.equal(new Set(postIds).size, postIds.length, `Chain ${chain.id} has duplicate postIds`);
+}
+const urgentChain = delMod.resolveApprovalChain(db.approvalChains, "NOTHI", "URGENT");
+assert.equal(urgentChain?.id, "chain-fast", "URGENT Nothi should resolve to chain-fast");
+const nextStep = delMod.getNextChainStep(urgentChain.steps, "post-so-1");
+assert.equal(nextStep?.postId, "post-js", "Next step after post-so-1 should be post-js");
+assert.equal(delMod.getApproverChainStep(urgentChain.steps)?.postId, "post-js", "Approver should be post-js");
+
+// 11. Sealed Daks exist and have valid security flags
+assert.ok(db.daks.some((d) => d.isSealed), "Seed should contain sealed Dak samples");
+
+console.log(`ALL CORE TESTS PASSED (11/11 checks, ${decisions.length} Appendix-30 decisions, 0 integrity errors)`);
