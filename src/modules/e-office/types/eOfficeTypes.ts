@@ -89,11 +89,15 @@ export interface DakItem {
   diaryNo: string;
   trackingNo?: string;
   category: "OFFICIAL" | "CITIZEN";
+  dakType?: "ROUTINE" | "APPLICATION" | "GRIEVANCE" | "RTI" | "APPEAL";
   receiptMode: "HAND" | "POST" | "COURIER" | "EMAIL" | "PORTAL" | "D_NOTHI";
   receivedDate: string;
   senderName: string;
+  senderDesignation?: string;
   senderOrg: string;
   senderContact?: string;
+  citizenNid?: string;
+  enclosureCount?: number;
   originalRefNo?: string;
   originalDate?: string;
   subject: string;
@@ -156,6 +160,7 @@ export interface NothiItem {
   guardFileIds: string[];
   flags: NothiFlag[];
   movements: MovementLog[];
+  chainSnapshot?: ApprovalChainStep[];
 }
 
 export interface UoNoteItem {
@@ -212,6 +217,7 @@ export interface PotroItem {
   recipientsCc: PotroRecipient[];
   signatoryPostId: string;
   approverPostId?: string;
+  chainSnapshot?: ApprovalChainStep[];
   attachmentIds: string[];
   status:
     | "DRAFT"
@@ -264,6 +270,7 @@ export interface MeetingItem {
   attendeePostIds: string[];
   presentPostIds: string[];
   agendaItems: { id: string; order: number; title: string; linkedNothiId?: string }[];
+  workingPapers?: AttachmentFile[];
   minutesHtml?: string;
   actionPointIds: string[];
 }
@@ -364,6 +371,7 @@ export interface ApprovalChainConfig {
   id: string;
   nameEn: string;
   nameBn: string;
+  appliesTo?: "ALL" | "NOTHI" | "POTRO" | "URGENT";
   isDefault: boolean;
   steps: ApprovalChainStep[];
 }
