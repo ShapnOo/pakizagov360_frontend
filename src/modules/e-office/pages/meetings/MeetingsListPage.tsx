@@ -303,6 +303,29 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
   ];
 
   const handleCreateNoticePotro = (mtg: MeetingItem) => {
+    if (mtg.agendaItems.length === 0) {
+      toast.error(
+        isBn
+          ? "আলোচ্যসূচি ছাড়া সভার নোটিশ তৈরি করা যাবে না।"
+          : "Cannot create a meeting notice with an empty agenda.",
+      );
+      return;
+    }
+    const existingNotice = db.potros.find(
+      (p) =>
+        p.potroType === "OFFICE_MEMO" &&
+        (p.subject === `Meeting Notice: ${mtg.title}` ||
+          p.subject === `সভার নোটিশ: ${mtg.title}`),
+    );
+    if (existingNotice) {
+      toast.info(
+        isBn
+          ? "এই সভার নোটিশ খসড়া ইতোমধ্যে রয়েছে — এডিটরে খোলা হচ্ছে।"
+          : "A notice draft already exists for this meeting — opening it.",
+      );
+      onNavigate(`/e-office/potro/${existingNotice.id}`);
+      return;
+    }
     const linkedNothi = mtg.linkedNothiId
       ? db.nothis.find((n) => n.id === mtg.linkedNothiId)
       : undefined;
