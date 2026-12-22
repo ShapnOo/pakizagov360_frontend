@@ -12,6 +12,7 @@ interface ViewModalProps {
   eyebrow?: string;
   badge?: ReactNode;
   size?: "md" | "lg" | "xl" | "2xl";
+  fixedHeight?: boolean;
   showGovtHeader?: boolean;
   footerMeta?: ReactNode;
   children: ReactNode;
@@ -32,6 +33,7 @@ export function ViewModal({
   subtitle,
   badge,
   size = "lg",
+  fixedHeight = false,
   footerMeta,
   children,
   footer,
@@ -46,7 +48,8 @@ export function ViewModal({
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 max-h-[90vh] flex flex-col rounded-lg bg-card border border-border/90 shadow-[0_24px_64px_rgba(7,25,45,0.26)] overflow-hidden focus:outline-none animate-in fade-in zoom-in-95 duration-150",
+            "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex flex-col rounded-lg bg-card border border-border/90 shadow-[0_24px_64px_rgba(7,25,45,0.26)] overflow-hidden focus:outline-none animate-in fade-in zoom-in-95 duration-150",
+            fixedHeight ? "h-[85vh] max-h-[85vh]" : "max-h-[90vh]",
             SIZE_CLASSES[size],
           )}
         >
