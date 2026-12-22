@@ -114,6 +114,10 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
   };
 
   const handleSchedule = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল সভা নির্ধারণ করতে পারবেন না।" : "Read-only role: Auditors cannot schedule meetings.");
+      return;
+    }
     if (!title.trim()) {
       toast.error(isBn ? "সভার শিরোনাম লিখুন।" : "Please enter meeting title.");
       return;
@@ -367,11 +371,15 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
           { label: isBn ? meta.bn : meta.en },
         ]}
         statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
-        primaryAction={{
-          label: isBn ? "নতুন সভা" : "Schedule Meeting",
-          icon: Plus,
-          onClick: () => setScheduleOpen(true),
-        }}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "নতুন সভা" : "Schedule Meeting",
+                icon: Plus,
+                onClick: () => setScheduleOpen(true),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
