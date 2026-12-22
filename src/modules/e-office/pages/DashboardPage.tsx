@@ -31,6 +31,7 @@ import {
   PriorityBadge,
   type PriorityLevel,
 } from "@/components/shared/feedback/PriorityBadge";
+import { isDakMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import {
   TREND_SERIES_BY_RANGE,
@@ -616,6 +617,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => onNavigate("/e-office/reports/movement")}
         />
       </KpiGrid>
+      <div className="-mt-2 text-right text-[10px] font-medium text-muted-foreground">
+        {isBn
+          ? "* সংখ্যাগুলো লাইভ রেকর্ড থেকে গণনা করা; ট্রেন্ড ডেল্টা ও স্পার্কলাইন ডেমো বেসলাইন।"
+          : "* Counts are computed live from records; trend deltas & sparklines use demo baseline data."}
+      </div>
 
       {/* Row 2 — Trend & Aging Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -1273,12 +1279,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         {viewingRow && (() => {
           const dak = viewingRow.itemType === "DAK" ? db.daks.find((d) => d.id === viewingRow.id) : undefined;
           const dakMasked = Boolean(
-            dak &&
-              dak.isSealed &&
-              dak.assignedPostId !== activeUserPost.postId &&
-              !dak.ccPostIds.includes(activeUserPost.postId) &&
-              activeRole !== "ADMIN" &&
-              activeRole !== "SUPER_ADMIN",
+            dak && isDakMaskedForUser(dak, activeRole, activeUserPost.postId),
           );
           const nothi = viewingRow.itemType === "NOTHI" ? db.nothis.find((n) => n.id === viewingRow.id) : undefined;
           const lastNote = nothi?.notes[nothi.notes.length - 1];
