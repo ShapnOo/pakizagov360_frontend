@@ -331,6 +331,11 @@ export function LoginPage({ onLoginSuccess, onOpenDakTrack }: LoginPageProps) {
                 ? "আপনার সরকারি ইমেইল ও পাসওয়ার্ড দিয়ে প্রবেশ করুন।"
                 : "Enter your official credentials to access your modules."}
             </p>
+            <div className="mt-3 rounded-lg border border-amber-300/35 bg-amber-400/12 px-3 py-2 text-[10.5px] font-medium text-amber-100">
+              {isBn
+                ? "ডেমো মোড: এটি ফ্রন্টএন্ড প্রোটোটাইপ (localStorage ভিত্তিক মক ডেটা, কোনো লাইভ ব্যাকএন্ড সংযুক্ত নয়)।"
+                : "Demo Mode: Frontend prototype using localStorage mock data — no live backend authentication."}
+            </div>
 
             {/* Quick Demo Role Selector */}
             <div className="mt-4">
