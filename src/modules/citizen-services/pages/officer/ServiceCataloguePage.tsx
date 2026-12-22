@@ -11,7 +11,7 @@ import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { useCspDb } from "../../hooks/useCspDb";
-import { updateCspDb } from "../../services/mockCspDb";
+import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { DynamicFieldDef, ServiceDefinition } from "../../types/cspTypes";
 import { useAppStore } from "@/stores/useAppStore";
 
@@ -79,6 +79,11 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       toast.error("Field label and key are required.");
       return;
     }
+    const normalizedKey = fieldKey.trim().replace(/\s+/g, "_");
+    if (selectedService.customFields.some((f) => f.key === normalizedKey)) {
+      toast.error(`Field key "${normalizedKey}" already exists on this service.`);
+      return;
+    }
     const options =
       fieldType === "select"
         ? fieldOptionsRaw
@@ -91,6 +96,10 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
               labelBn: label,
             }))
         : undefined;
+    if (fieldType === "select" && (!options || options.length === 0)) {
+      toast.error("Please provide at least one option for a Dropdown (Select) field.");
+      return;
+    }
     const newField: DynamicFieldDef = {
       id: `cf-${Date.now()}`,
       key: fieldKey.trim().replace(/\s+/g, "_"),
@@ -138,9 +147,26 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       toast.error("Service code and English name are required.");
       return;
     }
-    const baseFee = Number(srvBaseFee) || 0;
-    const slaDays = Math.max(1, Number(srvSla) || 7);
-    const vat = Math.max(0, Number(srvVat) || 0);
+    const normalizedCode = srvCode.trim().toUpperCase();
+    if (db.services.some((s) => s.code.toUpperCase() === normalizedCode)) {
+      toast.error(`Service code "${normalizedCode}" already exists.`);
+      return;
+    }
+    const baseFee = Number(srvBaseFee);
+    const slaDays = Number(srvSla);
+    const vat = Number(srvVat);
+    if (Number.isNaN(baseFee) || baseFee < 0) {
+      toast.error("Base fee cannot be negative.");
+      return;
+    }
+    if (Number.isNaN(vat) || vat < 0 || vat > 100) {
+      toast.error("VAT must be between 0% and 100%.");
+      return;
+    }
+    if (Number.isNaN(slaDays) || slaDays < 1) {
+      toast.error("SLA working days must be at least 1.");
+      return;
+    }
     const newSrv: ServiceDefinition = {
       id: `srv-${Date.now()}`,
       code: srvCode.trim().toUpperCase(),
@@ -182,7 +208,19 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       effectiveFrom: new Date().toISOString().slice(0, 10),
     };
     newSrv.charter.serviceId = newSrv.id;
-    updateCspDb((curr) => ({ ...curr, services: [newSrv, ...curr.services] }));
+    updateCspDb((curr) =>
+      appendCspAuditLog(
+        { ...curr, services: [newSrv, ...curr.services] },
+        {
+          actorName: activeRole,
+          actorRole: activeRole,
+          action: "SERVICE_CREATED",
+          entityType: "SERVICE",
+          entityRef: newSrv.code,
+          summary: `Created service "${newSrv.nameEn}" (SLA: ${slaDays}d, Fee: BDT ${baseFee}).`,
+        },
+      ),
+    );
     toast.success(`Created service "${newSrv.nameEn}".`);
     setSrvCode("");
     setSrvNameEn("");
