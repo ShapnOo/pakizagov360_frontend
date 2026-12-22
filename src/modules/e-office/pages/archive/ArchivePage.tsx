@@ -60,10 +60,14 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
   const [shelfNo, setShelfNo] = useState("");
   const [bundleNo, setBundleNo] = useState("");
   const [closingRemarks, setClosingRemarks] = useState("");
+  const [legalHold, setLegalHold] = useState(false);
+  const [classificationBasis, setClassificationBasis] = useState("");
 
   const [viewingArchive, setViewingArchive] = useState<ArchiveItem | null>(null);
   const [proposing, setProposing] = useState<ArchiveItem | null>(null);
   const [proposalReason, setProposalReason] = useState("");
+  const [proposalMethod, setProposalMethod] = useState<"SHREDDING" | "PULPING" | "INCINERATION" | "DIGITAL_WIPE">("SHREDDING");
+  const [proposalWitness, setProposalWitness] = useState("");
   const [approver1PostId, setApprover1PostId] = useState("");
   const [approver2PostId, setApprover2PostId] = useState("");
   const [viewingCert, setViewingCert] = useState<DestructionProposal | null>(null);
@@ -75,6 +79,11 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
     new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
   );
   const [loanPurpose, setLoanPurpose] = useState("");
+  const [returningFile, setReturningFile] = useState<ArchiveItem | null>(null);
+  const [returnDate, setReturnDate] = useState(new Date().toISOString().slice(0, 10));
+  const [returnReceivedBy, setReturnReceivedBy] = useState(profile.nameEn);
+  const [returnCondition, setReturnCondition] = useState<"GOOD" | "FAIR" | "DAMAGED" | "MISSING_PAGES">("GOOD");
+  const [returnRemarks, setReturnRemarks] = useState("");
 
   const closedNothis = useMemo(
     () => db.nothis.filter((n) => n.status === "CLOSED"),
@@ -182,6 +191,8 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
       bundleNo,
       status: "ARCHIVED",
       closingRemarks: closingRemarks.trim() || "Classified and archived.",
+      legalHold: legalHold || undefined,
+      classificationBasis: classificationBasis.trim() || undefined,
     };
 
     updateMockDb((curr) =>
@@ -208,6 +219,8 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
     toast.success(isBn ? "নথি আর্কাইভে সংরক্ষিত হয়েছে।" : "Nothi classified and archived.");
     setClassifying(null);
     setClosingRemarks("");
+    setLegalHold(false);
+    setClassificationBasis("");
   };
 
   const handleProposeDestruction = () => {
@@ -216,6 +229,22 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
       return;
     }
     if (!proposing) return;
+    if (proposing.legalHold) {
+      toast.error(
+        isBn
+          ? "আইনি স্থগিতাদেশ (Legal Hold) থাকা নথি বিনষ্টের প্রস্তাব করা যাবে না।"
+          : "Cannot propose destruction: this file is under active Legal Hold.",
+      );
+      return;
+    }
+    if (proposalReason.trim().length < 5) {
+      toast.error(
+        isBn
+          ? "বিনষ্টকরণের কারণ কমপক্ষে ৫ অক্ষর লিখুন।"
+          : "Please enter at least 5 characters for the destruction reason.",
+      );
+      return;
+    }
     if (!approver1PostId || !approver2PostId) {
       toast.error(
         isBn
@@ -244,7 +273,10 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
       id: `dest-${Date.now()}`,
       certificateNo: `DEST-${new Date().getFullYear()}-${String(db.destructions.length + 1).padStart(3, "0")}`,
       archivedNothiIds: [proposing.nothiNo],
-      proposalReason: proposalReason.trim() || "Retention period expired.",
+      proposalReason: proposalReason.trim(),
+      batchNo: `B-${new Date().getFullYear()}-${String(db.destructions.length + 1).padStart(2, "0")}`,
+      method: proposalMethod,
+      witnessName: proposalWitness.trim() || undefined,
       proposedByPostId: profile.postId,
       proposedDate: new Date().toISOString().slice(0, 10),
       approver1PostId,
@@ -684,16 +716,26 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                 key: "peonBook",
                 label: isBn ? "পিয়ন বুক অবস্থা" : "Peon Book Status",
                 accessor: (a) => (a.peonLoan ? `ISSUED ${findPostHolder(a.peonLoan.issuedToPostId)?.nameEn || ""}` : "IN_ROOM"),
-                render: (a) =>
-                  a.peonLoan ? (
-                    <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-warning text-[10px] font-bold">
-                      {isBn ? "ইস্যুকৃত:" : "Issued:"} {findPostHolder(a.peonLoan.issuedToPostId)?.nameEn || "—"} ({a.peonLoan.expectedReturnDate})
+                render: (a) => {
+                  if (!a.peonLoan) {
+                    return a.status === "DESTROYED" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">
+                        {isBn ? "বিনষ্ট (DESTROYED)" : "Destroyed"}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">
+                        {isBn ? "রেকর্ড রুমে সংরক্ষিত" : "In Record Room"}
+                      </span>
+                    );
+                  }
+                  const overdue = a.peonLoan.expectedReturnDate < new Date().toISOString().slice(0, 10);
+                  return (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${overdue ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-amber-700 dark:text-warning"}`}>
+                      {overdue ? (isBn ? "মেয়াদোত্তীর্ণ: " : "Overdue: ") : (isBn ? "ইস্যুকৃত: " : "Issued: ")}
+                      {findPostHolder(a.peonLoan.issuedToPostId)?.nameEn || "—"} ({a.peonLoan.expectedReturnDate})
                     </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">
-                      {isBn ? "রেকর্ড রুমে সংরক্ষিত" : "In Record Room"}
-                    </span>
-                  ),
+                  );
+                },
               },
             ]}
             data={filteredArchives}
@@ -707,35 +749,35 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                     ? {
                         label: isBn ? "ফেরত গ্রহণ" : "Mark Returned",
                         icon: CheckCircle2,
+                        disabled: activeRole === "AUD",
                         onClick: () => {
-                          const borrower = findPostHolder(a.peonLoan?.issuedToPostId)?.nameEn || "Officer";
-                          updateMockDb((curr) =>
-                            appendAuditLog(
-                              {
-                                ...curr,
-                                archives: curr.archives.map((item) =>
-                                  item.id === a.id ? { ...item, peonLoan: undefined } : item,
-                                ),
-                              },
-                              {
-                                actorUserId: profile.userId,
-                                actorPostId: profile.postId,
-                                actorName: profile.nameEn,
-                                actorDesignation: profile.designationEn,
-                                action: "FILE_RETURNED_PEONBOOK",
-                                entityType: "ARCHIVE",
-                                entityRef: a.nothiNo,
-                                summary: `Physical file returned to Record Room from ${borrower}.`,
-                              },
-                            ),
-                          );
-                          toast.success(isBn ? "নথি রেকর্ড রুমে ফেরত নেওয়া হয়েছে।" : `Returned from ${borrower} to Record Room.`);
+                          if (activeRole === "AUD") {
+                            toast.error(isBn ? "Viewer / Auditor রোল ফেরত গ্রহণ করতে পারবেন না।" : "Read-only role: Auditors cannot record file returns.");
+                            return;
+                          }
+                          setReturningFile(a);
+                          setReturnDate(new Date().toISOString().slice(0, 10));
+                          setReturnReceivedBy(profile.nameEn);
+                          setReturnCondition("GOOD");
+                          setReturnRemarks("");
                         },
                       }
                     : {
                         label: isBn ? "ইস্যু করুন" : "Issue File",
                         icon: Archive,
+                        disabled:
+                          activeRole === "AUD" ||
+                          a.status === "DESTROYED" ||
+                          a.status === "PROPOSED_DESTRUCTION",
                         onClick: () => {
+                          if (activeRole === "AUD") {
+                            toast.error(isBn ? "Viewer / Auditor রোল নথি ইস্যু করতে পারবেন না।" : "Read-only role: Auditors cannot issue physical files.");
+                            return;
+                          }
+                          if (a.status === "DESTROYED" || a.status === "PROPOSED_DESTRUCTION") {
+                            toast.error(isBn ? "বিনষ্ট বা প্রস্তাবিত নথি ইস্যু করা যাবে না।" : "Cannot issue a destroyed or weeding-proposed file.");
+                            return;
+                          }
                           setIssuingFile(a);
                           setLoanOfficerPostId("");
                           setLoanPurpose("");
@@ -876,6 +918,21 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             <FormInput label={isBn ? "বান্ডিল নং" : "Bundle No"} value={bundleNo} onChange={(e) => setBundleNo(e.target.value)} />
           </div>
           <FormTextarea label={isBn ? "মন্তব্য" : "Closing Remarks"} colSpan={1} value={closingRemarks} onChange={(e) => setClosingRemarks(e.target.value)} />
+          <FormInput
+            label={isBn ? "শ্রেণিবিন্যাসের ভিত্তি (ঐচ্ছিক)" : "Classification Basis (Optional)"}
+            value={classificationBasis}
+            onChange={(e) => setClassificationBasis(e.target.value)}
+            placeholder="e.g. Secretariat Instructions 2024, Schedule-B"
+          />
+          <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={legalHold}
+              onChange={(e) => setLegalHold(e.target.checked)}
+              className="size-4 accent-destructive"
+            />
+            <span>{isBn ? "আইনি স্থগিতাদেশ (Legal Hold — বিনষ্ট করা নিষিদ্ধ)" : "Legal Hold (blocks destruction proposals)"}</span>
+          </label>
         </div>
       </ViewModal>
 
@@ -926,10 +983,51 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
                   <div className="rounded-md bg-muted/45 p-2"><div className="text-[9.5px] uppercase font-bold text-muted-foreground">Bundle</div><div className="font-extrabold tabular-nums">{viewingArchive.bundleNo}</div></div>
                 </div>
               </div>
-              <div className="rounded-lg bg-card border border-border/75 p-4">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Closing Remarks</span>
+              <div className="rounded-lg bg-card border border-border/75 p-4 space-y-1.5">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Closing Remarks</span>
                 <span className="text-foreground">{viewingArchive.closingRemarks}</span>
+                {viewingArchive.classificationBasis && (
+                  <div className="text-[11px] text-muted-foreground pt-1">
+                    <strong>Basis:</strong> {viewingArchive.classificationBasis}
+                  </div>
+                )}
+                {viewingArchive.legalHold && (
+                  <div className="mt-1 inline-flex px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">
+                    ACTIVE LEGAL HOLD — DESTRUCTION BLOCKED
+                  </div>
+                )}
               </div>
+              {(viewingArchive.peonLoan || (viewingArchive.peonLoanHistory && viewingArchive.peonLoanHistory.length > 0)) && (
+                <div className="rounded-lg bg-card border border-border/75 p-4 space-y-2">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                    Peon Book Loan Tracking
+                  </span>
+                  {viewingArchive.peonLoan && (
+                    <div className="rounded-md bg-warning/10 border border-warning/30 px-3 py-2 text-[11px]">
+                      <strong>Currently Issued To:</strong>{" "}
+                      {findPostHolder(viewingArchive.peonLoan.issuedToPostId)?.nameEn || "—"} • Issued{" "}
+                      {viewingArchive.peonLoan.issuedDate} • Due {viewingArchive.peonLoan.expectedReturnDate}
+                    </div>
+                  )}
+                  {viewingArchive.peonLoanHistory && viewingArchive.peonLoanHistory.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">
+                        Loan History ({viewingArchive.peonLoanHistory.length})
+                      </span>
+                      {viewingArchive.peonLoanHistory.map((h) => (
+                        <div key={h.id} className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/50 last:border-0 text-[11px]">
+                          <span>
+                            <strong>{findPostHolder(h.issuedToPostId)?.nameEn || "—"}</strong> ({h.issuedDate} → {h.returnedDate})
+                          </span>
+                          <span className="text-muted-foreground">
+                            {h.condition} • Received by {h.receivedBy}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {certs.length > 0 && (
                 <div className="rounded-lg bg-card border border-border/75 p-4 space-y-1.5">
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">Related Destruction Certificates ({certs.length})</span>
@@ -973,7 +1071,26 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             onChange={(e) => setApprover2PostId(e.target.value)}
             options={db.postHolders.map((p) => ({ value: p.postId, label: `${p.nameEn} (${p.designationEn})` }))}
           />
-          <FormTextarea label="Proposal Reason" colSpan={1} value={proposalReason} onChange={(e) => setProposalReason(e.target.value)} />
+          <FormTextarea label="Proposal Reason (min 5 chars)" required colSpan={1} value={proposalReason} onChange={(e) => setProposalReason(e.target.value)} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label="Destruction Method"
+              value={proposalMethod}
+              onChange={(e) => setProposalMethod(e.target.value as typeof proposalMethod)}
+              options={[
+                { value: "SHREDDING", label: "Shredding" },
+                { value: "PULPING", label: "Pulping" },
+                { value: "INCINERATION", label: "Incineration" },
+                { value: "DIGITAL_WIPE", label: "Digital Wipe" },
+              ]}
+            />
+            <FormInput
+              label="Witness Name (Optional)"
+              value={proposalWitness}
+              onChange={(e) => setProposalWitness(e.target.value)}
+              placeholder="Committee witness name"
+            />
+          </div>
         </div>
       </ViewModal>
 
@@ -1027,6 +1144,11 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             )}
             <div><strong>Files Approved for Weeding:</strong> {viewingCert.archivedNothiIds.join(", ")}</div>
             <div><strong>Reason:</strong> {viewingCert.proposalReason}</div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-slate-700">
+              {viewingCert.batchNo && <span><strong>Batch:</strong> {viewingCert.batchNo}</span>}
+              {viewingCert.method && <span><strong>Method:</strong> {viewingCert.method}</span>}
+              {viewingCert.witnessName && <span><strong>Witness:</strong> {viewingCert.witnessName}</span>}
+            </div>
             <div className="grid grid-cols-2 gap-6 pt-8 text-center">
               <div className="border-t border-slate-400 pt-2">
                 <div className="font-bold">
@@ -1184,6 +1306,120 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             value={loanPurpose}
             onChange={(e) => setLoanPurpose(e.target.value)}
             placeholder={isBn ? "যেমন: নিরীক্ষা যাচাই বা আদালতের নির্দেশ..." : "e.g., Audit verification or court compliance review"}
+          />
+        </div>
+      </ViewModal>
+
+      {/* Peon-Book Return Form Modal */}
+      <ViewModal
+        open={Boolean(returningFile)}
+        onOpenChange={(o) => !o && setReturningFile(null)}
+        title={isBn ? "ভৌত নথি ফেরত গ্রহণ (পিয়ন বুক)" : "Record Physical File Return (Peon Book)"}
+        subtitle={returningFile ? `${returningFile.nothiNo} • ${findPostHolder(returningFile.peonLoan?.issuedToPostId)?.nameEn || ""}` : undefined}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setReturningFile(null)}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বাতিল" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!returningFile || !returningFile.peonLoan) return;
+                if (!returnReceivedBy.trim()) {
+                  toast.error(isBn ? "গ্রহণকারীর নাম আবশ্যক।" : "Received By name is required.");
+                  return;
+                }
+                const loan = returningFile.peonLoan;
+                const borrower = findPostHolder(loan.issuedToPostId)?.nameEn || "Officer";
+                const historyEntry = {
+                  id: `pl-${Date.now()}`,
+                  issuedToPostId: loan.issuedToPostId,
+                  issuedDate: loan.issuedDate,
+                  expectedReturnDate: loan.expectedReturnDate,
+                  returnedDate: returnDate,
+                  receivedBy: returnReceivedBy.trim(),
+                  condition: returnCondition,
+                  remarks: returnRemarks.trim() || undefined,
+                  purpose: loan.purpose,
+                };
+                updateMockDb((curr) =>
+                  appendAuditLog(
+                    {
+                      ...curr,
+                      archives: curr.archives.map((item) =>
+                        item.id === returningFile.id
+                          ? {
+                              ...item,
+                              peonLoan: undefined,
+                              peonLoanHistory: [historyEntry, ...(item.peonLoanHistory || [])],
+                            }
+                          : item,
+                      ),
+                    },
+                    {
+                      actorUserId: profile.userId,
+                      actorPostId: profile.postId,
+                      actorName: profile.nameEn,
+                      actorDesignation: profile.designationEn,
+                      action: "FILE_RETURNED_PEONBOOK",
+                      entityType: "ARCHIVE",
+                      entityRef: returningFile.nothiNo,
+                      summary: `Returned from ${borrower} (${returnCondition}), received by ${returnReceivedBy.trim()}.`,
+                    },
+                  ),
+                );
+                toast.success(
+                  isBn
+                    ? `নথি ফেরত গ্রহণ ও ইতিহাস সংরক্ষিত হয়েছে (${returnCondition})।`
+                    : `Return logged (${returnCondition}) & loan history saved.`,
+                );
+                setReturningFile(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "ফেরত নিশ্চিত করুন" : "Confirm Return"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormInput
+              label={isBn ? "ফেরতের তারিখ" : "Return Date"}
+              type="date"
+              required
+              value={returnDate}
+              onChange={(e) => setReturnDate(e.target.value)}
+            />
+            <FormInput
+              label={isBn ? "গ্রহণকারীর নাম" : "Received By"}
+              required
+              value={returnReceivedBy}
+              onChange={(e) => setReturnReceivedBy(e.target.value)}
+            />
+          </div>
+          <FormSelect
+            label={isBn ? "নথির অবস্থা" : "Physical Condition"}
+            value={returnCondition}
+            onChange={(e) => setReturnCondition(e.target.value as typeof returnCondition)}
+            options={[
+              { value: "GOOD", label: isBn ? "ভালো (Good)" : "Good / Intact" },
+              { value: "FAIR", label: isBn ? "মোটামুটি (Fair)" : "Fair / Minor Wear" },
+              { value: "DAMAGED", label: isBn ? "ক্ষতিগ্রস্ত (Damaged)" : "Damaged" },
+              { value: "MISSING_PAGES", label: isBn ? "পৃষ্ঠা নিখোঁজ" : "Missing Pages" },
+            ]}
+          />
+          <FormTextarea
+            label={isBn ? "মন্তব্য (ঐচ্ছিক)" : "Remarks (Optional)"}
+            colSpan={1}
+            value={returnRemarks}
+            onChange={(e) => setReturnRemarks(e.target.value)}
+            placeholder={isBn ? "ফেরত সংক্রান্ত কোনো নোট..." : "Condition notes or missing page details..."}
           />
         </div>
       </ViewModal>
