@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Building2, CalendarDays, Eye, FileText, Layers, Plus, Printer, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -10,6 +10,10 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill, type GenericStatus } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/shared/feedback/AttachmentPreviewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormDateField } from "@/components/shared/form/FormDateField";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -18,7 +22,7 @@ import { FormFileUpload } from "@/components/shared/form/FormFileUpload";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
-import type { MeetingItem } from "@/modules/e-office/types/eOfficeTypes";
+import type { MeetingItem, PotroItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 export type MeetingsMode = "UPCOMING" | "NOTICES" | "DRAFT_MINUTES" | "APPROVED_MINUTES";
@@ -48,7 +52,19 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
   const [viewing, setViewing] = useState<MeetingItem | null>(null);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
   const [detailTab, setDetailTab] = useState<"AGENDA" | "PAPERS" | "MINUTES" | "ACTIONS">("AGENDA");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openId = new URLSearchParams(window.location.search).get("openId");
+    if (!openId) return;
+    const found = db.meetings.find((m) => m.id === openId);
+    if (found) {
+      setViewing(found);
+      setMinutesDraft(found.minutesHtml || "");
+    }
+  }, [db.meetings]);
   const [minutesDraft, setMinutesDraft] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -152,6 +168,15 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
         title: item,
         linkedNothiId: linkedNothiId || undefined,
       })),
+      workingPapers: workingPapers.map((f, i) => ({
+        id: `wp-${Date.now()}-${i}`,
+        name: f.name,
+        mimeType: f.type || "application/octet-stream",
+        sizeBytes: f.size,
+        url: typeof URL !== "undefined" ? URL.createObjectURL(f) : "",
+        uploadedByPostId: profile.postId,
+        uploadedAt: new Date().toISOString(),
+      })),
       actionPointIds: [],
     };
     updateMockDb((curr) =>
@@ -175,6 +200,10 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
         : isBn ? "সভা খসড়া হিসেবে সংরক্ষিত হয়েছে।" : "Meeting saved as Upcoming.",
     );
     setTitle("");
+    setMeetingDate("");
+    setChairPostId("");
+    setAttendeePostIds([]);
+    setIssueNoticeNow(false);
     setVenueOrLink("");
     setNoticeSmarokNo("");
     setLinkedNothiId("");
@@ -260,6 +289,73 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
     },
   ];
 
+  const handleCreateNoticePotro = (mtg: MeetingItem) => {
+    const linkedNothi = mtg.linkedNothiId
+      ? db.nothis.find((n) => n.id === mtg.linkedNothiId)
+      : undefined;
+    const newId = `potro-mtg-${Date.now()}`;
+    const agendaText = mtg.agendaItems
+      .map((a) => `${a.order}. ${a.title}`)
+      .join("\n");
+    const potro: PotroItem = {
+      id: newId,
+      nothiId: mtg.linkedNothiId || "",
+      nothiNo: linkedNothi?.nothiNo || "UNLINKED",
+      potroType: "OFFICE_MEMO",
+      language,
+      subject:
+        language === "bn"
+          ? `সভার নোটিশ: ${mtg.title}`
+          : `Meeting Notice: ${mtg.title}`,
+      bodyHtml: `<p>Notice is hereby given that a meeting on "${mtg.title}" will be held on ${mtg.meetingDate} (${mtg.startTime}–${mtg.endTime}) at ${mtg.venueOrLink}.</p>${
+        agendaText ? `<p>Agenda:\n${agendaText}</p>` : ""
+      }`,
+      recipientsTo: mtg.attendeePostIds.map((pid, idx) => {
+        const ph = findPostHolder(pid);
+        return {
+          id: `mtg-to-${Date.now()}-${idx}`,
+          name: ph?.nameEn || pid,
+          designation: ph?.designationEn,
+          organization: ph?.sectionNameEn || "Ministry",
+          type: "TO",
+        };
+      }),
+      recipientsCc: [],
+      signatoryPostId: mtg.chairPostId,
+      approverPostId: mtg.chairPostId,
+      attachmentIds: [],
+      status: "DRAFT",
+      version: 1,
+      remindersSent: 0,
+      readByPostIds: [],
+      dispatchLogs: [],
+      createdByPostId: profile.postId,
+      updatedAt: new Date().toISOString(),
+    };
+    updateMockDb((curr) =>
+      appendAuditLog(
+        { ...curr, potros: [potro, ...curr.potros] },
+        {
+          actorUserId: profile.userId,
+          actorPostId: profile.postId,
+          actorName: profile.nameEn,
+          actorDesignation: profile.designationEn,
+          action: "MEETING_NOTICE_DRAFT_CREATED",
+          entityType: "POTRO",
+          entityRef: mtg.title,
+          summary: `Created real Potro notice draft for meeting "${mtg.title}".`,
+        },
+      ),
+    );
+    toast.success(
+      isBn
+        ? "সভার নোটিশের খসড়া পত্র তৈরি হয়েছে — এডিটর খোলা হচ্ছে।"
+        : "Meeting notice Potro draft created — opening editor.",
+    );
+    setViewing(null);
+    onNavigate(`/e-office/potro/${newId}`);
+  };
+
   const meta = MODE_META[mode];
 
   return (
@@ -344,25 +440,36 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
       <ViewModal
         open={Boolean(viewing)}
         onOpenChange={(o) => !o && setViewing(null)}
-        eyebrow={isBn ? "দাপ্তরিক সভা বিবরণী" : "Official Meeting Record"}
         title={viewing?.title || ""}
         subtitle={viewing ? `${viewing.meetingDate} • ${viewing.startTime} • ${viewing.venueOrLink}` : undefined}
         badge={viewing ? <StatusPill status={MTG_STATUS_MAP[viewing.status]} language={language} /> : undefined}
         size="xl"
         footer={
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Printer className="size-3.5" />
-            <span>{isBn ? "প্রিন্ট" : "Print Notice"}</span>
-          </button>
+          viewing && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleCreateNoticePotro(viewing)}
+                className="h-9 px-3.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Plus className="size-3.5" />
+                <span>{isBn ? "নোটিশ খসড়া (পত্র)" : "Create Notice Draft"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" />
+                <span>{isBn ? "প্রিন্ট" : "Print Notice"}</span>
+              </button>
+            </>
+          )
         }
       >
         {viewing && (
           <div className="space-y-4 text-xs">
-            <div className="inline-flex rounded-xl bg-card border border-border/70 p-1 gap-0.5">
+            <div role="tablist" aria-label="Meeting details" className="inline-flex rounded-xl bg-card border border-border/70 p-1 gap-0.5">
               {(
                 [
                   { key: "AGENDA", en: "Agenda", bn: "আলোচ্যসূচি" },
@@ -374,6 +481,8 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                 <button
                   key={t.key}
                   type="button"
+                  role="tab"
+                  aria-selected={detailTab === t.key}
                   onClick={() => setDetailTab(t.key)}
                   className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                     detailTab === t.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
@@ -437,8 +546,37 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
             )}
 
             {detailTab === "PAPERS" && (
-              <div className="rounded-xl bg-card border border-dashed border-border p-8 text-center text-muted-foreground">
-                {isBn ? "কোনো অতিরিক্ত কার্যপত্র সংযুক্ত নেই।" : "Working papers attached to this meeting will appear here."}
+              <div className="space-y-2">
+                {!viewing.workingPapers || viewing.workingPapers.length === 0 ? (
+                  <div className="rounded-xl bg-card border border-dashed border-border p-8 text-center text-muted-foreground">
+                    {isBn
+                      ? "কোনো অতিরিক্ত কার্যপত্র সংযুক্ত নেই।"
+                      : "No working papers attached to this meeting."}
+                  </div>
+                ) : (
+                  viewing.workingPapers.map((wp) => (
+                    <div
+                      key={wp.id}
+                      className="rounded-lg border border-border/80 bg-card px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-foreground truncate">{wp.name}</div>
+                        <div className="text-[10.5px] text-muted-foreground">
+                          {(wp.sizeBytes / 1024).toFixed(0)} KB • {wp.mimeType} •{" "}
+                          {wp.uploadedAt.slice(0, 16).replace("T", " ")}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFile(wp)}
+                        className="h-8 px-3 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <Eye className="size-3.5" />
+                        <span>{isBn ? "প্রিভিউ" : "Preview"}</span>
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             )}
 
@@ -499,8 +637,10 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                     <select
                       value={newActionOwner}
                       onChange={(e) => setNewActionOwner(e.target.value)}
+                      aria-label={isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা" : "Action owner"}
                       className="w-full h-9 px-2 rounded-lg bg-muted/20 border border-border/80 text-xs font-semibold outline-none focus:border-primary"
                     >
+                      <option value="">{isBn ? "দায়িত্বপ্রাপ্ত নির্বাচন..." : "Select owner..."}</option>
                       {db.postHolders.map((p) => (
                         <option key={p.postId} value={p.postId}>
                           {isBn ? p.nameBn : p.nameEn}
@@ -513,6 +653,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                       type="date"
                       value={newActionDeadline}
                       onChange={(e) => setNewActionDeadline(e.target.value)}
+                      aria-label={isBn ? "শেষ তারিখ" : "Deadline"}
                       className="w-full h-9 px-2 rounded-lg bg-muted/20 border border-border/80 text-xs outline-none focus:border-primary"
                     />
                   </div>
@@ -520,7 +661,18 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!newActionText.trim()) return;
+                        if (!newActionText.trim()) {
+                          toast.error(isBn ? "সিদ্ধান্তের বিবরণ লিখুন।" : "Please enter an action decision.");
+                          return;
+                        }
+                        if (!newActionOwner) {
+                          toast.error(isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তা নির্বাচন করুন।" : "Please select a responsible officer.");
+                          return;
+                        }
+                        if (!newActionDeadline) {
+                          toast.error(isBn ? "শেষ তারিখ নির্বাচন করুন।" : "Please select a deadline.");
+                          return;
+                        }
                         const ap = {
                           id: `ap-${Date.now()}`,
                           meetingId: viewing.id,
@@ -528,7 +680,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                           decisionText: newActionText.trim(),
                           responsiblePostId: newActionOwner,
                           deadline: newActionDeadline,
-                          priority: "URGENT" as const,
+                          priority: "ORDINARY" as const,
                           status: "PENDING" as const,
                         };
                         updateMockDb((curr) => ({
@@ -536,6 +688,8 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                           actionPoints: [ap, ...curr.actionPoints],
                         }));
                         setNewActionText("");
+                        setNewActionOwner("");
+                        setNewActionDeadline("");
                         toast.success(isBn ? "সিদ্ধান্ত যোগ হয়েছে।" : "Action point added.");
                       }}
                       className="w-full h-9 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
@@ -735,7 +889,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                 label={isBn ? "নোটিশ স্মারক নং (ঐচ্ছিক)" : "Notice Smarok / Memo No (Optional)"}
                 value={noticeSmarokNo}
                 onChange={(e) => setNoticeSmarokNo(e.target.value)}
-                placeholder={isBn ? "ফাঁকা রাখলে স্বয়ংক্রিয় হবে" : "Auto-generated if left blank"}
+                placeholder={isBn ? "নোটিশ জারির জন্য স্মারক নং লিখুন" : "Required if issuing notice now"}
               />
             </div>
 
@@ -872,6 +1026,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
           </div>
         </div>
       </ViewModal>
+      <AttachmentPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
     </div>
   );
 }
