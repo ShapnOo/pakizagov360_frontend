@@ -16,7 +16,7 @@ import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
-import { useAppStore } from "@/stores/useAppStore";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 export type ReportMode =
   | "PENDENCY"
@@ -51,8 +51,9 @@ interface ReportAnalyticsPageProps {
 }
 
 export function ReportAnalyticsPage({ mode, onNavigate }: ReportAnalyticsPageProps) {
-  const { language } = useAppStore();
+  const { activeRole, language } = useAppStore();
   const isBn = language === "bn";
+  const myPostId = DEMO_ROLE_PROFILES[activeRole].postId;
   const { db } = useEOfficeDb();
   const [appendix29Only, setAppendix29Only] = useState(false);
   const [viewing, setViewing] = useState<ReportRow | null>(null);
@@ -60,15 +61,27 @@ export function ReportAnalyticsPage({ mode, onNavigate }: ReportAnalyticsPagePro
 
   const rows = useMemo<ReportRow[]>(() => {
     if (mode === "DAK") {
-      return db.daks.map((d) => ({
-        id: d.id,
-        refNo: d.diaryNo,
-        title: d.subject,
-        holder: findPostHolder(d.assignedPostId)?.nameEn || "Unassigned",
-        days: daysSince(d.receivedDate),
-        status: d.status,
-        extra: `${d.category} • ${d.receiptMode}`,
-      }));
+      return db.daks.map((d) => {
+        const masked =
+          d.isSealed &&
+          d.assignedPostId !== myPostId &&
+          !d.ccPostIds.includes(myPostId) &&
+          activeRole !== "ADMIN" &&
+          activeRole !== "SUPER_ADMIN";
+        return {
+          id: d.id,
+          refNo: d.diaryNo,
+          title: masked
+            ? isBn
+              ? "সিলকৃত / গোপনীয় ডাক"
+              : "Sealed / Confidential Correspondence"
+            : d.subject,
+          holder: findPostHolder(d.assignedPostId)?.nameEn || "Unassigned",
+          days: daysSince(d.receivedDate),
+          status: d.status,
+          extra: `${d.category} • ${d.receiptMode}`,
+        };
+      });
     }
     if (mode === "POTROJARI") {
       return db.potros.map((p) => ({
