@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Clock, FileCheck2, MailWarning } from "lucide-react";
+import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { useAppStore } from "@/stores/useAppStore";
 
 interface NotificationItem {
@@ -56,9 +57,57 @@ interface NotificationMenuProps {
 
 export function NotificationMenu({ onNavigate }: NotificationMenuProps) {
   const { language } = useAppStore();
+  const { db } = useEOfficeDb();
   const [isOpen, setIsOpen] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [readIds, setReadIds] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const items = useMemo<NotificationItem[]>(() => {
+    const out: NotificationItem[] = [];
+    const unassignedCount = db.daks.filter((d) => d.status === "UNASSIGNED").length;
+    const awaitingNothiCount = db.nothis.filter((n) => n.status === "AWAITING_APPROVAL").length;
+    const awaitingJariCount = db.potros.filter((p) => p.status === "APPROVED_AWAITING_JARI").length;
+    if (unassignedCount > 0) {
+      out.push({
+        id: "live-unassigned",
+        titleEn: `${unassignedCount} Unassigned Dak Pending`,
+        titleBn: `${unassignedCount}টি অবণ্টিত ডাক অপেক্ষমাণ`,
+        detailEn: "Awaiting distribution from Central Registry.",
+        detailBn: "কেন্দ্রীয় রেজিস্ট্রি থেকে বণ্টনের অপেক্ষায়।",
+        time: "Live",
+        type: "urgent",
+        read: readIds.includes("live-unassigned"),
+        to: "/e-office/dak/unassigned",
+      });
+    }
+    if (awaitingNothiCount > 0) {
+      out.push({
+        id: "live-nothi",
+        titleEn: `${awaitingNothiCount} Nothi Awaiting Approval`,
+        titleBn: `${awaitingNothiCount}টি নথি অনুমোদনের অপেক্ষায়`,
+        detailEn: "Ready for decision on your desk queue.",
+        detailBn: "সিদ্ধান্তের জন্য অপেক্ষমাণ।",
+        time: "Live",
+        type: "approval",
+        read: readIds.includes("live-nothi"),
+        to: "/e-office/my-desk/awaiting-approval",
+      });
+    }
+    if (awaitingJariCount > 0) {
+      out.push({
+        id: "live-jari",
+        titleEn: `${awaitingJariCount} Approved Potro Ready for Jari`,
+        titleBn: `${awaitingJariCount}টি অনুমোদিত পত্র জারির অপেক্ষায়`,
+        detailEn: "Issue Smarok number and dispatch.",
+        detailBn: "স্মারক নম্বর বরাদ্দ ও প্রেরণের জন্য প্রস্তুত।",
+        time: "Live",
+        type: "reminder",
+        read: readIds.includes("live-jari"),
+        to: "/e-office/potro/awaiting-jari",
+      });
+    }
+    return out.length > 0 ? out : INITIAL_NOTIFICATIONS;
+  }, [db.daks, db.nothis, db.potros, readIds]);
 
   const unreadCount = items.filter((item) => !item.read).length;
 
@@ -73,7 +122,7 @@ export function NotificationMenu({ onNavigate }: NotificationMenuProps) {
   }, []);
 
   const markAllRead = () => {
-    setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+    setReadIds(items.map((item) => item.id));
   };
 
   return (
@@ -139,9 +188,7 @@ export function NotificationMenu({ onNavigate }: NotificationMenuProps) {
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setItems((prev) =>
-                      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)),
-                    );
+                    setReadIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
                     onNavigate(item.to);
                     setIsOpen(false);
                   }}
