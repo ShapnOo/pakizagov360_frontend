@@ -109,22 +109,34 @@ export function PublicDakTrackPage({ onBackToLogin }: PublicDakTrackPageProps) {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="relative">
-              <Search className="size-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="pub-track-id" className="block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                {isBn ? "ট্র্যাকিং আইডি" : "Tracking ID"}
+              </label>
+              <div className="relative">
+                <Search className="size-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  id="pub-track-id"
+                  value={trackingNo}
+                  onChange={(e) => setTrackingNo(e.target.value)}
+                  placeholder="TRK-2026-88421"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-muted/40 border border-border focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 outline-none text-xs font-bold"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="pub-track-mobile" className="block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                {isBn ? "নিবন্ধিত মোবাইল (বা শেষ ৪ সংখ্যা)" : "Registered Mobile (or Last 4 Digits)"}
+              </label>
               <input
-                value={trackingNo}
-                onChange={(e) => setTrackingNo(e.target.value)}
-                placeholder="TRK-2026-88421"
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-muted/40 border border-border focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 outline-none text-xs font-bold"
+                id="pub-track-mobile"
+                value={mobileInput}
+                onChange={(e) => setMobileInput(e.target.value)}
+                placeholder={isBn ? "মোবাইল নম্বর বা শেষ ৪ সংখ্যা" : "Mobile number or last 4 digits"}
+                className="w-full h-11 px-4 rounded-xl bg-muted/40 border border-border focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 outline-none text-xs font-bold"
               />
             </div>
-            <input
-              value={mobileInput}
-              onChange={(e) => setMobileInput(e.target.value)}
-              placeholder={isBn ? "মোবাইল নম্বর বা শেষ ৪ সংখ্যা" : "Mobile number or last 4 digits"}
-              className="w-full h-11 px-4 rounded-xl bg-muted/40 border border-border focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 outline-none text-xs font-bold"
-            />
           </div>
           <div className="flex justify-end">
             <button
@@ -152,8 +164,9 @@ export function PublicDakTrackPage({ onBackToLogin }: PublicDakTrackPageProps) {
                   {match.trackingNo || match.diaryNo}
                 </div>
                 <h2 className="text-sm font-extrabold text-foreground mt-0.5">{match.subject}</h2>
-                <div className="text-[11px] text-muted-foreground mt-1">
-                  Submitted: {match.receivedDate}
+                <div className="text-[11px] text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                  <span>{isBn ? "জমার তারিখ:" : "Submitted:"} {match.receivedDate}</span>
+                  <span>{isBn ? "সম্ভাব্য নিষ্পত্তি (SLA):" : "Expected SLA:"} {match.dueDate}</span>
                 </div>
               </div>
               <StatusPill status={match.status} language={language} />
@@ -178,6 +191,17 @@ export function PublicDakTrackPage({ onBackToLogin }: PublicDakTrackPageProps) {
                   <div className="text-[11px] font-bold">{isBn ? step.bn : step.en}</div>
                 </div>
               ))}
+            </div>
+
+            <div className="rounded-xl bg-muted/30 border border-border/65 px-4 py-3 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {isBn
+                  ? "সহায়তা ডেস্ক: কেন্দ্রীয় ডাক গ্রহণ শাখা (রবি–বৃহঃ, সকাল ৯টা–বিকাল ৫টা)"
+                  : "Helpdesk: Central Registry & Dak Receipt Section (Sun–Thu, 9:00 AM–5:00 PM)"}
+              </span>
+              <span className="font-bold text-foreground tabular-nums">
+                {isBn ? "হেল্পলাইন: ১৬১২২ (ডেমো)" : "Helpline: 16122 (Demo)"}
+              </span>
             </div>
           </div>
         )}
