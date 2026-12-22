@@ -1,0 +1,490 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { CalendarDays, Lock, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { FormSectionCard } from "@/components/shared/form/FormSectionCard";
+import { FormRadioGroup } from "@/components/shared/form/FormRadioGroup";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import { FormDateField } from "@/components/shared/form/FormDateField";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormTextarea } from "@/components/shared/form/FormTextarea";
+import { FormSearchableSelect } from "@/components/shared/form/FormSearchableSelect";
+import { FormMultiSelect } from "@/components/shared/form/FormMultiSelect";
+import { FormFileUpload } from "@/components/shared/form/FormFileUpload";
+import { FormActionBar } from "@/components/shared/form/FormActionBar";
+import {
+  PriorityBadge,
+  type PriorityLevel,
+} from "@/components/shared/feedback/PriorityBadge";
+import {
+  SecurityBadge,
+  type SecurityLevel,
+} from "@/components/shared/feedback/SecurityBadge";
+import { toBanglaDate } from "@/lib/formatters/banglaDate";
+import {
+  PRIORITY_OPTIONS,
+  SECURITY_OPTIONS,
+} from "@/modules/e-office/constants/eOfficeConstants";
+import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { registerDak } from "@/modules/e-office/services/eOfficeService";
+import {
+  formatDiaryNumber,
+  formatTrackingNumber,
+} from "@/modules/e-office/utils/nothiNumberGenerator";
+import { calculateDueDateIso } from "@/modules/e-office/utils/slaCalculator";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+
+interface RegisterDakPageProps {
+  onNavigate: (to: string) => void;
+}
+
+export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
+  const { activeRole, language } = useAppStore();
+  const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+  const { db } = useEOfficeDb();
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [category, setCategory] = useState<"OFFICIAL" | "CITIZEN">("OFFICIAL");
+  const [receiptMode, setReceiptMode] = useState<
+    "HAND" | "POST" | "COURIER" | "EMAIL" | "PORTAL" | "D_NOTHI"
+  >("POST");
+  const [receivedDate, setReceivedDate] = useState(today);
+  const [senderName, setSenderName] = useState("");
+  const [senderOrg, setSenderOrg] = useState("");
+  const [senderContact, setSenderContact] = useState("");
+  const [originalRefNo, setOriginalRefNo] = useState("");
+  const [originalDate, setOriginalDate] = useState("");
+  const [subject, setSubject] = useState("");
+  const [priority, setPriority] = useState<PriorityLevel>("ORDINARY");
+  const [securityLevel, setSecurityLevel] = useState<SecurityLevel>("ORDINARY");
+  const [isSealed, setIsSealed] = useState(false);
+  const [targetSectionId, setTargetSectionId] = useState("sec-admin-1");
+  const [assignedPostId, setAssignedPostId] = useState("");
+  const [ccPostIds, setCcPostIds] = useState<string[]>([]);
+  const [primaryFiles, setPrimaryFiles] = useState<File[]>([]);
+  const [enclosures, setEnclosures] = useState<File[]>([]);
+  const [remarks, setRemarks] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const dueDate = useMemo(
+    () => calculateDueDateIso(receivedDate, priority),
+    [receivedDate, priority],
+  );
+  const banglaDate = useMemo(() => toBanglaDate(receivedDate), [receivedDate]);
+  const previewDiaryNo = useMemo(
+    () => formatDiaryNumber(new Date().getFullYear(), db.numbering.nextDakSerial),
+    [db.numbering.nextDakSerial],
+  );
+  const previewTrackingNo = useMemo(
+    () => formatTrackingNumber(new Date().getFullYear(), db.numbering.nextDakSerial),
+    [db.numbering.nextDakSerial],
+  );
+
+  const sectionOptions = useMemo(
+    () =>
+      db.organogram
+        .filter((o) => o.level === "SECTION")
+        .map((o) => ({
+          value: o.id,
+          label: isBn ? o.nameBn : o.nameEn,
+          sublabel: `Code: ${o.codeSegment}`,
+        })),
+    [db.organogram, isBn],
+  );
+
+  const postOptions = useMemo(
+    () =>
+      db.postHolders.map((p) => ({
+        value: p.postId,
+        label: isBn ? `${p.nameBn} (${p.designationBn})` : `${p.nameEn} (${p.designationEn})`,
+        sublabel: isBn ? p.sectionNameBn : p.sectionNameEn,
+      })),
+    [db.postHolders, isBn],
+  );
+
+  const actor = useMemo(
+    () =>
+      db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0],
+    [db.postHolders, profile.postId],
+  );
+
+  const submitForm = async (forwardImmediately: boolean) => {
+    if (!senderName.trim() || !senderOrg.trim() || subject.trim().length < 5) {
+      toast.error(
+        isBn
+          ? "প্রেরকের নাম, অফিস/ঠিকানা এবং বিষয় (কমপক্ষে ৫ অক্ষর) পূরণ করুন।"
+          : "Please fill sender name, organization, and subject (min 5 chars).",
+      );
+      return;
+    }
+    if (category === "CITIZEN" && !senderContact.trim()) {
+      toast.error(
+        isBn
+          ? "নাগরিক ডাকের জন্য মোবাইল নম্বর বা ইমেইল আবশ্যক।"
+          : "Mobile or email is required for Citizen Dak.",
+      );
+      return;
+    }
+    if (forwardImmediately && !assignedPostId) {
+      toast.error(
+        isBn
+          ? "সরাসরি প্রেরণের জন্য প্রাপক কর্মকর্তা নির্বাচন করুন।"
+          : "Please select a recipient officer to forward immediately.",
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const created = await registerDak(
+        {
+          category,
+          receiptMode,
+          receivedDate,
+          senderName: senderName.trim(),
+          senderOrg: senderOrg.trim(),
+          senderContact: senderContact.trim() || undefined,
+          originalRefNo: originalRefNo.trim() || undefined,
+          originalDate: originalDate || undefined,
+          subject: subject.trim(),
+          priority,
+          securityLevel,
+          isSealed,
+          status: forwardImmediately ? "IN_PROGRESS" : "UNASSIGNED",
+          sectionId: targetSectionId || undefined,
+          assignedPostId: forwardImmediately ? assignedPostId : undefined,
+          ccPostIds,
+          dueDate,
+          remarks: remarks.trim() || undefined,
+          attachments: [...primaryFiles, ...enclosures].map((f, i) => ({
+            id: `att-${Date.now()}-${i}`,
+            name: f.name,
+            mimeType: f.type || "application/pdf",
+            sizeBytes: f.size,
+            url: "#mock-pdf",
+            uploadedByPostId: actor.postId,
+            uploadedAt: new Date().toISOString(),
+          })),
+        },
+        actor,
+      );
+
+      toast.success(
+        created.trackingNo
+          ? isBn
+            ? `ডাক নিবন্ধিত: ${created.diaryNo} • ট্র্যাকিং আইডি: ${created.trackingNo}`
+            : `Dak registered: ${created.diaryNo} • Tracking ID: ${created.trackingNo}`
+          : isBn
+            ? `ডাক নিবন্ধিত হয়েছে: ${created.diaryNo}`
+            : `Dak registered successfully: ${created.diaryNo}`,
+      );
+      onNavigate(forwardImmediately ? "/e-office/my-desk/inbox" : "/e-office/dak/unassigned");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitForm(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "ই-অফিস" : "e-Office", onClick: () => onNavigate("/e-office/dashboard") },
+          { label: isBn ? "ডাক ব্যবস্থাপনা" : "Dak Management" },
+          { label: isBn ? "ডাক নিবন্ধন" : "Register Dak" },
+        ]}
+        statPills={[
+          { label: isBn ? "ডায়েরি নং" : "Next Diary", value: previewDiaryNo, tone: "primary" },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left 8 Cols: 3-Step Form */}
+        <div className="xl:col-span-8 space-y-5">
+          <FormSectionCard
+            stepNumber={1}
+            title={isBn ? "ডাকের উৎস ও তথ্য" : "Dak Source & Metadata"}
+            description={
+              isBn
+                ? "প্রেরক, প্রাপ্তির মাধ্যম এবং মূল পত্রের বিবরণ লিখুন"
+                : "Capture sender details, receipt mode, and original reference"
+            }
+          >
+            <FormRadioGroup
+              label={isBn ? "ডাকের ধরন" : "Dak Category"}
+              name="category"
+              required
+              value={category}
+              onChange={(v) => setCategory(v as "OFFICIAL" | "CITIZEN")}
+              colSpan={2}
+              options={[
+                { value: "OFFICIAL", label: isBn ? "দাপ্তরিক ডাক (Official)" : "Official Dak" },
+                { value: "CITIZEN", label: isBn ? "নাগরিক ডাক (Citizen)" : "Citizen Dak" },
+              ]}
+            />
+            <FormSelect
+              label={isBn ? "প্রাপ্তির মাধ্যম" : "Receipt Medium"}
+              required
+              value={receiptMode}
+              onChange={(e) => setReceiptMode(e.target.value as typeof receiptMode)}
+              options={[
+                { value: "HAND", label: isBn ? "হাতে প্রাপ্ত" : "By Hand" },
+                { value: "POST", label: isBn ? "ডাকযোগে" : "Post" },
+                { value: "COURIER", label: isBn ? "কুরিয়ার" : "Courier" },
+                { value: "EMAIL", label: isBn ? "ই-মেইল" : "Email" },
+                { value: "PORTAL", label: isBn ? "নাগরিক পোর্টাল" : "Citizen Portal" },
+                { value: "D_NOTHI", label: isBn ? "ডি-নথি" : "D-Nothi" },
+              ]}
+            />
+            <FormDateField
+              label={isBn ? "প্রাপ্তির তারিখ" : "Receipt Date"}
+              required
+              max={today}
+              value={receivedDate}
+              banglaDatePreview={isBn ? `বঙ্গাব্দ: ${banglaDate}` : undefined}
+              onChange={(e) => setReceivedDate(e.target.value)}
+            />
+            <FormInput
+              label={isBn ? "প্রেরকের নাম" : "Sender Name"}
+              required
+              value={senderName}
+              onChange={(e) => setSenderName(e.target.value)}
+              placeholder={isBn ? "যেমন: মোঃ আনোয়ারুল হক" : "e.g. Md. Anwarul Haque"}
+            />
+            <FormInput
+              label={isBn ? "প্রেরক অফিস / ঠিকানা" : "Sender Organization / Address"}
+              required
+              value={senderOrg}
+              onChange={(e) => setSenderOrg(e.target.value)}
+              placeholder={isBn ? "যেমন: অর্থ মন্ত্রণালয়" : "e.g. Ministry of Finance"}
+            />
+            <FormInput
+              label={isBn ? "মোবাইল / ই-মেইল" : "Sender Mobile / Email"}
+              required={category === "CITIZEN"}
+              value={senderContact}
+              onChange={(e) => setSenderContact(e.target.value)}
+              placeholder="01711-XXXXXX / email@gov.bd"
+            />
+            <FormInput
+              label={isBn ? "মূল পত্রের স্মারক নং" : "Original Letter Ref No"}
+              value={originalRefNo}
+              onChange={(e) => setOriginalRefNo(e.target.value)}
+              placeholder="07.00.0000.104.20..."
+            />
+            <FormDateField
+              label={isBn ? "মূল পত্রের তারিখ" : "Original Letter Date"}
+              value={originalDate}
+              onChange={(e) => setOriginalDate(e.target.value)}
+            />
+          </FormSectionCard>
+
+          <FormSectionCard
+            stepNumber={2}
+            title={isBn ? "বিষয়, শ্রেণিবিন্যাস ও প্রাপক" : "Subject, Classification & Routing"}
+            description={
+              isBn
+                ? "অগ্রাধিকার, গোপনীয়তা ও সংশ্লিষ্ট শাখা নির্বাচন করুন"
+                : "Set SLA priority, security clearance, and desk assignment"
+            }
+          >
+            <FormTextarea
+              label={isBn ? "বিষয়" : "Subject"}
+              required
+              colSpan={2}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder={isBn ? "পত্রের সংক্ষিপ্ত বিষয় লিখুন..." : "Enter concise subject of the Dak..."}
+            />
+            <FormSelect
+              label={isBn ? "অগ্রাধিকার" : "Priority"}
+              required
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as PriorityLevel)}
+              options={PRIORITY_OPTIONS.map((p) => ({
+                value: p.value,
+                label: isBn ? p.labelBn : p.labelEn,
+              }))}
+            />
+            <FormSelect
+              label={isBn ? "গোপনীয়তা স্তর" : "Security Level"}
+              required
+              value={securityLevel}
+              onChange={(e) => setSecurityLevel(e.target.value as SecurityLevel)}
+              options={SECURITY_OPTIONS.map((s) => ({
+                value: s.value,
+                label: isBn ? s.labelBn : s.labelEn,
+              }))}
+            />
+            <label className="md:col-span-2 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-muted/30 border border-border/75 cursor-pointer">
+              <div className="flex items-center gap-2.5">
+                <Lock className="size-4 text-warning shrink-0" />
+                <div>
+                  <div className="text-xs font-bold text-foreground">
+                    {isBn ? "বন্ধ খাম / গোপনীয় (Sealed Dak)" : "Sealed / By-Name Envelope"}
+                  </div>
+                  <div className="text-[10.5px] text-muted-foreground">
+                    {isBn
+                      ? "সক্রিয় করলে রেজিস্ট্রি ডেস্ক সংযুক্তির প্রিভিউ দেখতে পারবে না।"
+                      : "Masks attachment preview from Registry until opened by the recipient officer."}
+                  </div>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={isSealed}
+                onChange={(e) => setIsSealed(e.target.checked)}
+                className="size-4 accent-primary cursor-pointer"
+              />
+            </label>
+            <FormSearchableSelect
+              label={isBn ? "সংশ্লিষ্ট শাখা" : "Target Section"}
+              value={targetSectionId}
+              onChange={setTargetSectionId}
+              options={sectionOptions}
+            />
+            <FormSearchableSelect
+              label={isBn ? "প্রাপক কর্মকর্তা (ঐচ্ছিক)" : "Assign To Officer (Optional)"}
+              value={assignedPostId}
+              onChange={setAssignedPostId}
+              options={postOptions}
+            />
+            <FormMultiSelect
+              label={isBn ? "অনুলিপি (CC)" : "Copy To (CC)"}
+              values={ccPostIds}
+              onChange={setCcPostIds}
+              options={postOptions}
+              colSpan={2}
+            />
+          </FormSectionCard>
+
+          <FormSectionCard
+            stepNumber={3}
+            title={isBn ? "স্ক্যান কপি ও সংযুক্তি" : "Scanned Document & Attachments"}
+          >
+            <FormFileUpload
+              label={isBn ? "মূল পত্রের স্ক্যান কপি" : "Primary Scanned Copy"}
+              files={primaryFiles}
+              onChange={setPrimaryFiles}
+              colSpan={2}
+            />
+            <FormFileUpload
+              label={isBn ? "অতিরিক্ত সংযুক্তি" : "Supporting Enclosures"}
+              files={enclosures}
+              onChange={setEnclosures}
+              multiple
+              colSpan={2}
+            />
+            <FormTextarea
+              label={isBn ? "রেজিস্ট্রি মন্তব্য" : "Registry Remarks"}
+              colSpan={2}
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              placeholder={isBn ? "প্রাপক ডেস্কের জন্য সংক্ষিপ্ত নির্দেশনা..." : "Short note for receiving desk..."}
+            />
+          </FormSectionCard>
+
+          <FormActionBar
+            onCancel={() => onNavigate("/e-office/dak/unassigned")}
+            submitLabel={isBn ? "অবন্টিত তালিকায় সংরক্ষণ" : "Save to Unassigned"}
+            secondarySubmitLabel={isBn ? "সংরক্ষণ ও সরাসরি প্রেরণ" : "Save & Forward Immediately"}
+            onSecondarySubmit={() => void submitForm(true)}
+            isSubmitting={isSubmitting}
+          />
+        </div>
+
+        {/* Right 4 Cols: Live Diary & Ack Slip Preview */}
+        <aside className="xl:col-span-4 xl:sticky xl:top-20 space-y-4">
+          <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-hidden">
+            <div
+              className="h-[3px]"
+              style={{ background: "var(--gradient-primary)" }}
+            />
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-border/70">
+                <img
+                  src="/images/bangladesh-gov-logo.png"
+                  alt="Bangladesh Government"
+                  className="size-10 object-contain shrink-0"
+                />
+                <div className="min-w-0 leading-tight">
+                  <div className="text-[11px] font-extrabold text-foreground truncate">
+                    {isBn ? "ডাক প্রাপ্তিস্বীকার স্লিপ (প্রিভিউ)" : "Dak Acknowledgement Slip"}
+                  </div>
+                  <div className="text-[9.5px] text-muted-foreground font-semibold">
+                    {isBn ? "জনপ্রশাসন মন্ত্রণালয় • কেন্দ্রীয় রেজিস্ট্রি" : "Central Registry • Live Preview"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground font-semibold">Diary No</span>
+                  <span className="font-extrabold text-primary tabular-nums">{previewDiaryNo}</span>
+                </div>
+                {category === "CITIZEN" && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground font-semibold">Citizen Tracking</span>
+                    <span className="font-extrabold text-success tabular-nums">{previewTrackingNo}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground font-semibold">
+                    {isBn ? "তারিখ (খ্রিস্টাব্দ)" : "Date (Gregorian)"}
+                  </span>
+                  <span className="font-bold text-foreground tabular-nums">{receivedDate}</span>
+                </div>
+                {isBn && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground font-semibold">তারিখ (বঙ্গাব্দ)</span>
+                    <span className="font-bold text-foreground">{banglaDate}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                  <span className="text-muted-foreground font-semibold inline-flex items-center gap-1">
+                    <CalendarDays className="size-3 text-primary" />
+                    SLA Deadline
+                  </span>
+                  <span className="font-extrabold text-destructive tabular-nums">{dueDate}</span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <PriorityBadge priority={priority} language={language} />
+                <SecurityBadge level={securityLevel} language={language} />
+                {isSealed && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 text-amber-700 dark:text-warning px-2 py-0.5 text-[10px] font-bold">
+                    <Lock className="size-2.5" />
+                    Sealed
+                  </span>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-muted/35 border border-border/60 p-3 text-[11px] space-y-1">
+                <div className="font-bold text-foreground truncate">
+                  {subject.trim() || (isBn ? "ডাকের বিষয় এখানে দেখা যাবে..." : "Subject preview will appear here...")}
+                </div>
+                <div className="text-muted-foreground truncate">
+                  {senderName.trim() || "Sender"} • {senderOrg.trim() || "Organization"}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[10px] text-success font-semibold">
+                <ShieldCheck className="size-3.5 shrink-0" />
+                <span>
+                  {isBn
+                    ? "নিবন্ধনের সাথে সাথে অডিট লগ তৈরি হবে।"
+                    : "Immutable audit entry generated on save."}
+                </span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </form>
+  );
+}
