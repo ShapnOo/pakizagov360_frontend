@@ -41,6 +41,15 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
 
   const templatePreset = useMemo(() => {
     const tpl = queryParams.get("template");
+    if (!tpl) return null;
+    const custom = (db.letterTemplates || []).find((t) => t.id === tpl);
+    if (custom) {
+      return {
+        potroType: custom.type,
+        subject: language === "bn" ? custom.nameBn : custom.nameEn,
+        body: language === "bn" ? custom.bodyBn : custom.bodyEn,
+      };
+    }
     if (tpl === "tpl-2") {
       return {
         potroType: "OFFICE_ORDER" as PotroType,
