@@ -53,7 +53,7 @@ export function AdvancedFilterCard({
   return (
     <div
       className={cn(
-        "relative bg-card rounded-lg border border-border/80 shadow-xs",
+        "relative bg-card rounded-lg border border-border/80 shadow-xs print:hidden",
         className,
       )}
     >
