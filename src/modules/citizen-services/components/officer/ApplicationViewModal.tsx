@@ -143,6 +143,7 @@ export function ApplicationViewModal({
         </span>
       }
       size="2xl"
+      fixedHeight
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
