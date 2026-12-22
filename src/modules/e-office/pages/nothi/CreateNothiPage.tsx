@@ -77,6 +77,10 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোলের নথি তৈরির অনুমতি নেই।" : "Read-only role: Auditors cannot create Nothi.");
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (!sectionId) nextErrors.sectionId = isBn ? "সংশ্লিষ্ট শাখা নির্বাচন করুন।" : "Please select a Section.";
     if (!subjectCode) nextErrors.subjectCode = isBn ? "বিষয়ভিত্তিক কোড নির্বাচন করুন।" : "Please select a Subject Classification Code.";
@@ -126,6 +130,13 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
       />
 
       {/* Live 22-Digit Number Preview Banner */}
+      {activeRole === "AUD" && (
+        <div className="rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-xs font-semibold text-foreground">
+          {isBn
+            ? "শুধু পাঠযোগ্য মোড: Viewer / Auditor রোল নতুন নথি তৈরি করতে পারবেন না।"
+            : "Read-Only Mode: Viewer / Auditor role cannot create new Nothi records."}
+        </div>
+      )}
       <div className="rounded-2xl bg-card border border-primary/25 p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="size-11 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
@@ -288,11 +299,13 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
         />
       </FormSectionCard>
 
-      <FormActionBar
-        onCancel={() => onNavigate("/e-office/nothi/running")}
-        submitLabel={isBn ? "নথি তৈরি ও খুলুন" : "Create & Open Nothi"}
-        isSubmitting={isSubmitting}
-      />
+      {activeRole !== "AUD" && (
+        <FormActionBar
+          onCancel={() => onNavigate("/e-office/nothi/running")}
+          submitLabel={isBn ? "নথি তৈরি ও খুলুন" : "Create & Open Nothi"}
+          isSubmitting={isSubmitting}
+        />
+      )}
     </form>
   );
 }
