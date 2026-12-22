@@ -1,0 +1,1 @@
+export { procurementAssetMenuGroups } from "./menu";

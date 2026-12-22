@@ -1,0 +1,1 @@
+export { licensingPermitMenuGroups } from "./menu";
