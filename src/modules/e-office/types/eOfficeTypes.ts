@@ -28,6 +28,9 @@ export interface PostHolder {
   sectionNameBn: string;
   role: EOfficeRole;
   email: string;
+  employeeId?: string;
+  grade?: string;
+  supervisorPostId?: string;
 }
 
 export interface AttachmentFile {
@@ -92,12 +95,21 @@ export interface DakItem {
   dakType?: "ROUTINE" | "APPLICATION" | "GRIEVANCE" | "RTI" | "APPEAL";
   receiptMode: "HAND" | "POST" | "COURIER" | "EMAIL" | "PORTAL" | "D_NOTHI";
   receivedDate: string;
+  receiptTime?: string;
+  addressedTo?: string;
+  receivedBy?: string;
+  pageCount?: number;
   senderName: string;
   senderDesignation?: string;
   senderOrg: string;
   senderContact?: string;
+  senderEmail?: string;
   citizenNid?: string;
   enclosureCount?: number;
+  rtiOfficer?: string;
+  rtiFeeAmount?: string;
+  rtiFeeReceiptNo?: string;
+  rtiAppealAuthority?: string;
   originalRefNo?: string;
   originalDate?: string;
   subject: string;
@@ -180,8 +192,20 @@ export interface UoNoteItem {
   toPostId: string;
   linkedNothiId?: string;
   priority: PriorityLevel;
+  securityLevel?: SecurityLevel;
+  dueDate?: string;
+  ccPostIds?: string[];
   queryText: string;
   replyText?: string;
+  attachments?: AttachmentFile[];
+  thread?: {
+    id: string;
+    authorPostId: string;
+    authorName: string;
+    text: string;
+    status: "PENDING" | "RETURNED" | "COMPLETED";
+    createdAt: string;
+  }[];
   status: "PENDING" | "RETURNED" | "COMPLETED";
   createdAt: string;
 }
@@ -278,11 +302,16 @@ export interface MeetingItem {
   linkedNothiId?: string;
   noticeSmarokNo?: string;
   status: "UPCOMING" | "NOTICE_ISSUED" | "DRAFT_MINUTES" | "APPROVED_MINUTES";
+  memberSecretaryPostId?: string;
+  externalAttendees?: string;
   attendeePostIds: string[];
   presentPostIds: string[];
   agendaItems: { id: string; order: number; title: string; linkedNothiId?: string }[];
+  agendaDecisions?: Record<string, string>;
   workingPapers?: AttachmentFile[];
   minutesHtml?: string;
+  minutesApprovedByName?: string;
+  minutesApprovedAt?: string;
   actionPointIds: string[];
 }
 
@@ -313,12 +342,25 @@ export interface ArchiveItem {
   bundleNo: string;
   status: "ARCHIVED" | "DUE_FOR_REVIEW" | "PROPOSED_DESTRUCTION" | "DESTROYED";
   closingRemarks: string;
+  legalHold?: boolean;
+  classificationBasis?: string;
   peonLoan?: {
     issuedToPostId: string;
     issuedDate: string;
     expectedReturnDate: string;
     purpose?: string;
   };
+  peonLoanHistory?: {
+    id: string;
+    issuedToPostId: string;
+    issuedDate: string;
+    expectedReturnDate: string;
+    returnedDate: string;
+    receivedBy: string;
+    condition: "GOOD" | "FAIR" | "DAMAGED" | "MISSING_PAGES";
+    remarks?: string;
+    purpose?: string;
+  }[];
 }
 
 export interface DestructionProposal {
@@ -326,6 +368,9 @@ export interface DestructionProposal {
   certificateNo: string;
   archivedNothiIds: string[];
   proposalReason: string;
+  batchNo?: string;
+  method?: "SHREDDING" | "PULPING" | "INCINERATION" | "DIGITAL_WIPE";
+  witnessName?: string;
   proposedByPostId: string;
   proposedDate: string;
   approver1PostId: string;
@@ -385,4 +430,15 @@ export interface ApprovalChainConfig {
   appliesTo?: "ALL" | "NOTHI" | "POTRO" | "URGENT";
   isDefault: boolean;
   steps: ApprovalChainStep[];
+}
+
+export interface LetterTemplateItem {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+  type: PotroType;
+  descEn: string;
+  descBn: string;
+  bodyEn: string;
+  bodyBn: string;
 }
