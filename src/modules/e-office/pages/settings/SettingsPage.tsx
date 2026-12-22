@@ -206,6 +206,15 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   };
 
   const handleTestDNothi = () => {
+    const trimmedUrl = dNothiEndpoint.trim();
+    if (dNothiMode === "INTEGRATE" && !/^https?:\/\/\S+$/i.test(trimmedUrl)) {
+      toast.error(
+        isBn
+          ? "সঠিক HTTP/HTTPS API গেটওয়ে URL দিন।"
+          : "Please enter a valid http:// or https:// API gateway URL.",
+      );
+      return;
+    }
     setTestingConn(true);
     window.setTimeout(() => {
       setTestingConn(false);
@@ -214,7 +223,7 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
         dNothiConfig: {
           ...curr.dNothiConfig,
           mode: dNothiMode,
-          endpoint: dNothiEndpoint,
+          endpoint: trimmedUrl,
         },
       }));
       toast.success(
@@ -234,7 +243,7 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
           { label: isBn ? meta.bn : meta.en },
         ]}
         primaryAction={
-          mode === "ORGANOGRAM"
+          mode === "ORGANOGRAM" && (activeRole === "SUPER_ADMIN" || activeRole === "ADMIN")
             ? { label: isBn ? "নতুন শাখা" : "Add Section", icon: Plus, onClick: () => setAddOrgOpen(true) }
             : mode === "USERS" && (activeRole === "SUPER_ADMIN" || activeRole === "ADMIN")
               ? {
@@ -853,7 +862,12 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200 text-xs">
               <div className="rounded-lg border border-dashed border-slate-300 p-4 space-y-2">
-                <div className="font-bold text-slate-700">{isBn ? "দাপ্তরিক সিল প্রিভিউ" : "Official Seal Preview"}</div>
+                <div className="flex items-center justify-center gap-1.5 font-bold text-slate-700">
+                  <span>{isBn ? "দাপ্তরিক সিল প্রিভিউ" : "Official Seal Preview"}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">
+                    {isBn ? "শুধু প্রিভিউ" : "Preview only"}
+                  </span>
+                </div>
                 {sealPreview ? (
                   <img src={sealPreview} alt="Seal preview" className="h-14 mx-auto object-contain" />
                 ) : (
@@ -871,7 +885,12 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                 />
               </div>
               <div className="rounded-lg border border-dashed border-slate-300 p-4 space-y-2">
-                <div className="font-bold text-slate-700">{isBn ? "স্বাক্ষর প্রিভিউ (মক)" : "Soft Signature Preview"}</div>
+                <div className="flex items-center justify-center gap-1.5 font-bold text-slate-700">
+                  <span>{isBn ? "স্বাক্ষর প্রিভিউ (মক)" : "Soft Signature Preview"}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">
+                    {isBn ? "শুধু প্রিভিউ" : "Preview only"}
+                  </span>
+                </div>
                 {sigPreview ? (
                   <img src={sigPreview} alt="Signature preview" className="h-14 mx-auto object-contain" />
                 ) : (
