@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { PriorityBadge } from "@/components/shared/feedback/PriorityBadge";
 import { SecurityBadge } from "@/components/shared/feedback/SecurityBadge";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
-import { DetailSheet } from "@/components/shared/feedback/DetailSheet";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/shared/feedback/EmptyState";
 import {
@@ -191,15 +191,22 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPutNothiOpen(true)}
-            className="h-9 px-3.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <FolderPlus className="size-3.5" />
-            <span>{isBn ? "নথিতে তুলুন" : "Put in Nothi"}</span>
-          </button>
-          {dak.status !== "CLOSED" && (
+          {activeRole === "AUD" && (
+            <span className="px-2.5 py-1.5 rounded-lg bg-muted border border-border text-[11px] font-bold text-muted-foreground">
+              {isBn ? "শুধু পাঠযোগ্য (Viewer / Auditor)" : "Read-Only View (Auditor)"}
+            </span>
+          )}
+          {activeRole !== "AUD" && (
+            <button
+              type="button"
+              onClick={() => setPutNothiOpen(true)}
+              className="h-9 px-3.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FolderPlus className="size-3.5" />
+              <span>{isBn ? "নথিতে তুলুন" : "Put in Nothi"}</span>
+            </button>
+          )}
+          {activeRole !== "AUD" && dak.status !== "CLOSED" && (
             <button
               type="button"
               onClick={() => setForwardOpen(true)}
@@ -217,7 +224,7 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
             <Printer className="size-3.5 text-primary" />
             <span>{isBn ? "প্রাপ্তিস্বীকার" : "Ack Slip"}</span>
           </button>
-          {dak.status !== "CLOSED" && canCloseDak && (
+          {activeRole !== "AUD" && dak.status !== "CLOSED" && canCloseDak && (
             <button
               type="button"
               onClick={() => setCloseOpen(true)}
@@ -411,67 +418,151 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
       />
       <AttachmentPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
 
-      {/* Put in Nothi Sheet */}
-      <DetailSheet
+      {/* Put in Nothi Modal */}
+      <ViewModal
         open={putNothiOpen}
         onOpenChange={setPutNothiOpen}
         title={isBn ? "ডাক নথিতে উপস্থাপন করুন" : "Put Dak in Nothi"}
-        subtitle={dak.diaryNo}
-        size="md"
+        subtitle={`${dak.diaryNo} • ${isMasked ? (isBn ? "সিলকৃত ডাক" : "Sealed Correspondence") : dak.subject}`}
+        size="xl"
         footer={
           <>
-            <button type="button" onClick={() => onNavigate(`/e-office/nothi/create?dakId=${dak.id}`)} className="h-9 px-3.5 rounded-lg border border-primary/30 text-primary text-xs font-bold cursor-pointer">
-              + Create New Nothi
+            <button
+              type="button"
+              onClick={() => {
+                setPutNothiOpen(false);
+                onNavigate(`/e-office/nothi/create?dakId=${dak.id}`);
+              }}
+              className="h-9 px-3.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-xs font-bold cursor-pointer transition-colors"
+            >
+              + {isBn ? "নতুন নথি তৈরি করুন" : "Create New Nothi"}
             </button>
-            <button type="button" onClick={handlePutInNothi} className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">
-              Attach to Nothi
+            <button
+              type="button"
+              onClick={handlePutInNothi}
+              className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "নথিতে সংযুক্ত করুন" : "Attach to Nothi"}
             </button>
           </>
         }
       >
-        <FormSearchableSelect
-          label={isBn ? "চলমান নথি নির্বাচন করুন" : "Select Running Nothi"}
-          required
-          value={selectedNothiId}
-          onChange={setSelectedNothiId}
-          options={db.nothis
-            .filter((n) => n.status !== "CLOSED" && n.status !== "ARCHIVED")
-            .map((n) => ({ value: n.id, label: n.nothiNo, sublabel: n.subject }))}
-        />
-      </DetailSheet>
+        <div className="space-y-4 text-xs">
+          <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Diary No</span>
+              <strong className="text-primary tabular-nums">{dak.diaryNo}</strong>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Priority</span>
+              <div className="mt-0.5"><PriorityBadge priority={dak.priority} language={language} /></div>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Received</span>
+              <strong className="tabular-nums">{dak.receivedDate}</strong>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">SLA Due</span>
+              <strong className="tabular-nums text-destructive">{dak.dueDate}</strong>
+            </div>
+          </div>
 
-      {/* Ack Slip Sheet */}
-      <DetailSheet
+          <div className="rounded-lg bg-card border border-border/80 p-4 space-y-3">
+            <FormSearchableSelect
+              label={isBn ? "চলমান নথি নির্বাচন করুন" : "Select Running Nothi"}
+              required
+              value={selectedNothiId}
+              onChange={setSelectedNothiId}
+              options={db.nothis
+                .filter((n) => n.status !== "CLOSED" && n.status !== "ARCHIVED")
+                .map((n) => ({ value: n.id, label: n.nothiNo, sublabel: n.subject }))}
+            />
+            {selectedNothiId && (() => {
+              const target = db.nothis.find((n) => n.id === selectedNothiId);
+              if (!target) return null;
+              return (
+                <div className="rounded-md border border-primary/25 bg-primary/[0.03] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold text-primary tabular-nums">{target.nothiNo}</div>
+                    <div className="text-[11px] text-foreground">{target.subject}</div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
+                      {target.notes.length} Notes • {target.linkedDakIds.length} Daks • {target.potroIds.length} Potros
+                    </div>
+                  </div>
+                  <StatusPill status={target.status} language={language} />
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Ack Slip Modal */}
+      <ViewModal
         open={ackOpen}
         onOpenChange={setAckOpen}
-        title={isBn ? "প্রাপ্তিস্বীকার স্লিপ" : "Acknowledgement Slip"}
-        size="md"
+        title={isBn ? "প্রাপ্তিস্বীকার স্লিপ" : "Official Acknowledgement Slip"}
+        subtitle={`${dak.diaryNo}${dak.trackingNo ? ` • ${dak.trackingNo}` : ""}`}
+        size="lg"
         footer={
-          <button type="button" onClick={() => window.print()} className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-            <Printer className="size-3.5" />
-            Print Slip
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setAckOpen(false)}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বন্ধ করুন" : "Close"}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="size-3.5" />
+              <span>{isBn ? "স্লিপ প্রিন্ট করুন" : "Print Slip"}</span>
+            </button>
+          </>
         }
       >
-        <div className="rounded-xl border border-border p-5 space-y-4 bg-card">
-          <div className="text-center space-y-1.5 border-b border-border/70 pb-4">
-            <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-12 mx-auto object-contain" />
-            <div className="text-xs font-extrabold text-foreground">
+        <div className="ack-slip-printable rounded-lg border border-border p-6 space-y-5 bg-white text-slate-900">
+          <div className="text-center space-y-1.5 border-b border-slate-200 pb-4">
+            <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-14 mx-auto object-contain" />
+            <div className="text-sm font-extrabold">
               {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
             </div>
-            <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="text-[11px] font-semibold text-slate-600">
               {isBn ? "জনপ্রশাসন মন্ত্রণালয় • কেন্দ্রীয় রেজিস্ট্রি" : "Ministry of Public Administration • Central Registry"}
             </div>
           </div>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "ডায়েরি নং:" : "Diary No:"}</span><strong className="text-primary">{dak.diaryNo}</strong></div>
-            {dak.trackingNo && <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "ট্র্যাকিং আইডি:" : "Tracking ID:"}</span><strong className="text-success">{dak.trackingNo}</strong></div>}
-            <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "প্রাপ্তির তারিখ:" : "Received:"}</span><strong>{isBn ? `${dak.receivedDate} (${toBanglaDate(dak.receivedDate)})` : dak.receivedDate}</strong></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "প্রেরক:" : "Sender:"}</span><strong>{isMasked ? (isBn ? "সীমিত প্রবেশাধিকার" : "Restricted Sender") : dak.senderName}</strong></div>
-            <div className="pt-2 border-t border-border/60"><span className="text-muted-foreground block mb-1">{isBn ? "বিষয়:" : "Subject:"}</span><strong className="text-foreground">{isMasked ? (isBn ? "সিলকৃত / গোপনীয় ডাক" : "Sealed / Confidential Correspondence") : dak.subject}</strong></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="rounded-md bg-slate-50 border border-slate-200 p-3">
+              <span className="text-[9.5px] uppercase font-bold text-slate-500 block">{isBn ? "ডায়েরি নং" : "Diary No"}</span>
+              <strong className="text-blue-700 tabular-nums text-sm">{dak.diaryNo}</strong>
+            </div>
+            <div className="rounded-md bg-slate-50 border border-slate-200 p-3">
+              <span className="text-[9.5px] uppercase font-bold text-slate-500 block">{isBn ? "ট্র্যাকিং আইডি" : "Citizen Tracking ID"}</span>
+              <strong className="text-emerald-700 tabular-nums text-sm">{dak.trackingNo || "—"}</strong>
+            </div>
+            <div><span className="text-slate-500">{isBn ? "প্রাপ্তির তারিখ:" : "Received Date:"}</span> <strong>{isBn ? `${dak.receivedDate} (${toBanglaDate(dak.receivedDate)})` : dak.receivedDate}</strong></div>
+            <div><span className="text-slate-500">{isBn ? "নিষ্পত্তির সম্ভাব্য তারিখ (SLA):" : "Target SLA Date:"}</span> <strong className="text-red-700">{dak.dueDate}</strong></div>
+            <div><span className="text-slate-500">{isBn ? "ধরন ও মাধ্যম:" : "Category & Mode:"}</span> <strong>{dak.category} • {dak.receiptMode.replace(/_/g, " ")}</strong></div>
+            <div><span className="text-slate-500">{isBn ? "সংযুক্তির সংখ্যা:" : "Enclosures:"}</span> <strong>{typeof dak.enclosureCount === "number" ? dak.enclosureCount : dak.attachments.length}</strong></div>
+            <div><span className="text-slate-500">{isBn ? "প্রেরক:" : "Sender:"}</span> <strong>{isMasked ? (isBn ? "সীমিত প্রবেশাধিকার" : "Restricted Sender") : `${dak.senderName}${dak.senderOrg ? ` — ${dak.senderOrg}` : ""}`}</strong></div>
+            <div><span className="text-slate-500">{isBn ? "মূল স্মারক:" : "Original Ref No:"}</span> <strong>{isMasked ? "—" : dak.originalRefNo || "—"}</strong></div>
+            <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+              <span className="text-slate-500 block mb-0.5">{isBn ? "বিষয়:" : "Subject:"}</span>
+              <strong className="text-slate-900">{isMasked ? (isBn ? "সিলকৃত / গোপনীয় ডাক" : "Sealed / Confidential Correspondence") : dak.subject}</strong>
+            </div>
           </div>
+          {dak.trackingNo && (
+            <div className="rounded-md bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-[11px] text-emerald-900">
+              {isBn
+                ? `অনলাইনে অবস্থা জানতে আপনার ট্র্যাকিং আইডি (${dak.trackingNo}) ও নিবন্ধিত মোবাইল নম্বর ব্যবহার করুন।`
+                : `Track status online using your Tracking ID (${dak.trackingNo}) and registered mobile number.`}
+            </div>
+          )}
         </div>
-      </DetailSheet>
+      </ViewModal>
 
       <ConfirmDialog
         open={closeOpen}
