@@ -54,7 +54,14 @@ export function ApplicationViewModal({
   >("NONE");
   const [noteText, setNoteText] = useState("");
   const [rejectCode, setRejectCode] = useState(REJECTION_REASON_CODES[0].code);
-  const [demandAmount, setDemandAmount] = useState("2500");
+  const [demandAmount, setDemandAmount] = useState("");
+  const [demandHead, setDemandHead] = useState("");
+  const [demandDueDate, setDemandDueDate] = useState("");
+  const [queryDeadline, setQueryDeadline] = useState("");
+  // Phase 2 (Audit #3): Approval Decision Type & Validity Dates
+  const [approvalType, setApprovalType] = useState<"STANDARD" | "CONDITIONAL">("STANDARD");
+  const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [validTo, setValidTo] = useState("");
   // Phase 6: Doc verification & inspection form state
   const [docRemarks, setDocRemarks] = useState<Record<string, string>>({});
   const [previewDoc, setPreviewDoc] = useState<ServiceApplication["documents"][0] | null>(null);
@@ -68,6 +75,7 @@ export function ApplicationViewModal({
   // Phase 8: Assign / Park / Close state
   const [assignOfficerPostId, setAssignOfficerPostId] = useState("post-da-1");
   const [parkReason, setParkReason] = useState("");
+  const [parkFollowUpDate, setParkFollowUpDate] = useState("");
   const [closeReason, setCloseReason] = useState("");
 
   if (!application) return null;
@@ -184,12 +192,10 @@ export function ApplicationViewModal({
                 {liveApp.status === "UNDER_VERIFICATION" && (
                   <button
                     type="button"
-                    onClick={() =>
-                      handleTransition("INSPECTION_PENDING", "Forwarded for field inspection.")
-                    }
+                    onClick={() => setTab("QUERY_INSP")}
                     className="h-9 px-3 rounded-lg border border-primary/35 text-primary hover:bg-primary/10 text-xs font-bold cursor-pointer"
                   >
-                    Assign Inspection
+                    Assign Inspection →
                   </button>
                 )}
                 <button
@@ -214,12 +220,10 @@ export function ApplicationViewModal({
           {!isReadOnly && liveApp.status === "INSPECTION_PENDING" && (
             <button
               type="button"
-              onClick={() =>
-                handleTransition("INSPECTION_DONE", "Field inspection verified & recommended.")
-              }
+              onClick={() => setTab("QUERY_INSP")}
               className="h-9 px-3.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
             >
-              Complete Inspection
+              Open Inspection Form →
             </button>
           )}
           {!isReadOnly && canApprove && liveApp.status === "AWAITING_APPROVAL" && (
@@ -287,6 +291,37 @@ export function ApplicationViewModal({
                     ? "Issue Stage 2 Demand Note"
                     : "Approve Application"}
             </div>
+            {actionMode === "APPROVE" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <FormSelect
+                  label="Decision Type"
+                  value={approvalType}
+                  onChange={(e) => setApprovalType(e.target.value as "STANDARD" | "CONDITIONAL")}
+                  options={[
+                    { value: "STANDARD", label: "Standard Approval" },
+                    { value: "CONDITIONAL", label: "Conditional Approval" },
+                  ]}
+                />
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-foreground">Validity From</label>
+                  <input
+                    type="date"
+                    value={validFrom}
+                    onChange={(e) => setValidFrom(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-foreground">Validity To (Optional)</label>
+                  <input
+                    type="date"
+                    value={validTo}
+                    onChange={(e) => setValidTo(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs"
+                  />
+                </div>
+              </div>
+            )}
             {actionMode === "REJECT" && (
               <FormSelect
                 label={isBn ? "নামঞ্জুরের কারণ" : "Rejection Reason Code"}
@@ -298,14 +333,49 @@ export function ApplicationViewModal({
                 }))}
               />
             )}
+            {actionMode === "QUERY" && (
+              <div className="max-w-xs space-y-1">
+                <label className="text-[11px] font-bold text-foreground">Reply Deadline</label>
+                <input
+                  type="date"
+                  value={queryDeadline}
+                  onChange={(e) => setQueryDeadline(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs"
+                />
+              </div>
+            )}
             {actionMode === "DEMAND" ? (
-              <input
-                type="number"
-                value={demandAmount}
-                onChange={(e) => setDemandAmount(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs font-bold tabular-nums"
-                placeholder="Base demand amount (BDT)"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  value={demandHead}
+                  onChange={(e) => setDemandHead(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs"
+                  placeholder="Fee Head / Particulars (e.g. Licence Renewal)"
+                />
+                <input
+                  type="number"
+                  value={demandAmount}
+                  onChange={(e) => setDemandAmount(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs font-bold tabular-nums"
+                  placeholder="Base amount (BDT)"
+                />
+                <input
+                  type="date"
+                  value={demandDueDate}
+                  onChange={(e) => setDemandDueDate(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs"
+                  aria-label="Payment due date"
+                />
+                {Number(demandAmount) > 0 && (
+                  <div className="sm:col-span-3 text-[11px] text-muted-foreground">
+                    Live VAT Preview ({service?.vatPercent ?? 15}%): Base ৳{Number(demandAmount).toLocaleString()} + VAT ৳{Math.round((Number(demandAmount) * (service?.vatPercent ?? 15)) / 100).toLocaleString()} ={" "}
+                    <strong className="text-primary">
+                      ৳{(Number(demandAmount) + Math.round((Number(demandAmount) * (service?.vatPercent ?? 15)) / 100)).toLocaleString()}
+                    </strong>
+                  </div>
+                )}
+              </div>
             ) : (
               <textarea
                 rows={2}
@@ -526,21 +596,36 @@ export function ApplicationViewModal({
                       {liveApp.isParked ? "Unpark Application" : "Park & Follow-Up"}
                     </div>
                     {!liveApp.isParked && (
-                      <input
-                        type="text"
-                        value={parkReason}
-                        onChange={(e) => setParkReason(e.target.value)}
-                        placeholder="Park reason (min 5 chars)..."
-                        className="w-full h-8 px-2.5 rounded-lg border border-border bg-card text-[11px]"
-                      />
+                      <>
+                        <input
+                          type="text"
+                          value={parkReason}
+                          onChange={(e) => setParkReason(e.target.value)}
+                          placeholder="Park reason (min 5 chars)..."
+                          className="w-full h-8 px-2.5 rounded-lg border border-border bg-card text-[11px]"
+                        />
+                        <input
+                          type="date"
+                          value={parkFollowUpDate}
+                          onChange={(e) => setParkFollowUpDate(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded-lg border border-border bg-card text-[11px]"
+                          aria-label="Follow-up date"
+                        />
+                      </>
                     )}
                     <button
                       type="button"
                       onClick={() => {
+                        if (!liveApp.isParked && !parkFollowUpDate) {
+                          toast.error("Please select a Follow-Up date before parking.");
+                          return;
+                        }
                         const res = toggleParkApplication({
                           applicationId: liveApp.id,
                           park: !liveApp.isParked,
-                          reason: parkReason,
+                          reason: parkReason
+                            ? `${parkReason} (Follow-up: ${parkFollowUpDate})`
+                            : parkReason,
                           actorName: profile.nameEn,
                           actorRole: activeRole,
                         });
@@ -548,6 +633,7 @@ export function ApplicationViewModal({
                         else {
                           toast.success(liveApp.isParked ? "Application unparked." : "Application parked.");
                           setParkReason("");
+                          setParkFollowUpDate("");
                         }
                       }}
                       className="h-8 px-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[11px] font-bold cursor-pointer w-full"
