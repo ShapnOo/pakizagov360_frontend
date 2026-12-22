@@ -1,0 +1,855 @@
+import { useState } from "react";
+import {
+  CheckCircle2,
+  Eye,
+  Plus,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
+import { DataTable } from "@/components/shared/data-table/DataTable";
+import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import {
+  E_OFFICE_PERMISSION_LIST,
+  ROLE_PERMISSION_MATRIX,
+} from "@/lib/permissions/roleMatrix";
+import { PRIORITY_SLA_DAYS } from "@/modules/e-office/constants/eOfficeConstants";
+import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
+import { formatNothiNumber } from "@/modules/e-office/utils/nothiNumberGenerator";
+import type { AuditLog, OrganogramNode, PostHolder } from "@/modules/e-office/types/eOfficeTypes";
+import { DEMO_ROLE_PROFILES, useAppStore, type EOfficeRole } from "@/stores/useAppStore";
+
+export type SettingsMode =
+  | "ORGANOGRAM"
+  | "USERS"
+  | "ROLES"
+  | "WORKFLOW"
+  | "NUMBERING"
+  | "LETTERHEAD"
+  | "D_NOTHI"
+  | "AUDIT_LOG";
+
+const MODE_META: Record<SettingsMode, { en: string; bn: string }> = {
+  ORGANOGRAM: { en: "Office & Organogram", bn: "অফিস ও অর্গানোগ্রাম" },
+  USERS: { en: "Users & Designations", bn: "ব্যবহারকারী ও পদবি" },
+  ROLES: { en: "Roles & Permissions", bn: "রোল ও অনুমতি" },
+  WORKFLOW: { en: "Workflow & Remarks Setup", bn: "ওয়ার্কফ্লো ও সিদ্ধান্তবাক্য" },
+  NUMBERING: { en: "22-Digit Numbering Setup", bn: "২২-ডিজিট নথি ও স্মারক নম্বর" },
+  LETTERHEAD: { en: "Letterhead, Seal & Signature", bn: "প্যাড, সিল ও স্বাক্ষর" },
+  D_NOTHI: { en: "D-Nothi Integration", bn: "ডি-নথি ইন্টিগ্রেশন" },
+  AUDIT_LOG: { en: "Audit Log", bn: "অডিট লগ" },
+};
+
+const ROLE_COLS: EOfficeRole[] = ["SUPER_ADMIN", "ADMIN", "AUTH", "SO", "DA", "REG", "AUD"];
+
+interface SettingsPageProps {
+  mode: SettingsMode;
+  onNavigate: (to: string) => void;
+}
+
+export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
+  const { activeRole, language } = useAppStore();
+  const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+  const { db } = useEOfficeDb();
+
+  const [viewingUser, setViewingUser] = useState<PostHolder | null>(null);
+  const [viewingAudit, setViewingAudit] = useState<AuditLog | null>(null);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [addOrgOpen, setAddOrgOpen] = useState(false);
+  const [orgNameEn, setOrgNameEn] = useState("");
+  const [orgCode, setOrgCode] = useState("29");
+
+  const [newRemarkEn, setNewRemarkEn] = useState("");
+  const [newRemarkBn, setNewRemarkBn] = useState("");
+
+  const [numCfg, setNumCfg] = useState(db.numbering);
+  const [retYears, setRetYears] = useState(
+    db.retentionYears || { CLASS_A: null, CLASS_B: 12, CLASS_C: 5, CLASS_D: 3 },
+  );
+  const [chains, setChains] = useState(
+    db.approvalChains || [
+      {
+        id: "chain-std",
+        nameEn: "Standard Channel of Submission",
+        nameBn: "সাধারণ উপস্থাপন ক্রম",
+        isDefault: true,
+        steps: [
+          { order: 1, postId: "post-da-1", roleLabel: "Initiator / Dealing Assistant", canApprove: false },
+          { order: 2, postId: "post-so-1", roleLabel: "Reviewer / Section Officer", canApprove: false },
+          { order: 3, postId: "post-js", roleLabel: "Approving Authority (JS)", canApprove: true },
+        ],
+      },
+    ],
+  );
+  const [newStepPostId, setNewStepPostId] = useState("");
+  const [newStepCanApprove, setNewStepCanApprove] = useState(false);
+  const [dNothiMode, setDNothiMode] = useState<"INTEGRATE" | "STANDALONE">(db.dNothiConfig.mode);
+  const [dNothiEndpoint, setDNothiEndpoint] = useState(db.dNothiConfig.endpoint);
+  const [testingConn, setTestingConn] = useState(false);
+
+  const meta = MODE_META[mode];
+
+  const handleAddOrg = () => {
+    if (!orgNameEn.trim()) return;
+    const node: OrganogramNode = {
+      id: `sec-${Date.now()}`,
+      parentId: "wing-admin",
+      level: "SECTION",
+      codeSegment: orgCode.padStart(2, "0").slice(0, 2),
+      nameEn: orgNameEn.trim(),
+      nameBn: orgNameEn.trim(),
+    };
+    updateMockDb((curr) =>
+      appendAuditLog(
+        { ...curr, organogram: [...curr.organogram, node] },
+        {
+          actorUserId: profile.userId,
+          actorPostId: profile.postId,
+          actorName: profile.nameEn,
+          actorDesignation: profile.designationEn,
+          action: "ORGANOGRAM_UPDATED",
+          entityType: "SETTINGS",
+          entityRef: node.codeSegment,
+          summary: `Added section ${node.nameEn} (${node.codeSegment}).`,
+        },
+      ),
+    );
+    toast.success(isBn ? "নতুন শাখা যোগ হয়েছে।" : "Section added to organogram.");
+    setOrgNameEn("");
+    setAddOrgOpen(false);
+  };
+
+  const handleAddRemark = () => {
+    if (!newRemarkEn.trim()) return;
+    const item = {
+      id: `r-${Date.now()}`,
+      en: newRemarkEn.trim(),
+      bn: newRemarkBn.trim() || newRemarkEn.trim(),
+    };
+    updateMockDb((curr) => ({ ...curr, cannedRemarks: [...curr.cannedRemarks, item] }));
+    setNewRemarkEn("");
+    setNewRemarkBn("");
+    toast.success(isBn ? "সিদ্ধান্তবাক্য যোগ হয়েছে।" : "Canned remark added.");
+  };
+
+  const handleRemoveRemark = (id: string) => {
+    updateMockDb((curr) => ({
+      ...curr,
+      cannedRemarks: curr.cannedRemarks.filter((r) => r.id !== id),
+    }));
+  };
+
+  const handleSaveNumbering = () => {
+    if (!/^\d{2}$/.test(numCfg.ministryCode.trim())) {
+      toast.error(isBn ? "মন্ত্রণালয় কোড অবশ্যই ২ সংখ্যার হতে হবে।" : "Ministry Code must be exactly 2 digits.");
+      return;
+    }
+    if (!/^\d{2}$/.test(numCfg.directorateCode.trim())) {
+      toast.error(isBn ? "অধিদপ্তর কোড অবশ্যই ২ সংখ্যার হতে হবে।" : "Directorate Code must be exactly 2 digits.");
+      return;
+    }
+    if (!/^\d{4}$/.test(numCfg.geoCode.trim())) {
+      toast.error(isBn ? "জিও কোড অবশ্যই ৪ সংখ্যার হতে হবে।" : "GEO Code must be exactly 4 digits.");
+      return;
+    }
+    if (!/^\d{3}$/.test(numCfg.subOfficeCode.trim())) {
+      toast.error(isBn ? "দপ্তর কোড অবশ্যই ৩ সংখ্যার হতে হবে।" : "Sub-Office Code must be exactly 3 digits.");
+      return;
+    }
+    updateMockDb((curr) =>
+      appendAuditLog(
+        { ...curr, numbering: numCfg },
+        {
+          actorUserId: profile.userId,
+          actorPostId: profile.postId,
+          actorName: profile.nameEn,
+          actorDesignation: profile.designationEn,
+          action: "NUMBERING_UPDATED",
+          entityType: "SETTINGS",
+          entityRef: "22-DIGIT",
+          summary: `Updated numbering prefix ${numCfg.ministryCode}.${numCfg.directorateCode}.${numCfg.geoCode}.${numCfg.subOfficeCode}.`,
+        },
+      ),
+    );
+    toast.success(isBn ? "নম্বর সেটআপ সংরক্ষিত হয়েছে।" : "22-digit numbering configuration saved.");
+  };
+
+  const handleTestDNothi = () => {
+    setTestingConn(true);
+    window.setTimeout(() => {
+      setTestingConn(false);
+      updateMockDb((curr) => ({
+        ...curr,
+        dNothiConfig: {
+          ...curr.dNothiConfig,
+          mode: dNothiMode,
+          endpoint: dNothiEndpoint,
+          lastSyncAt: new Date().toISOString(),
+        },
+      }));
+      toast.success(
+        isBn
+          ? "ডি-নথি গেটওয়ে সংযোগ সফল হয়েছে (মক)।"
+          : "D-Nothi gateway connection verified (mock).",
+      );
+    }, 550);
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "ই-অফিস" : "e-Office", onClick: () => onNavigate("/e-office/dashboard") },
+          { label: isBn ? "সেটিংস" : "Settings & Admin" },
+          { label: isBn ? meta.bn : meta.en },
+        ]}
+        primaryAction={
+          mode === "ORGANOGRAM"
+            ? { label: isBn ? "নতুন শাখা" : "Add Section", icon: Plus, onClick: () => setAddOrgOpen(true) }
+            : undefined
+        }
+      />
+
+      {mode === "ORGANOGRAM" && (
+        <DataTable
+          columns={[
+            { key: "code", label: "Code", accessor: (o) => o.codeSegment, render: (o) => <span className="font-extrabold text-primary tabular-nums">{o.codeSegment}</span> },
+            { key: "level", label: "Level", accessor: (o) => o.level, render: (o) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">{o.level}</span> },
+            { key: "name", label: isBn ? "নাম" : "Office / Section Name", accessor: (o) => o.nameEn, render: (o) => <span className="font-bold text-foreground">{isBn ? o.nameBn : o.nameEn}</span> },
+          ]}
+          data={db.organogram}
+          exportFilename="organogram"
+        />
+      )}
+
+      {mode === "USERS" && (() => {
+        const filteredUsers = db.postHolders
+          .filter((u) => {
+            if (filters.role && u.role !== filters.role) return false;
+            if (filters.sectionId && u.sectionId !== filters.sectionId) return false;
+            return true;
+          })
+          .map((p) => ({ ...p, id: p.postId }));
+
+        return (
+        <>
+          <AdvancedFilterCard
+            title={isBn ? "ফিল্টার" : "Filter Officers"}
+            allLabel={isBn ? "সকল" : "All"}
+            resetLabel={isBn ? "রিসেট" : "Clear all"}
+            values={filters}
+            totalCount={db.postHolders.length}
+            filteredCount={filteredUsers.length}
+            onChange={(k, v) => setFilters((prev) => ({ ...prev, [k]: v }))}
+            onReset={() => setFilters({})}
+            defaultOpen={false}
+            fields={[
+              {
+                key: "role",
+                label: "Role",
+                type: "select",
+                options: ROLE_COLS.map((r) => ({ value: r, label: r })),
+              },
+              {
+                key: "sectionId",
+                label: isBn ? "শাখা" : "Section",
+                type: "select",
+                options: db.organogram
+                  .filter((o) => o.level === "SECTION")
+                  .map((o) => ({ value: o.id, label: isBn ? o.nameBn : o.nameEn })),
+              },
+            ]}
+          />
+          <DataTable
+            columns={[
+              { key: "name", label: isBn ? "নাম" : "Officer Name", accessor: (u) => u.nameEn, render: (u) => <span className="font-bold text-foreground">{isBn ? u.nameBn : u.nameEn}</span> },
+              { key: "designation", label: isBn ? "পদবি" : "Designation", accessor: (u) => u.designationEn, render: (u) => <span>{isBn ? u.designationBn : u.designationEn}</span> },
+              { key: "section", label: isBn ? "শাখা" : "Section", accessor: (u) => u.sectionNameEn, render: (u) => <span className="text-muted-foreground">{isBn ? u.sectionNameBn : u.sectionNameEn}</span> },
+              { key: "role", label: "Role", accessor: (u) => u.role, render: (u) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-extrabold">{u.role}</span> },
+              { key: "email", label: "Email", accessor: (u) => u.email, render: (u) => <span className="text-muted-foreground">{u.email}</span> },
+            ]}
+            data={filteredUsers}
+            exportFilename="users-designations"
+            onRowClick={(u) => setViewingUser(u)}
+            rowActions={(u) => (
+              <DataTableRowActions
+                primary={{ label: "View", icon: Eye, onClick: () => setViewingUser(u) }}
+              />
+            )}
+          />
+          <ViewModal
+            open={Boolean(viewingUser)}
+            onOpenChange={(o) => !o && setViewingUser(null)}
+            eyebrow={isBn ? "কর্মকর্তা প্রোফাইল ও কর্মভার" : "Officer Profile & Workload"}
+            title={viewingUser ? (isBn ? viewingUser.nameBn : viewingUser.nameEn) : ""}
+            subtitle={viewingUser ? (isBn ? viewingUser.designationBn : viewingUser.designationEn) : undefined}
+            size="lg"
+          >
+            {viewingUser && (() => {
+              const openNothis = db.nothis.filter((n) => n.currentHolderPostId === viewingUser.postId && n.status !== "CLOSED" && n.status !== "ARCHIVED").length;
+              const openDaks = db.daks.filter((d) => d.assignedPostId === viewingUser.postId && d.status !== "CLOSED" && d.status !== "NO_ACTION").length;
+              const pendingTasks = db.actionPoints.filter((a) => a.responsiblePostId === viewingUser.postId && a.status !== "COMPLETED").length;
+              const delegations = db.delegations.filter((d) => d.active && (d.fromPostId === viewingUser.postId || d.toUserId === viewingUser.userId)).length;
+              const permCount = E_OFFICE_PERMISSION_LIST.filter((pm) => ROLE_PERMISSION_MATRIX[viewingUser.role][pm.key] !== "NONE").length;
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="rounded-lg bg-muted/30 border border-border/75 p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Post ID</span><strong className="tabular-nums">{viewingUser.postId}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Role</span><strong className="text-primary">{viewingUser.role}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Permissions</span><strong className="tabular-nums">{permCount} / {E_OFFICE_PERMISSION_LIST.length}</strong></div>
+                    <div className="col-span-2"><span className="text-[10px] uppercase font-bold text-muted-foreground block">Section</span><strong>{isBn ? viewingUser.sectionNameBn : viewingUser.sectionNameEn}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Active Delegations</span><strong className="tabular-nums">{delegations}</strong></div>
+                    <div className="col-span-full"><span className="text-[10px] uppercase font-bold text-muted-foreground block">Official Email</span><strong>{viewingUser.email}</strong></div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="rounded-lg bg-card border border-border/75 p-3"><div className="text-base font-extrabold text-primary tabular-nums">{openNothis}</div><div className="text-[10px] uppercase font-bold text-muted-foreground">Open Nothis</div></div>
+                    <div className="rounded-lg bg-card border border-border/75 p-3"><div className="text-base font-extrabold text-amber-600 tabular-nums">{openDaks}</div><div className="text-[10px] uppercase font-bold text-muted-foreground">Open Daks</div></div>
+                    <div className="rounded-lg bg-card border border-border/75 p-3"><div className="text-base font-extrabold text-rose-600 tabular-nums">{pendingTasks}</div><div className="text-[10px] uppercase font-bold text-muted-foreground">Pending Tasks</div></div>
+                  </div>
+                </div>
+              );
+            })()}
+          </ViewModal>
+        </>
+        );
+      })()}
+
+      {mode === "ROLES" && (
+        <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/45 border-b border-border/70 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 text-left">{isBn ? "অনুমতি (Permission)" : "Feature Permission"}</th>
+                {ROLE_COLS.map((r) => (
+                  <th key={r} className="px-3 py-3 text-center">{r}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {E_OFFICE_PERMISSION_LIST.map((perm) => (
+                <tr key={perm.key} className="even:bg-muted/20">
+                  <td className="px-4 py-2.5 font-semibold text-foreground">
+                    {isBn ? perm.labelBn : perm.labelEn}
+                    <span className="block text-[9.5px] text-muted-foreground font-mono">{perm.key}</span>
+                  </td>
+                  {ROLE_COLS.map((r) => {
+                    const access = ROLE_PERMISSION_MATRIX[r][perm.key];
+                    const cls =
+                      access === "FULL"
+                        ? "bg-success/15 text-success"
+                        : access === "LIMITED"
+                          ? "bg-warning/15 text-amber-700 dark:text-warning"
+                          : access === "READ"
+                            ? "bg-info/15 text-info"
+                            : "bg-muted text-muted-foreground";
+                    return (
+                      <td key={r} className="px-3 py-2.5 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold ${cls}`}>
+                          {access}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {mode === "WORKFLOW" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+              {isBn ? "অগ্রাধিকার ভিত্তিক SLA (দিন)" : "SLA Days per Priority"}
+            </h3>
+            <div className="divide-y divide-border/60 text-xs">
+              {Object.entries(PRIORITY_SLA_DAYS).map(([k, days]) => (
+                <div key={k} className="py-2.5 flex justify-between items-center">
+                  <span className="font-bold text-foreground">{k.replace(/_/g, " ")}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-extrabold tabular-nums">
+                    {days} {isBn ? "দিন" : "day(s)"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+              {isBn ? "সিদ্ধান্তের সংক্ষিপ্ত বাক্য" : "Canned Remarks"}
+            </h3>
+            <div className="space-y-2">
+              {db.cannedRemarks.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-muted/35 border border-border/60 text-xs">
+                  <span className="font-semibold text-foreground">{isBn ? r.bn : r.en}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRemark(r.id)}
+                    className="size-6 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive grid place-items-center cursor-pointer"
+                    aria-label="Remove"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+              <input value={newRemarkEn} onChange={(e) => setNewRemarkEn(e.target.value)} placeholder="English remark..." className="h-9 px-3 rounded-lg bg-muted/30 border border-border text-xs outline-none focus:border-primary" />
+              <input value={newRemarkBn} onChange={(e) => setNewRemarkBn(e.target.value)} placeholder="Bangla remark (optional)..." className="h-9 px-3 rounded-lg bg-muted/30 border border-border text-xs outline-none focus:border-primary" />
+            </div>
+            <button type="button" onClick={handleAddRemark} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              <Plus className="size-3.5" />
+              Add Remark
+            </button>
+          </div>
+
+          <div className="lg:col-span-2 rounded-lg bg-card border border-border/80 p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                  {isBn ? "নথি সংরক্ষণ মেয়াদ (Retention Periods)" : "Configurable Retention Periods (Classes A–D)"}
+                </h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {isBn
+                    ? "প্রোডাকশনের আগে মূল সচিবালয় নির্দেশমালা পিডিএফের সাথে মেয়াদ যাচাই করুন।"
+                    : "Confirm statutory durations against the official Secretariat Instructions PDF before production."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      { ...curr, retentionYears: retYears },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "RETENTION_CONFIG_UPDATED",
+                        entityType: "SETTINGS",
+                        entityRef: "RETENTION-A-D",
+                        summary: `Updated retention years: B=${retYears.CLASS_B}y, C=${retYears.CLASS_C}y, D=${retYears.CLASS_D}y.`,
+                      },
+                    ),
+                  );
+                  toast.success(isBn ? "সংরক্ষণ মেয়াদ হালনাগাদ হয়েছে।" : "Retention durations saved.");
+                }}
+                className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Save className="size-3.5" />
+                <span>{isBn ? "সংরক্ষণ" : "Save Retention"}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-lg bg-muted/30 border border-border/70 p-3">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground block">Class A</span>
+                <strong className="text-foreground text-sm">{isBn ? "স্থায়ী" : "Permanent"}</strong>
+              </div>
+              <FormInput
+                label="Class B (Years)"
+                type="number"
+                min={1}
+                max={50}
+                value={String(retYears.CLASS_B)}
+                onChange={(e) => setRetYears((prev) => ({ ...prev, CLASS_B: Math.max(1, Number(e.target.value) || 1) }))}
+              />
+              <FormInput
+                label="Class C (Years)"
+                type="number"
+                min={1}
+                max={50}
+                value={String(retYears.CLASS_C)}
+                onChange={(e) => setRetYears((prev) => ({ ...prev, CLASS_C: Math.max(1, Number(e.target.value) || 1) }))}
+              />
+              <FormInput
+                label="Class D (Years)"
+                type="number"
+                min={1}
+                max={50}
+                value={String(retYears.CLASS_D)}
+                onChange={(e) => setRetYears((prev) => ({ ...prev, CLASS_D: Math.max(1, Number(e.target.value) || 1) }))}
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 rounded-lg bg-card border border-border/80 p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                  {isBn
+                    ? "অনুমোদন ক্রম (Channel of Submission)"
+                    : "Approval Chain / Channel of Submission"}
+                </h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {isBn
+                    ? "নথি ও পত্র অনুমোদনের নির্ধারিত ধাপসমূহ এবং চূড়ান্ত অনুমোদনকারী নির্ধারণ করুন।"
+                    : "Configure ordered submission steps and approving authority for files and official letters."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      { ...curr, approvalChains: chains },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "APPROVAL_CHAIN_UPDATED",
+                        entityType: "SETTINGS",
+                        entityRef: chains[0]?.id || "CHAIN",
+                        summary: `Saved approval chain with ${chains[0]?.steps.length || 0} step(s).`,
+                      },
+                    ),
+                  );
+                  toast.success(isBn ? "অনুমোদন ক্রম সংরক্ষিত হয়েছে।" : "Approval chain saved.");
+                }}
+                className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Save className="size-3.5" />
+                <span>{isBn ? "ক্রম সংরক্ষণ" : "Save Chain"}</span>
+              </button>
+            </div>
+
+            {chains.map((chain, cIdx) => (
+              <div key={chain.id} className="rounded-lg border border-border/75 bg-muted/15 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-extrabold text-xs text-foreground">
+                    {isBn ? chain.nameBn : chain.nameEn}
+                  </div>
+                  {chain.isDefault && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-[#006A4E] dark:text-emerald-400 text-[10px] font-bold">
+                      {isBn ? "ডিফল্ট ক্রম" : "Default Chain"}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {chain.steps.map((step, sIdx) => {
+                    const ph = db.postHolders.find((p) => p.postId === step.postId);
+                    return (
+                      <div key={`${step.postId}-${sIdx}`} className="inline-flex items-center gap-2">
+                        <div className="rounded-lg bg-card border border-border px-3 py-2 text-[11px] flex items-center gap-2">
+                          <span className="size-5 rounded-md bg-primary/10 text-primary font-extrabold text-[10px] flex items-center justify-center">
+                            {step.order}
+                          </span>
+                          <div>
+                            <div className="font-bold text-foreground">
+                              {ph ? (isBn ? ph.nameBn : ph.nameEn) : step.postId}
+                            </div>
+                            <div className="text-[9.5px] text-muted-foreground">
+                              {step.roleLabel}
+                              {step.canApprove ? (isBn ? " • অনুমোদনকারী" : " • Approver") : ""}
+                            </div>
+                          </div>
+                          {cIdx === 0 && chain.steps.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label="Remove step"
+                              onClick={() =>
+                                setChains((prev) =>
+                                  prev.map((ch, idx) =>
+                                    idx === 0
+                                      ? {
+                                          ...ch,
+                                          steps: ch.steps
+                                            .filter((_, i) => i !== sIdx)
+                                            .map((st, i) => ({ ...st, order: i + 1 })),
+                                        }
+                                      : ch,
+                                  ),
+                                )
+                              }
+                              className="size-5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive grid place-items-center cursor-pointer"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          )}
+                        </div>
+                        {sIdx < chain.steps.length - 1 && (
+                          <span className="text-muted-foreground font-bold text-xs">→</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {cIdx === 0 && (
+                  <div className="pt-2 border-t border-border/60 flex flex-wrap items-center gap-2">
+                    <select
+                      value={newStepPostId}
+                      onChange={(e) => setNewStepPostId(e.target.value)}
+                      aria-label="Select officer for step"
+                      className="h-8.5 px-2.5 rounded-lg bg-card border border-border text-xs font-semibold outline-none focus:border-primary"
+                    >
+                      <option value="">{isBn ? "পদ/কর্মকর্তা নির্বাচন..." : "Select post to add..."}</option>
+                      {db.postHolders.map((p) => (
+                        <option key={p.postId} value={p.postId}>
+                          {isBn ? `${p.nameBn} (${p.designationBn})` : `${p.nameEn} (${p.designationEn})`}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newStepCanApprove}
+                        onChange={(e) => setNewStepCanApprove(e.target.checked)}
+                        className="accent-primary"
+                      />
+                      <span>{isBn ? "অনুমোদন ক্ষমতা" : "Can Approve"}</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newStepPostId) {
+                          toast.error(isBn ? "কর্মকর্তা নির্বাচন করুন।" : "Select an officer first.");
+                          return;
+                        }
+                        const ph = db.postHolders.find((p) => p.postId === newStepPostId);
+                        setChains((prev) =>
+                          prev.map((ch, idx) =>
+                            idx === 0
+                              ? {
+                                  ...ch,
+                                  steps: [
+                                    ...ch.steps,
+                                    {
+                                      order: ch.steps.length + 1,
+                                      postId: newStepPostId,
+                                      roleLabel: ph?.designationEn || "Reviewer",
+                                      canApprove: newStepCanApprove,
+                                    },
+                                  ],
+                                }
+                              : ch,
+                          ),
+                        );
+                        setNewStepPostId("");
+                        setNewStepCanApprove(false);
+                      }}
+                      className="h-8.5 px-3 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Plus className="size-3.5" />
+                      <span>{isBn ? "ধাপ যোগ করুন" : "Add Step"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {mode === "NUMBERING" && (
+        <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-5 max-w-3xl">
+          <div className="rounded-xl bg-primary/8 border border-primary/20 p-4">
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-primary">
+              {isBn ? "লাইভ প্রিভিউ" : "Live 22-Digit Preview"}
+            </div>
+            <div className="text-xl font-extrabold text-primary tabular-nums mt-1">
+              {formatNothiNumber(numCfg, "08", "04", numCfg.nextNothiSerial)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <FormInput label="Ministry (2d)" value={numCfg.ministryCode} onChange={(e) => setNumCfg({ ...numCfg, ministryCode: e.target.value })} />
+            <FormInput label="Directorate (2d)" value={numCfg.directorateCode} onChange={(e) => setNumCfg({ ...numCfg, directorateCode: e.target.value })} />
+            <FormInput label="GEO Code (4d)" value={numCfg.geoCode} onChange={(e) => setNumCfg({ ...numCfg, geoCode: e.target.value })} />
+            <FormInput label="Sub Office (3d)" value={numCfg.subOfficeCode} onChange={(e) => setNumCfg({ ...numCfg, subOfficeCode: e.target.value })} />
+          </div>
+
+          <button type="button" onClick={handleSaveNumbering} className="h-10 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            <Save className="size-3.5" />
+            Save Configuration
+          </button>
+        </div>
+      )}
+
+      {mode === "LETTERHEAD" && (
+        <div className="rounded-2xl bg-white text-slate-900 border border-slate-200 p-8 shadow-sm max-w-2xl space-y-4 text-center">
+          <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-16 mx-auto object-contain" />
+          <div className="text-base font-extrabold">
+            {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+          </div>
+          <div className="text-xs font-semibold text-slate-600">
+            {isBn ? "জনপ্রশাসন মন্ত্রণালয় • প্রশাসন অনুবিভাগ" : "Ministry of Public Administration • Administration Wing"}
+          </div>
+          <div className="pt-4 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+            <ShieldCheck className="size-3.5 text-[#006A4E]" />
+            <span>Official crest loaded from /images/bangladesh-gov-logo.png</span>
+          </div>
+        </div>
+      )}
+
+      {mode === "D_NOTHI" && (
+        <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-4 max-w-2xl">
+          <FormSelect
+            label="Integration Mode"
+            value={dNothiMode}
+            onChange={(e) => setDNothiMode(e.target.value as "INTEGRATE" | "STANDALONE")}
+            options={[
+              { value: "INTEGRATE", label: "Integrate-and-Extend (D-Nothi Gateway)" },
+              { value: "STANDALONE", label: "Standalone Mode" },
+            ]}
+          />
+          <FormInput label="Mock API Gateway Endpoint" value={dNothiEndpoint} onChange={(e) => setDNothiEndpoint(e.target.value)} />
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <span className="text-[11px] text-muted-foreground">
+              Last Sync: <strong className="text-foreground tabular-nums">{db.dNothiConfig.lastSyncAt.slice(0, 19).replace("T", " ")}</strong>
+            </span>
+            <button
+              type="button"
+              disabled={testingConn}
+              onClick={handleTestDNothi}
+              className="h-9.5 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {testingConn ? <RefreshCw className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
+              <span>{testingConn ? "Testing..." : "Test Connection"}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "AUDIT_LOG" && (() => {
+        const actions = Array.from(new Set(db.auditLogs.map((a) => a.action)));
+        const entities = Array.from(new Set(db.auditLogs.map((a) => a.entityType)));
+        const filteredLogs = db.auditLogs.filter((a) => {
+          if (filters.action && a.action !== filters.action) return false;
+          if (filters.entityType && a.entityType !== filters.entityType) return false;
+          if (filters.actorPostId && a.actorPostId !== filters.actorPostId) return false;
+          if (filters.fromDate && a.timestamp.slice(0, 10) < filters.fromDate) return false;
+          return true;
+        });
+
+        return (
+        <>
+          <AdvancedFilterCard
+            title={isBn ? "ফিল্টার" : "Filter Audit Log"}
+            allLabel={isBn ? "সকল" : "All"}
+            resetLabel={isBn ? "রিসেট" : "Clear all"}
+            values={filters}
+            totalCount={db.auditLogs.length}
+            filteredCount={filteredLogs.length}
+            onChange={(k, v) => setFilters((prev) => ({ ...prev, [k]: v }))}
+            onReset={() => setFilters({})}
+            defaultOpen={false}
+            fields={[
+              {
+                key: "action",
+                label: "Action",
+                type: "select",
+                options: actions.map((a) => ({ value: a, label: a })),
+              },
+              {
+                key: "entityType",
+                label: "Entity Type",
+                type: "select",
+                options: entities.map((e) => ({ value: e, label: e })),
+              },
+              {
+                key: "actorPostId",
+                label: "Actor",
+                type: "select",
+                options: db.postHolders.map((p) => ({
+                  value: p.postId,
+                  label: isBn ? p.nameBn : p.nameEn,
+                })),
+              },
+              { key: "fromDate", label: "From Date", type: "date" },
+            ]}
+          />
+          <DataTable
+            columns={[
+              { key: "timestamp", label: "Timestamp", sortable: true, accessor: (a) => a.timestamp, render: (a) => <span className="tabular-nums text-muted-foreground">{a.timestamp.slice(0, 19).replace("T", " ")}</span> },
+              { key: "actor", label: "Actor", accessor: (a) => a.actorName, render: (a) => <span className="font-bold text-foreground">{a.actorName}</span> },
+              { key: "action", label: "Action", accessor: (a) => a.action, render: (a) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[9.5px] font-extrabold">{a.action}</span> },
+              { key: "ref", label: "Entity Ref", accessor: (a) => a.entityRef, render: (a) => <span className="tabular-nums font-semibold">{a.entityRef}</span> },
+              { key: "summary", label: "Summary", accessor: (a) => a.summary, render: (a) => <span className="text-muted-foreground block max-w-[260px] truncate">{a.summary}</span> },
+            ]}
+            data={filteredLogs}
+            exportFilename="immutable-audit-log"
+            onRowClick={(a) => setViewingAudit(a)}
+            rowActions={(a) => (
+              <DataTableRowActions primary={{ label: "View Entry", icon: Eye, onClick: () => setViewingAudit(a) }} />
+            )}
+          />
+          <ViewModal
+            open={Boolean(viewingAudit)}
+            onOpenChange={(o) => !o && setViewingAudit(null)}
+            eyebrow={isBn ? "অপরিবর্তনীয় অডিট লগ এন্ট্রি" : "Immutable Audit Log Entry"}
+            title={viewingAudit?.action || ""}
+            subtitle={viewingAudit?.entityRef}
+            size="lg"
+          >
+            {viewingAudit && (() => {
+              const actorPost = db.postHolders.find((p) => p.postId === viewingAudit.actorPostId);
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="rounded-lg bg-muted/30 border border-border/75 p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Entity Type</span><strong className="text-primary">{viewingAudit.entityType}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Entity Ref</span><strong className="tabular-nums">{viewingAudit.entityRef}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">IP Address</span><strong className="tabular-nums">{viewingAudit.ipAddress}</strong></div>
+                    <div className="col-span-2"><span className="text-[10px] uppercase font-bold text-muted-foreground block">Timestamp (UTC)</span><strong className="tabular-nums">{viewingAudit.timestamp}</strong></div>
+                    <div><span className="text-[10px] uppercase font-bold text-muted-foreground block">Entry ID</span><strong className="tabular-nums">{viewingAudit.id}</strong></div>
+                  </div>
+                  <div className="rounded-lg bg-card border border-border/75 p-4 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">Actor Details</span>
+                    <div className="font-bold text-foreground">{viewingAudit.actorName} ({viewingAudit.actorDesignation})</div>
+                    {actorPost && <div className="text-muted-foreground">{actorPost.sectionNameEn} • {actorPost.email}</div>}
+                  </div>
+                  <div className="rounded-lg bg-card border border-border/75 p-4 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">Event Summary</span>
+                    <div className="text-[13px] font-semibold text-foreground">{viewingAudit.summary}</div>
+                  </div>
+                  {(viewingAudit.oldValue || viewingAudit.newValue) && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-lg bg-rose/5 border border-rose/20 p-3">
+                        <span className="text-[10px] uppercase font-bold text-rose block">Previous Value</span>
+                        <span>{viewingAudit.oldValue || "—"}</span>
+                      </div>
+                      <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/20 p-3">
+                        <span className="text-[10px] uppercase font-bold text-emerald-700 block">New Value</span>
+                        <span>{viewingAudit.newValue || "—"}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </ViewModal>
+        </>
+        );
+      })()}
+
+      <ViewModal
+        open={addOrgOpen}
+        onOpenChange={setAddOrgOpen}
+        title="Add New Section"
+        size="md"
+        footer={
+          <button type="button" onClick={handleAddOrg} className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer">
+            Save Section
+          </button>
+        }
+      >
+        <div className="space-y-3.5">
+          <FormInput label="Section Name" required value={orgNameEn} onChange={(e) => setOrgNameEn(e.target.value)} />
+          <FormInput label="2-Digit Code Segment" required value={orgCode} onChange={(e) => setOrgCode(e.target.value)} />
+        </div>
+      </ViewModal>
+    </div>
+  );
+}
