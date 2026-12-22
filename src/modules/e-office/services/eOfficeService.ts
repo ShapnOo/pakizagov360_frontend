@@ -444,7 +444,13 @@ export async function issuePotroJari(
       {
         ...curr,
         numbering: { ...curr.numbering, nextSmarokSerial: serial + 1 },
-        potros: curr.potros.map((p) => (p.id === potroId ? issued : p)),
+        potros: curr.potros.map((p) => {
+          if (p.id === potroId) return issued;
+          if (target.reminderSourcePotroId && p.id === target.reminderSourcePotroId) {
+            return { ...p, remindersSent: p.remindersSent + 1 };
+          }
+          return p;
+        }),
       },
       {
         actorUserId: actor.userId,
