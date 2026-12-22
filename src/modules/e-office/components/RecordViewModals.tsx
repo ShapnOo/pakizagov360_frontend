@@ -133,7 +133,7 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
       }
     >
       {dak && (
-        <div className="space-y-4 text-xs">
+        <div className="a4-printable space-y-4 text-xs">
           {/* Classification & Aging Strip */}
           <div className="flex flex-wrap items-center gap-2">
             <PriorityBadge priority={dak.priority} language={language} />
@@ -320,9 +320,26 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
                       {isBn ? "সংযুক্ত নথি (Linked Nothi)" : "Linked Nothi"}
                     </span>
                     {linkedNothi ? (
-                      <div className="mt-1 rounded-md border border-primary/20 bg-primary/[0.03] p-2.5 space-y-1.5">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          onClose();
+                          window.history.pushState({}, "", `/e-office/nothi/${linkedNothi.id}`);
+                          window.dispatchEvent(new PopStateEvent("popstate"));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onClose();
+                            window.history.pushState({}, "", `/e-office/nothi/${linkedNothi.id}`);
+                            window.dispatchEvent(new PopStateEvent("popstate"));
+                          }
+                        }}
+                        className="mt-1 rounded-md border border-primary/20 bg-primary/[0.03] hover:bg-primary/[0.08] p-2.5 space-y-1.5 cursor-pointer transition-colors"
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-extrabold text-primary tabular-nums">
+                          <span className="font-extrabold text-primary tabular-nums underline decoration-primary/40">
                             {linkedNothi.nothiNo}
                           </span>
                           <StatusPill status={linkedNothi.status} language={language} />
@@ -617,6 +634,7 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
               </div>
             </div>
           )}
+          <PrintMetaFooter classification={dak.securityLevel} />
         </div>
       )}
     </ViewModal>
