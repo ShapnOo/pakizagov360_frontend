@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Clock, Eye, Printer } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Plus, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
@@ -10,8 +10,11 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
-import { updateMockDb } from "@/modules/e-office/services/mockDb";
+import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
 import type { PotroItem, PotroType } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -34,7 +37,69 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
   const [viewing, setViewing] = useState<PotroItem | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newSubject, setNewSubject] = useState("");
+  const [newBody, setNewBody] = useState("");
+  const [newNothiId, setNewNothiId] = useState("");
+  const [newSignatoryId, setNewSignatoryId] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
+
+  const handleCreateOrder = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল নতুন আদেশ তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot create orders or circulars.");
+      return;
+    }
+    if (!newSubject.trim() || !newBody.trim() || !newSignatoryId) {
+      toast.error(
+        isBn
+          ? "বিষয়, মূল বক্তব্য এবং স্বাক্ষরকারী নির্বাচন করুন।"
+          : "Subject, body, and signatory are required.",
+      );
+      return;
+    }
+    const linkedNothi = db.nothis.find((n) => n.id === newNothiId);
+    const created: PotroItem = {
+      id: `ord-${Date.now()}`,
+      nothiId: newNothiId,
+      nothiNo: linkedNothi?.nothiNo || "UNLINKED",
+      potroType,
+      language,
+      subject: newSubject.trim(),
+      bodyHtml: `<p>${newBody.trim()}</p>`,
+      recipientsTo: [],
+      recipientsCc: [],
+      signatoryPostId: newSignatoryId,
+      attachmentIds: [],
+      status: "DRAFT",
+      version: 1,
+      remindersSent: 0,
+      readByPostIds: [],
+      dispatchLogs: [],
+      createdByPostId: profile.postId,
+      updatedAt: new Date().toISOString(),
+    };
+    updateMockDb((curr) =>
+      appendAuditLog(
+        { ...curr, potros: [created, ...curr.potros] },
+        {
+          actorUserId: profile.userId,
+          actorPostId: profile.postId,
+          actorName: profile.nameEn,
+          actorDesignation: profile.designationEn,
+          action: "ORDER_DRAFT_CREATED",
+          entityType: "POTRO",
+          entityRef: created.nothiNo,
+          summary: `Created draft ${potroType}: ${created.subject}`,
+        },
+      ),
+    );
+    toast.success(isBn ? "নতুন খসড়া আদেশ তৈরি হয়েছে।" : "Draft created successfully.");
+    setNewSubject("");
+    setNewBody("");
+    setNewNothiId("");
+    setNewSignatoryId("");
+    setCreateOpen(false);
+  };
 
   const totalOfficers = db.postHolders.length;
   const rows = useMemo(
@@ -143,6 +208,15 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
           { label: isBn ? meta.bn : meta.en },
         ]}
         statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "নতুন তৈরি" : "Create Draft",
+                icon: Plus,
+                onClick: () => setCreateOpen(true),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
@@ -289,6 +363,68 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
             </div>
           </div>
         )}
+      </ViewModal>
+
+      <ViewModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title={isBn ? `নতুন ${meta.bn} খসড়া` : `New ${meta.en} Draft`}
+        subtitle={isBn ? "সরাসরি খসড়া তৈরি করে পরবর্তীতে অনুমোদন ও জারি করুন।" : "Create a draft directly here, then route for approval & Jari."}
+        size="lg"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বাতিল" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateOrder}
+              className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "খসড়া সংরক্ষণ" : "Save Draft"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <FormInput
+            label={isBn ? "বিষয়" : "Subject"}
+            required
+            value={newSubject}
+            onChange={(e) => setNewSubject(e.target.value)}
+            placeholder={isBn ? "আদেশ / পরিপত্রের বিষয়..." : "Enter order or circular subject..."}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormSelect
+              label={isBn ? "সংশ্লিষ্ট নথি (ঐচ্ছিক)" : "Linked Nothi (Optional)"}
+              value={newNothiId}
+              onChange={(e) => setNewNothiId(e.target.value)}
+              options={db.nothis.map((n) => ({ value: n.id, label: `${n.nothiNo} — ${n.subject}` }))}
+            />
+            <FormSelect
+              label={isBn ? "স্বাক্ষরকারী কর্মকর্তা" : "Signatory"}
+              required
+              value={newSignatoryId}
+              onChange={(e) => setNewSignatoryId(e.target.value)}
+              options={db.postHolders
+                .filter((p) => p.role !== "REG" && p.role !== "AUD")
+                .map((p) => ({ value: p.postId, label: `${p.nameEn} (${p.designationEn})` }))}
+            />
+          </div>
+          <FormTextarea
+            label={isBn ? "মূল বক্তব্য" : "Order / Circular Body"}
+            required
+            colSpan={1}
+            rows={5}
+            value={newBody}
+            onChange={(e) => setNewBody(e.target.value)}
+            placeholder={isBn ? "আদেশ বা পরিপত্রের বিস্তারিত লিখুন..." : "Write the official order or circular content..."}
+          />
+        </div>
       </ViewModal>
     </div>
   );
