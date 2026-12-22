@@ -26,7 +26,7 @@ import { PriorityBadge } from "@/components/shared/feedback/PriorityBadge";
 import { SecurityBadge } from "@/components/shared/feedback/SecurityBadge";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { EmptyState } from "@/components/shared/feedback/EmptyState";
-import { DetailSheet } from "@/components/shared/feedback/DetailSheet";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
 import { MovementTimeline } from "@/components/shared/timeline/MovementTimeline";
 import { FormDateField } from "@/components/shared/form/FormDateField";
@@ -202,6 +202,27 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     nextChainStep &&
     toPostId !== nextChainStep.postId,
   );
+  const currentChainStep = activeChainSteps.find((s) => s.postId === nothi.currentHolderPostId);
+  const canFinalApprove =
+    activeRole === "SUPER_ADMIN" ||
+    activeRole === "ADMIN" ||
+    activeRole === "AUTH" ||
+    Boolean(currentChainStep?.canApprove);
+
+  useEffect(() => {
+    if (!toPostId && nextChainStep?.postId && nextChainStep.postId !== actor.postId) {
+      setToPostId(nextChainStep.postId);
+    }
+  }, [actor.postId, nextChainStep?.postId, toPostId]);
+
+  const isDakMasked = (d: (typeof linkedDaks)[number]) =>
+    Boolean(
+      d.isSealed &&
+        d.assignedPostId !== profile.postId &&
+        !d.ccPostIds.includes(profile.postId) &&
+        activeRole !== "ADMIN" &&
+        activeRole !== "SUPER_ADMIN",
+    );
   const isAuthorizedHolder =
     activeRole === "SUPER_ADMIN" ||
     activeRole === "ADMIN" ||
@@ -327,9 +348,15 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
         return;
       }
       toast.success(
-        isBn
-          ? `অনুচ্ছেদ #${toBanglaDigits(nothi.notes.length + 1)} সম্পন্ন হয়েছে (${action})।`
-          : `Note #${nothi.notes.length + 1} recorded (${action}).`,
+        action === "APPROVE" && res.nextHolderName
+          ? isBn
+            ? `অনুমোদিত — পরবর্তী কার্যক্রমের জন্য ফেরত: ${res.nextHolderName} (${res.nextHolderDesignation || ""})`
+            : `Approved — returned to ${res.nextHolderName} (${res.nextHolderDesignation || "Previous Desk"}).`
+          : isBn
+            ? `অনুচ্ছেদ #${toBanglaDigits(nothi.notes.length + 1)} সম্পন্ন হয়েছে (${action})।`
+            : `Note #${nothi.notes.length + 1} recorded (${action})${
+                res.nextHolderName ? ` → ${res.nextHolderName}` : ""
+              }.`,
       );
       setNoteText("");
       if (typeof window !== "undefined") sessionStorage.removeItem(noteDraftKey);
@@ -733,7 +760,21 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                         >
                           <span>{idx + 1}.</span>
                           <span>{ph ? (isBn ? ph.nameBn : ph.nameEn) : step.postId}</span>
-                          {step.canApprove && <span className="opacity-80">★</span>}
+                          {state === "current" && (
+                            <span className="text-[9px] uppercase opacity-90">
+                              ({isBn ? "বর্তমান" : "Current"})
+                            </span>
+                          )}
+                          {state === "next" && (
+                            <span className="text-[9px] uppercase">
+                              ({isBn ? "পরবর্তী" : "Next"})
+                            </span>
+                          )}
+                          {step.canApprove && (
+                            <span className="text-[9px] font-extrabold">
+                              {isBn ? "★ অনুমোদনকারী" : "★ Approver"}
+                            </span>
+                          )}
                         </button>
                         {idx < activeChainSteps.length - 1 && (
                           <span className="text-muted-foreground">→</span>
@@ -875,10 +916,19 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                   </select>
                 )}
 
-                <button
+              {!canFinalApprove && action === "APPROVE" && (
+                <div className="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                  {isBn
+                    ? "আপনি অনুমোদন ক্রমের মধ্যবর্তী ধাপে আছেন — চূড়ান্ত অনুমোদন কেবল অনুমোদনকারী কর্তৃপক্ষ (★) দিতে পারবেন।"
+                    : "Intermediate reviewer step: final approval is restricted to a designated Approver (★) in the chain."}
+                </div>
+              )}
+
+              <button
                   type="button"
                   disabled={
                     submitting ||
+                    (!canFinalApprove && action === "APPROVE") ||
                     (isSelfApprovalBlocked && (action === "APPROVE" || action === "REJECT" || action === "RETURN"))
                   }
                   onClick={() => {
@@ -1000,7 +1050,11 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                                     ))}
                                 </div>
                                 <div className="text-xs font-bold text-foreground truncate mt-0.5">
-                                  {d.subject}
+                                  {isDakMasked(d)
+                                    ? isBn
+                                      ? "সিলকৃত / গোপনীয় ডাক"
+                                      : "Sealed / Confidential Correspondence"
+                                    : d.subject}
                                 </div>
                               </div>
                             </div>
@@ -1083,10 +1137,18 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                                   {isBn ? "প্রেরক" : "Sender"}
                                 </div>
                                 <div className="font-bold text-foreground mt-0.5">
-                                  {activeDak.senderName}
+                                  {isDakMasked(activeDak)
+                                    ? isBn
+                                      ? "সীমিত প্রবেশাধিকার"
+                                      : "Restricted Sender"
+                                    : activeDak.senderName}
                                 </div>
                                 <div className="text-[11px] text-muted-foreground">
-                                  {activeDak.senderOrg}
+                                  {isDakMasked(activeDak)
+                                    ? isBn
+                                      ? "অনুমোদিত প্রাপক ব্যতীত প্রদর্শিত নয়"
+                                      : "Authorized recipient only"
+                                    : activeDak.senderOrg}
                                 </div>
                               </div>
                               <div>
@@ -1107,9 +1169,13 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                                 {isBn ? "বিষয়" : "Subject"}
                               </div>
                               <div className="text-[13px] font-bold text-foreground leading-snug">
-                                {activeDak.subject}
+                                {isDakMasked(activeDak)
+                                  ? isBn
+                                    ? "সিলকৃত / গোপনীয় ডাক"
+                                    : "Sealed / Confidential Correspondence"
+                                  : activeDak.subject}
                               </div>
-                              {activeDak.originalRefNo && (
+                              {!isDakMasked(activeDak) && activeDak.originalRefNo && (
                                 <div className="text-[11px] text-muted-foreground tabular-nums">
                                   {isBn ? "মূল স্মারক:" : "Original Ref:"}{" "}
                                   {activeDak.originalRefNo}
@@ -1348,29 +1414,81 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
         </section>
       </div>
 
-      {/* Park / Call-up Sheet */}
-      <DetailSheet
+      {/* Park / Call-up Modal */}
+      <ViewModal
         open={parkOpen}
         onOpenChange={setParkOpen}
         title={isBn ? "নথি স্থগিত ও কল-আপ তারিখ" : "Park Nothi / Set Call-up Date"}
-        size="sm"
+        subtitle={`${nothi.nothiNo} • ${nothi.subject}`}
+        size="lg"
         footer={
-          <button
-            type="button"
-            onClick={handlePark}
-            className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
-          >
-            {isBn ? "স্থগিত নিশ্চিত করুন" : "Confirm Park"}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setParkOpen(false)}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বাতিল" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              onClick={handlePark}
+              className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "স্থগিত নিশ্চিত করুন" : "Confirm Park"}
+            </button>
+          </>
         }
       >
-        <FormDateField
-          label={isBn ? "কল-আপ তারিখ" : "Call-up Date"}
-          required
-          value={callUpDate}
-          onChange={(e) => setCallUpDate(e.target.value)}
-        />
-      </DetailSheet>
+        <div className="space-y-4 text-xs">
+          <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Nothi No</span>
+              <strong className="text-primary tabular-nums">{nothi.nothiNo}</strong>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Current Holder</span>
+              <strong>{currentHolder?.nameEn || "—"}</strong>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Notes</span>
+              <strong className="tabular-nums">{nothi.notes.length}</strong>
+            </div>
+            <div>
+              <span className="text-[9.5px] uppercase font-bold text-muted-foreground block">Days Open</span>
+              <strong className="tabular-nums">{daysPending}d</strong>
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-card border border-border/80 p-4 space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[3, 7, 14, 30].map((d) => {
+                const presetDate = new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setCallUpDate(presetDate)}
+                    className={`px-2.5 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                      callUpDate === presetDate
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-muted/40 border-border text-foreground hover:bg-primary/10 hover:text-primary"
+                    }`}
+                  >
+                    +{d} {isBn ? "দিন" : "days"} ({presetDate})
+                  </button>
+                );
+              })}
+            </div>
+            <FormDateField
+              label={isBn ? "কল-আপ তারিখ (পুনরায় তোলার দিন)" : "Call-up Date (Return to Inbox)"}
+              required
+              value={callUpDate}
+              onChange={(e) => setCallUpDate(e.target.value)}
+            />
+          </div>
+        </div>
+      </ViewModal>
 
       <ConfirmDialog
         open={decisionConfirmOpen}
