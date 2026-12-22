@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Eye } from "lucide-react";
+import { Archive, Eye, UserCheck } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
 import {
@@ -12,8 +13,9 @@ import { CSP_STATUS_META } from "../../constants/cspConstants";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
 import { MaskedValue } from "../../components/shared/MaskedValue";
 import { ApplicationViewModal } from "../../components/officer/ApplicationViewModal";
+import { assignApplicationOfficer } from "../../services/cspService";
 import type { ServiceApplication } from "../../types/cspTypes";
-import { useAppStore } from "@/stores/useAppStore";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 export type CspQueueMode =
   | "DESK_INBOX"
@@ -60,14 +62,20 @@ interface ApplicationsListPageProps {
 }
 
 export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageProps) {
-  const { language } = useAppStore();
+  const { activeRole, language } = useAppStore();
+  const profile = DEMO_ROLE_PROFILES[activeRole];
   const isBn = language === "bn";
   const { db } = useCspDb();
   const [viewing, setViewing] = useState<ServiceApplication | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [scope, setScope] = useState<"MY_DESK" | "FULL_OFFICE">("FULL_OFFICE");
+  const isDeskQueue = mode.startsWith("DESK_");
 
   const baseRows = useMemo(() => {
     return db.applications.filter((a) => {
+      if (isDeskQueue && scope === "MY_DESK" && a.assignedOfficerPostId && a.assignedOfficerPostId !== profile.postId) {
+        return false;
+      }
       if (mode === "ALL") return true;
       if (mode === "DESK_INBOX")
         return a.status === "SUBMITTED" || a.status === "UNDER_VERIFICATION" || a.status === "AWAITING_APPROVAL";
@@ -88,7 +96,7 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
       if (mode === "CLOSED") return a.status === "CLOSED" || a.status === "WITHDRAWN";
       return true;
     });
-  }, [db.applications, mode]);
+  }, [db.applications, mode, isDeskQueue, scope, profile.postId]);
 
   const rows = useMemo(() => {
     return baseRows.filter((a) => {
@@ -184,7 +192,45 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
           { label: meta.group },
           { label: isBn ? meta.bn : meta.en },
         ]}
-        statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
+        statPills={[
+          { label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" },
+          ...(isDeskQueue
+            ? [
+                {
+                  label: scope === "MY_DESK" ? "My Desk" : "Full Office",
+                  value: rows.length,
+                  tone: "info" as const,
+                },
+              ]
+            : []),
+        ]}
+        secondaryAction={
+          isDeskQueue
+            ? {
+                label: scope === "MY_DESK" ? "Show Full Office" : "Filter My Desk",
+                icon: UserCheck,
+                onClick: () =>
+                  setScope((s) => (s === "MY_DESK" ? "FULL_OFFICE" : "MY_DESK")),
+              }
+            : activeRole !== "AUD" && mode === "UNASSIGNED" && rows.length > 0
+              ? {
+                  label: "Claim Next Unassigned",
+                  icon: Archive,
+                  onClick: () => {
+                    const target = rows[0];
+                    const res = assignApplicationOfficer({
+                      applicationId: target.id,
+                      officerPostId: profile.postId,
+                      officerName: profile.nameEn,
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                    });
+                    if (!res.ok) toast.error(res.error);
+                    else toast.success(`Claimed ${target.trackingNo} to your desk.`);
+                  },
+                }
+              : undefined
+        }
       />
 
       <AdvancedFilterCard
