@@ -404,7 +404,11 @@ export function issueCspCertificate(params: {
     issueDateIso,
     issueDateBangla: toBanglaDate(issueDateIso),
     expiryDateIso: service.validityMonths
-      ? addWorkingDays(issueDateIso, service.validityMonths * 20)
+      ? (() => {
+          const d = new Date(`${issueDateIso}T00:00:00Z`);
+          d.setUTCMonth(d.getUTCMonth() + service.validityMonths);
+          return d.toISOString().slice(0, 10);
+        })()
       : undefined,
     signatoryPostId: params.signatoryPostId,
     signatoryName: params.signatoryName,
@@ -493,5 +497,710 @@ export function revokeCspCertificate(params: {
     ),
   );
 
+  return { ok: true };
+}
+
+export function reissueCspCertificate(params: {
+  oldCertificateId: string;
+  correctedHolderName: string;
+  reason: string;
+  signatoryPostId: string;
+  signatoryName: string;
+  signatoryDesignation: string;
+}): { ok: boolean; certificate?: IssuedCertificate; error?: string } {
+  if (params.reason.trim().length < 5) {
+    return { ok: false, error: "Correction reason must be at least 5 characters." };
+  }
+  const db = getCspDb();
+  const oldCert = db.certificates.find((c) => c.id === params.oldCertificateId);
+  if (!oldCert) return { ok: false, error: "Original certificate not found." };
+
+  const newCertNo = formatCertificateNo(
+    db.settings.certificatePrefix,
+    db.settings.nextCertificateSerial,
+  );
+  const issueDateIso = new Date().toISOString().slice(0, 10);
+  const newCert: IssuedCertificate = {
+    ...oldCert,
+    id: `csp-cert-${Date.now()}`,
+    certificateNo: newCertNo,
+    holderName: params.correctedHolderName.trim() || oldCert.holderName,
+    issueDateIso,
+    issueDateBangla: toBanglaDate(issueDateIso),
+    signatoryPostId: params.signatoryPostId,
+    signatoryName: params.signatoryName,
+    signatoryDesignation: params.signatoryDesignation,
+    status: "VALID",
+    revokeReason: undefined,
+    replacedByCertNo: undefined,
+  };
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        certificates: [
+          newCert,
+          ...curr.certificates.map((c) =>
+            c.id === oldCert.id
+              ? {
+                  ...c,
+                  status: "SUPERSEDED" as const,
+                  revokeReason: `Corrected & replaced: ${params.reason.trim()}`,
+                  replacedByCertNo: newCertNo,
+                }
+              : c,
+          ),
+        ],
+        applications: curr.applications.map((a) =>
+          a.id === oldCert.applicationId
+            ? {
+                ...a,
+                certificateId: newCert.id,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: new Date().toISOString(),
+                    actorName: params.signatoryName,
+                    actorRole: "AUTH",
+                    action: "CERTIFICATE_REISSUED",
+                    remark: `Reissued ${oldCert.certificateNo} → ${newCertNo}: ${params.reason.trim()}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+        settings: {
+          ...curr.settings,
+          nextCertificateSerial: curr.settings.nextCertificateSerial + 1,
+        },
+      },
+      {
+        actorName: params.signatoryName,
+        actorRole: "AUTH",
+        action: "CERTIFICATE_REISSUED",
+        entityType: "CERTIFICATE",
+        entityRef: newCertNo,
+        summary: `Superseded ${oldCert.certificateNo} with ${newCertNo}: ${params.reason.trim()}`,
+      },
+    ),
+  );
+  return { ok: true, certificate: newCert };
+}
+
+export function replyToQuery(params: {
+  applicationId: string;
+  queryId?: string;
+  replyText: string;
+  citizenName: string;
+  supplementaryFileName?: string;
+}): { ok: boolean; error?: string } {
+  if (params.replyText.trim().length < 5) {
+    return { ok: false, error: "Reply must be at least 5 characters." };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) => {
+          if (a.id !== params.applicationId) return a;
+          const nextQueries = a.queries.map((q) => {
+            const match = params.queryId ? q.id === params.queryId : q.status === "OPEN";
+            if (!match) return q;
+            return {
+              ...q,
+              status: "REPLIED" as const,
+              replyText: params.replyText.trim(),
+              repliedAt: now.slice(0, 10),
+            };
+          });
+          const nextDocs = params.supplementaryFileName
+            ? [
+                ...a.documents,
+                {
+                  checklistItemId: `qry-doc-${Date.now()}`,
+                  documentName: "Query Clarification Attachment",
+                  fileName: params.supplementaryFileName,
+                  mimeType: "application/pdf",
+                  sizeBytes: 210000,
+                  url: "#mock-pdf",
+                  uploadedAt: now,
+                  verificationStatus: "PENDING" as const,
+                },
+              ]
+            : a.documents;
+          return {
+            ...a,
+            status: "UNDER_VERIFICATION",
+            slaPaused: false,
+            slaPausedAt: undefined,
+            queries: nextQueries,
+            documents: nextDocs,
+            history: [
+              ...a.history,
+              {
+                id: `h-${Date.now()}`,
+                timestamp: now,
+                actorName: params.citizenName,
+                actorRole: "CITIZEN",
+                action: "QUERY_REPLIED",
+                fromStatus: a.status,
+                toStatus: "UNDER_VERIFICATION",
+                remark: params.replyText.trim(),
+              },
+            ],
+          };
+        }),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: app.trackingNo,
+            recipient: app.applicantMobile,
+            channel: "PORTAL",
+            event: "QUERY_REPLIED",
+            messagePreview: `Citizen replied to query on ${app.trackingNo}. SLA resumed.`,
+            status: "DELIVERED",
+          },
+          ...curr.commLogs,
+        ],
+      },
+      {
+        actorName: params.citizenName,
+        actorRole: "CITIZEN",
+        action: "QUERY_REPLIED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Citizen replied to query and resumed SLA.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function withdrawCitizenApplication(params: {
+  applicationId: string;
+  reason: string;
+  citizenName: string;
+}): { ok: boolean; error?: string } {
+  if (params.reason.trim().length < 5) {
+    return { ok: false, error: "Withdrawal reason must be at least 5 characters." };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                status: "WITHDRAWN",
+                slaPaused: true,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.citizenName,
+                    actorRole: "CITIZEN",
+                    action: "WITHDRAWN",
+                    fromStatus: a.status,
+                    toStatus: "WITHDRAWN",
+                    remark: `Withdrawn by citizen: ${params.reason.trim()}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.citizenName,
+        actorRole: "CITIZEN",
+        action: "APPLICATION_WITHDRAWN",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Withdrawn: ${params.reason.trim()}`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function submitCitizenFeedback(params: {
+  applicationId: string;
+  overallRating: number;
+  timeSatisfaction: number;
+  officerBehaviour: number;
+  comment: string;
+  escalatedToGrievance: boolean;
+  citizenName: string;
+}): { ok: boolean; error?: string } {
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                feedback: {
+                  overallRating: params.overallRating,
+                  timeSatisfaction: params.timeSatisfaction,
+                  officerBehaviour: params.officerBehaviour,
+                  comment: params.comment.trim() || undefined,
+                  escalatedToGrievance: params.escalatedToGrievance,
+                  submittedAt: now.slice(0, 10),
+                },
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.citizenName,
+        actorRole: "CITIZEN",
+        action: "FEEDBACK_SUBMITTED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Rated ${params.overallRating}/5${params.escalatedToGrievance ? " (Grievance flagged)" : ""}.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function submitCitizenAppeal(params: {
+  applicationId: string;
+  appealText: string;
+  citizenName: string;
+}): { ok: boolean; error?: string } {
+  if (params.appealText.trim().length < 10) {
+    return { ok: false, error: "Appeal justification must be at least 10 characters." };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                status: "UNDER_VERIFICATION",
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.citizenName,
+                    actorRole: "CITIZEN",
+                    action: "APPEAL_SUBMITTED",
+                    fromStatus: a.status,
+                    toStatus: "UNDER_VERIFICATION",
+                    remark: `Appeal / Reconsideration request: ${params.appealText.trim()}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: app.trackingNo,
+            recipient: app.applicantMobile,
+            channel: "PORTAL",
+            event: "APPEAL_SUBMITTED",
+            messagePreview: `Appeal logged for ${app.trackingNo} and routed for reconsideration.`,
+            status: "DELIVERED",
+          },
+          ...curr.commLogs,
+        ],
+      },
+      {
+        actorName: params.citizenName,
+        actorRole: "CITIZEN",
+        action: "APPEAL_SUBMITTED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Appeal filed: ${params.appealText.trim().slice(0, 60)}`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function updateDocumentVerification(params: {
+  applicationId: string;
+  checklistItemId: string;
+  verificationStatus: "PENDING" | "VERIFIED" | "DEFICIENT" | "WRONG";
+  remark?: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  if (
+    (params.verificationStatus === "DEFICIENT" ||
+      params.verificationStatus === "WRONG") &&
+    (!params.remark || params.remark.trim().length < 4)
+  ) {
+    return {
+      ok: false,
+      error: "Remark (min 4 chars) is required when marking a document Deficient or Wrong.",
+    };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) => {
+          if (a.id !== params.applicationId) return a;
+          return {
+            ...a,
+            documents: a.documents.map((d) =>
+              d.checklistItemId === params.checklistItemId
+                ? {
+                    ...d,
+                    verificationStatus: params.verificationStatus,
+                    remark: params.remark?.trim() || undefined,
+                  }
+                : d,
+            ),
+          };
+        }),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: `DOC_${params.verificationStatus}`,
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Marked document ${params.checklistItemId} as ${params.verificationStatus}.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function assignInspector(params: {
+  applicationId: string;
+  inspectorPostId: string;
+  inspectorName: string;
+  scheduledDate: string;
+  notifyCitizen: boolean;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                status: "INSPECTION_PENDING",
+                inspectorPostId: params.inspectorPostId,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: "INSPECTION_ASSIGNED",
+                    fromStatus: a.status,
+                    toStatus: "INSPECTION_PENDING",
+                    remark: `Assigned to ${params.inspectorName} (scheduled: ${params.scheduledDate}).`,
+                  },
+                ],
+              }
+            : a,
+        ),
+        commLogs: params.notifyCitizen
+          ? [
+              {
+                id: `cl-${Date.now()}`,
+                timestamp: now,
+                trackingNo: app.trackingNo,
+                recipient: app.applicantMobile,
+                channel: "SMS",
+                event: "INSPECTION_SCHEDULED",
+                messagePreview: `Field inspection for ${app.trackingNo} scheduled on ${params.scheduledDate}.`,
+                status: "SENT",
+              },
+              ...curr.commLogs,
+            ]
+          : curr.commLogs,
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: "INSPECTION_ASSIGNED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Assigned inspector ${params.inspectorName} for ${params.scheduledDate}.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function submitInspectionReport(params: {
+  applicationId: string;
+  inspectorPostId: string;
+  inspectorName: string;
+  visitedAddress: string;
+  findings: string;
+  measurements?: string;
+  recommendation: "RECOMMENDED" | "CONDITIONAL" | "NOT_RECOMMENDED";
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  if (params.visitedAddress.trim().length < 3 || params.findings.trim().length < 10) {
+    return {
+      ok: false,
+      error: "Visited address and detailed findings (min 10 chars) are required.",
+    };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                status: "INSPECTION_DONE",
+                inspectionReport: {
+                  id: `insp-${Date.now()}`,
+                  inspectorPostId: params.inspectorPostId,
+                  inspectorName: params.inspectorName,
+                  inspectionDateTime: now,
+                  visitedAddress: params.visitedAddress.trim(),
+                  findings: params.findings.trim(),
+                  measurements: params.measurements?.trim() || undefined,
+                  sitePhotos: [],
+                  recommendation: params.recommendation,
+                  submittedAt: now,
+                },
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: "INSPECTION_DONE",
+                    fromStatus: a.status,
+                    toStatus: "INSPECTION_DONE",
+                    remark: `Inspection completed (${params.recommendation}): ${params.findings.trim().slice(0, 80)}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: "INSPECTION_SUBMITTED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Inspection report saved (${params.recommendation}).`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function assignApplicationOfficer(params: {
+  applicationId: string;
+  officerPostId: string;
+  officerName: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                assignedOfficerPostId: params.officerPostId,
+                status: a.status === "SUBMITTED" ? "UNDER_VERIFICATION" : a.status,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: "OFFICER_ASSIGNED",
+                    remark: `Assigned to ${params.officerName} (${params.officerPostId}).`,
+                  },
+                ],
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: "OFFICER_ASSIGNED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Assigned to ${params.officerName}.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function toggleParkApplication(params: {
+  applicationId: string;
+  park: boolean;
+  reason?: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  if (params.park && (!params.reason || params.reason.trim().length < 5)) {
+    return { ok: false, error: "Park reason (min 5 chars) is required." };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                isParked: params.park,
+                parkReason: params.park ? params.reason?.trim() : undefined,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: params.park ? "PARKED" : "UNPARKED",
+                    remark: params.park
+                      ? `Parked: ${params.reason?.trim()}`
+                      : "Unparked and returned to active desk queue.",
+                  },
+                ],
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: params.park ? "APP_PARKED" : "APP_UNPARKED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: params.park ? `Parked: ${params.reason?.trim()}` : "Unparked.",
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+export function closeApplication(params: {
+  applicationId: string;
+  reason: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  if (params.reason.trim().length < 5) {
+    return { ok: false, error: "Close reason (min 5 chars) is required." };
+  }
+  const db = getCspDb();
+  const app = db.applications.find((a) => a.id === params.applicationId);
+  if (!app) return { ok: false, error: "Application not found." };
+  const now = new Date().toISOString();
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) =>
+          a.id === params.applicationId
+            ? {
+                ...a,
+                status: "CLOSED",
+                isParked: false,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: "CLOSED",
+                    fromStatus: a.status,
+                    toStatus: "CLOSED",
+                    remark: `Closed: ${params.reason.trim()}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: "APP_CLOSED",
+        entityType: "APPLICATION",
+        entityRef: app.trackingNo,
+        summary: `Closed: ${params.reason.trim()}`,
+      },
+    ),
+  );
   return { ok: true };
 }
