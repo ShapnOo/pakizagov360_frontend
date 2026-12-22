@@ -55,6 +55,20 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
     "HAND" | "POST" | "COURIER" | "EMAIL" | "PORTAL" | "D_NOTHI"
   >("POST");
   const [receivedDate, setReceivedDate] = useState(today);
+  const [receiptTime, setReceiptTime] = useState(() =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Dhaka",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date()),
+  );
+  const [addressedTo, setAddressedTo] = useState("");
+  const [pageCount, setPageCount] = useState("");
+  const [rtiOfficer, setRtiOfficer] = useState("");
+  const [rtiFeeAmount, setRtiFeeAmount] = useState("");
+  const [rtiFeeReceiptNo, setRtiFeeReceiptNo] = useState("");
+  const [rtiAppealAuthority, setRtiAppealAuthority] = useState("");
   const [senderName, setSenderName] = useState("");
   const [senderDesignation, setSenderDesignation] = useState("");
   const [senderOrg, setSenderOrg] = useState("");
@@ -194,12 +208,20 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
           dakType,
           receiptMode,
           receivedDate,
+          receiptTime: receiptTime || undefined,
+          addressedTo: addressedTo.trim() || undefined,
+          receivedBy: actor.nameEn,
+          pageCount: pageCount ? Number(pageCount) : undefined,
           senderName: senderName.trim(),
           senderDesignation: senderDesignation.trim() || undefined,
           senderOrg: senderOrg.trim(),
           senderContact: senderContact.trim() || undefined,
           citizenNid: citizenNid.trim() || undefined,
           enclosureCount: enclosureCount ? Number(enclosureCount) : enclosures.length,
+          rtiOfficer: dakType === "RTI" ? rtiOfficer.trim() || undefined : undefined,
+          rtiFeeAmount: dakType === "RTI" ? rtiFeeAmount.trim() || undefined : undefined,
+          rtiFeeReceiptNo: dakType === "RTI" ? rtiFeeReceiptNo.trim() || undefined : undefined,
+          rtiAppealAuthority: dakType === "RTI" ? rtiAppealAuthority.trim() || undefined : undefined,
           originalRefNo: originalRefNo.trim() || undefined,
           originalDate: originalDate || undefined,
           subject: subject.trim(),
@@ -311,8 +333,32 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               required
               max={today}
               value={receivedDate}
+              error={errors.receivedDate}
               banglaDatePreview={isBn ? `বঙ্গাব্দ: ${banglaDate}` : undefined}
-              onChange={(e) => setReceivedDate(e.target.value)}
+              onChange={(e) => {
+                setReceivedDate(e.target.value);
+                if (errors.receivedDate) setErrors((p) => ({ ...p, receivedDate: "" }));
+              }}
+            />
+            <FormInput
+              label={isBn ? "প্রাপ্তির সময় (ঢাকা)" : "Receipt Time (BST)"}
+              type="time"
+              value={receiptTime}
+              onChange={(e) => setReceiptTime(e.target.value)}
+            />
+            <FormInput
+              label={isBn ? "যার বরাবরে প্রেরিত (Addressed To)" : "Addressed To (By-Name / Post)"}
+              value={addressedTo}
+              onChange={(e) => setAddressedTo(e.target.value)}
+              placeholder={isBn ? "যেমন: সচিব / যুগ্মসচিব (প্রশাসন)" : "e.g. Secretary / Joint Secretary (Admin)"}
+            />
+            <FormInput
+              label={isBn ? "পৃষ্ঠা সংখ্যা" : "Total Page Count"}
+              type="number"
+              min={1}
+              value={pageCount}
+              onChange={(e) => setPageCount(e.target.value)}
+              placeholder="1"
             />
             <FormInput
               label={isBn ? "প্রেরকের নাম" : "Sender Name"}
@@ -402,9 +448,44 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               type="number"
               min={0}
               value={enclosureCount}
+              error={
+                enclosureCount !== "" && Number(enclosureCount) !== enclosures.length
+                  ? isBn
+                    ? `উল্লিখিত সংযুক্তি (${enclosureCount}) ও আপলোডকৃত ফাইল (${enclosures.length}) মেলেনি।`
+                    : `Mismatch: declared ${enclosureCount} enclosure(s), uploaded ${enclosures.length}.`
+                  : undefined
+              }
               onChange={(e) => setEnclosureCount(e.target.value)}
               placeholder="0"
             />
+            {dakType === "RTI" && (
+              <>
+                <FormInput
+                  label={isBn ? "তথ্য অধিকার দায়িত্বপ্রাপ্ত কর্মকর্তা (RTI Officer)" : "RTI Designated Officer"}
+                  value={rtiOfficer}
+                  onChange={(e) => setRtiOfficer(e.target.value)}
+                  placeholder={isBn ? "দায়িত্বপ্রাপ্ত কর্মকর্তার নাম/পদবি" : "Designated Information Officer"}
+                />
+                <FormInput
+                  label={isBn ? "আপিল কর্তৃপক্ষ (RTI)" : "RTI Appellate Authority"}
+                  value={rtiAppealAuthority}
+                  onChange={(e) => setRtiAppealAuthority(e.target.value)}
+                  placeholder={isBn ? "আপিল কর্তৃপক্ষের পদবি" : "Appellate Authority"}
+                />
+                <FormInput
+                  label={isBn ? "RTI ফি (টাকা)" : "RTI Fee Amount (BDT)"}
+                  value={rtiFeeAmount}
+                  onChange={(e) => setRtiFeeAmount(e.target.value)}
+                  placeholder="e.g. 20"
+                />
+                <FormInput
+                  label={isBn ? "ফি চালান / রসিদ নং" : "Fee Challan / Receipt No"}
+                  value={rtiFeeReceiptNo}
+                  onChange={(e) => setRtiFeeReceiptNo(e.target.value)}
+                  placeholder="e.g. TR-2026-441"
+                />
+              </>
+            )}
           </FormSectionCard>
 
           <FormSectionCard
@@ -478,7 +559,11 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
             <FormSearchableSelect
               label={isBn ? "প্রাপক কর্মকর্তা (ঐচ্ছিক)" : "Assign To Officer (Optional)"}
               value={assignedPostId}
-              onChange={setAssignedPostId}
+              error={errors.assignedPostId}
+              onChange={(val) => {
+                setAssignedPostId(val);
+                if (errors.assignedPostId) setErrors((p) => ({ ...p, assignedPostId: "" }));
+              }}
               options={postOptions}
             />
             <FormMultiSelect
@@ -500,6 +585,13 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
               onChange={setPrimaryFiles}
               colSpan={2}
             />
+            {primaryFiles.length === 0 && (
+              <div className="md:col-span-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                {isBn
+                  ? "সতর্কতা: মূল পত্রের স্ক্যান কপি এখনো সংযুক্ত করা হয়নি।"
+                  : "Heads up: No primary scanned copy attached yet."}
+              </div>
+            )}
             <FormFileUpload
               label={isBn ? "অতিরিক্ত সংযুক্তি" : "Supporting Enclosures"}
               files={enclosures}
