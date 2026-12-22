@@ -490,6 +490,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
         subtitle={viewing ? `${viewing.meetingDate} • ${viewing.startTime} • ${viewing.venueOrLink}` : undefined}
         badge={viewing ? <StatusPill status={MTG_STATUS_MAP[viewing.status]} language={language} /> : undefined}
         size="xl"
+        fixedHeight
         footer={
           viewing && (
             <>
