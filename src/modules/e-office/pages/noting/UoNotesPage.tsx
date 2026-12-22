@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Eye, Plus, RotateCcw } from "lucide-react";
+import { CheckCircle2, Eye, Plus, Printer, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { SegmentFilter } from "@/components/shared/filter-card/SegmentFilter";
@@ -347,6 +347,14 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
         footer={
           viewingUo && viewingUo.status === "PENDING" && canActOnUo(viewingUo) ? (
             <>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5 text-primary" />
+                <span>{isBn ? "প্রিন্ট" : "Print"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setViewingUo(null)}
