@@ -242,4 +242,15 @@
     max-width: none !important;
     overflow: visible !important;
   }
+
+  .ack-slip-printable {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    z-index: 99999 !important;
+    padding: 16mm !important;
+  }
 }
