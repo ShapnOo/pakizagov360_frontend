@@ -50,6 +50,7 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
     initialDak ? [initialDak.id] : [],
   );
   const [guardFileIds, setGuardFileIds] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedSection = db.organogram.find((o) => o.id === sectionId);
@@ -76,20 +77,14 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!sectionId) {
-      toast.error(isBn ? "সংশ্লিষ্ট শাখা নির্বাচন করুন।" : "Please select a Section.");
-      return;
-    }
-    if (!subjectCode) {
-      toast.error(isBn ? "বিষয়ভিত্তিক কোড নির্বাচন করুন।" : "Please select a Subject Classification Code.");
-      return;
-    }
-    if (subject.trim().length < 5) {
-      toast.error(isBn ? "নথির বিষয় কমপক্ষে ৫ অক্ষরের হতে হবে।" : "Subject must be at least 5 characters.");
-      return;
-    }
-    if (nothiType === "PART" && !parentNothiId) {
-      toast.error(isBn ? "পার্ট ফাইলের জন্য মূল নথি নির্বাচন করুন।" : "Please select a parent Nothi for Part File.");
+    const nextErrors: Record<string, string> = {};
+    if (!sectionId) nextErrors.sectionId = isBn ? "সংশ্লিষ্ট শাখা নির্বাচন করুন।" : "Please select a Section.";
+    if (!subjectCode) nextErrors.subjectCode = isBn ? "বিষয়ভিত্তিক কোড নির্বাচন করুন।" : "Please select a Subject Classification Code.";
+    if (subject.trim().length < 5) nextErrors.subject = isBn ? "নথির বিষয় কমপক্ষে ৫ অক্ষরের হতে হবে।" : "Subject must be at least 5 characters.";
+    if (nothiType === "PART" && !parentNothiId) nextErrors.parentNothiId = isBn ? "পার্ট ফাইলের জন্য মূল নথি নির্বাচন করুন।" : "Please select a parent Nothi for Part File.";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      toast.error(Object.values(nextErrors)[0]);
       return;
     }
     setIsSubmitting(true);
@@ -220,7 +215,11 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
           required
           colSpan={2}
           value={subject}
-          onChange={(e) => setSubject(e.target.value)}
+          error={errors.subject}
+          onChange={(e) => {
+            setSubject(e.target.value);
+            if (errors.subject) setErrors((p) => ({ ...p, subject: "" }));
+          }}
           placeholder={isBn ? "নথির পূর্ণাঙ্গ বিষয় লিখুন..." : "Enter clear official subject for this Nothi..."}
         />
 
@@ -258,7 +257,23 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
           colSpan={2}
           options={db.daks
             .filter((d) => d.status !== "CLOSED")
-            .map((d) => ({ value: d.id, label: d.diaryNo, sublabel: d.subject }))}
+            .map((d) => {
+              const masked =
+                d.isSealed &&
+                d.assignedPostId !== profile.postId &&
+                !d.ccPostIds.includes(profile.postId) &&
+                activeRole !== "ADMIN" &&
+                activeRole !== "SUPER_ADMIN";
+              return {
+                value: d.id,
+                label: d.diaryNo,
+                sublabel: masked
+                  ? isBn
+                    ? "সিলকৃত / গোপনীয় ডাক"
+                    : "Sealed / Confidential Correspondence"
+                  : d.subject,
+              };
+            })}
         />
         <FormMultiSelect
           label={isBn ? "গার্ড ফাইল / রেফারেন্স (ঐচ্ছিক)" : "Link Guard Files (Optional)"}
