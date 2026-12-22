@@ -250,11 +250,27 @@ export function GlobalSearchInput({
   let runningIndex = -1;
 
   return (
-    <div ref={containerRef} className="relative hidden md:block">
-      <div className="relative group">
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => {
+          setIsOpen((v) => !v);
+          window.setTimeout(() => inputRef.current?.focus(), 40);
+        }}
+        aria-label={isBn ? "খুঁজুন" : "Search records and menus"}
+        className="md:hidden size-9 grid place-items-center rounded-lg border border-border/80 bg-muted/40 hover:bg-muted text-foreground cursor-pointer shrink-0"
+      >
+        <Search className="size-4" />
+      </button>
+
+      <div className="relative group hidden md:block">
         <Search className="size-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" />
         <input
           ref={inputRef}
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-controls="gov360-search-listbox"
+          aria-autocomplete="list"
           value={query}
           onFocus={() => setIsOpen(true)}
           onChange={(e) => setQuery(e.target.value)}
@@ -272,7 +288,25 @@ export function GlobalSearchInput({
       </div>
 
       {isOpen && (
-        <div className="absolute right-0 top-11.5 w-[440px] bg-popover/95 backdrop-blur-xl border border-border rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.14)] overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div
+          id="gov360-search-listbox"
+          role="listbox"
+          className="fixed left-3 right-3 top-16 md:absolute md:left-auto md:right-0 md:top-11.5 md:w-[440px] bg-popover/95 backdrop-blur-xl border border-border rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.14)] overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200"
+        >
+          <div className="p-2 border-b border-border/70 md:hidden">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              autoFocus
+              placeholder={
+                isBn
+                  ? "ডাক, নথি, স্মারক বা মেনু খুঁজুন..."
+                  : "Search Dak, Nothi, Potro, or menus..."
+              }
+              className="w-full h-9 px-3 rounded-lg bg-muted border border-border text-xs font-semibold outline-none focus:border-primary"
+            />
+          </div>
           <div className="px-4 py-2.5 bg-muted/40 border-b border-border/70 flex items-center justify-between text-[10px] font-extrabold text-muted-foreground uppercase tracking-widest">
             <span>
               {query.trim()
