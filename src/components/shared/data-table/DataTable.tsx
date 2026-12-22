@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { EmptyState } from "@/components/shared/feedback/EmptyState";
 import { TableSkeleton } from "@/components/shared/feedback/TableSkeleton";
 import { cn } from "@/lib/utils";
+import { useAppStore } from "@/stores/useAppStore";
 import { DataTableToolbar } from "./DataTableToolbar";
 import { DataTablePagination } from "./DataTablePagination";
 import { exportRowsToCsv } from "./exportUtils";
@@ -43,15 +44,56 @@ export function DataTable<T extends { id: string }>({
   bulkActions,
   exportFilename = "gov360-export",
   searchPlaceholder = "Search records...",
-  emptyTitle = "No records found",
-  emptyDescription = "Try adjusting your search or filter criteria.",
+  emptyTitle,
+  emptyDescription,
   className,
 }: DataTableProps<T>) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortKey, setSortKey] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const { language } = useAppStore();
+  const isBn = language === "bn";
+  const resolvedEmptyTitle =
+    emptyTitle ?? (isBn ? "কোনো তথ্য পাওয়া যায়নি" : "No records found");
+  const resolvedEmptyDesc =
+    emptyDescription ??
+    (isBn
+      ? "সার্চ বা ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।"
+      : "Try adjusting your search or filter criteria.");
+  const storageKey = `gov360_tbl_${exportFilename}`;
+  const readStored = () => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      return raw
+        ? (JSON.parse(raw) as {
+            searchQuery?: string;
+            sortKey?: string | null;
+            sortDir?: "asc" | "desc";
+            page?: number;
+            pageSize?: number;
+          })
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  const initialState = readStored();
+
+  const [searchQuery, setSearchQuery] = useState(initialState?.searchQuery || "");
+  const [sortKey, setSortKey] = useState<string | null>(initialState?.sortKey ?? null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">(initialState?.sortDir || "asc");
+  const [page, setPage] = useState(initialState?.page || 1);
+  const [pageSize, setPageSize] = useState(initialState?.pageSize || 10);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ searchQuery, sortKey, sortDir, page, pageSize }),
+      );
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [storageKey, searchQuery, sortKey, sortDir, page, pageSize]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hiddenCols, setHiddenCols] = useState<Set<string>>(new Set());
 
@@ -177,7 +219,7 @@ export function DataTable<T extends { id: string }>({
         <TableSkeleton rows={6} columns={Math.min(visibleColumns.length + 1, 7)} />
       ) : paginatedData.length === 0 ? (
         <div className="p-6">
-          <EmptyState title={emptyTitle} description={emptyDescription} />
+          <EmptyState title={resolvedEmptyTitle} description={resolvedEmptyDesc} />
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -198,7 +240,9 @@ export function DataTable<T extends { id: string }>({
                   </th>
                 )}
                 {rowActions && (
-                  <th className="px-3 py-3 text-left w-24">Action</th>
+                  <th className="px-3 py-3 text-left w-24 print:hidden">
+                    {isBn ? "কার্যক্রম" : "Action"}
+                  </th>
                 )}
                 {visibleColumns.map((col) => {
                   const isSorted = sortKey === col.key;
