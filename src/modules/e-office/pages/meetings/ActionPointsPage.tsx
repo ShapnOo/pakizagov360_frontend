@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -28,6 +28,14 @@ export function ActionPointsPage({ onNavigate }: ActionPointsPageProps) {
   const { db } = useEOfficeDb();
   const [viewing, setViewing] = useState<ActionPoint | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openId = new URLSearchParams(window.location.search).get("openId");
+    if (!openId) return;
+    const found = db.actionPoints.find((a) => a.id === openId);
+    if (found) setViewing(found);
+  }, [db.actionPoints]);
 
   const canCompleteAction = (ap: ActionPoint) =>
     activeRole === "SUPER_ADMIN" ||
