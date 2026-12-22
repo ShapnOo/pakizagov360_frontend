@@ -1,0 +1,425 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, CheckCircle2, FolderTree, Layers, ShieldCheck } from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { LoginPage } from "@/components/auth/LoginPage";
+import { ModuleSelectionPage } from "@/components/auth/ModuleSelectionPage";
+import { DashboardPage } from "@/modules/e-office/pages/DashboardPage";
+import { DeskQueuePage, type DeskQueueMode } from "@/modules/e-office/pages/my-desk/DeskQueuePage";
+import { RegisterDakPage } from "@/modules/e-office/pages/dak/RegisterDakPage";
+import { DakListPage, type DakListMode } from "@/modules/e-office/pages/dak/DakListPage";
+import { DakDetailPage } from "@/modules/e-office/pages/dak/DakDetailPage";
+import { CreateNothiPage } from "@/modules/e-office/pages/nothi/CreateNothiPage";
+import { NothiListPage, type NothiListMode } from "@/modules/e-office/pages/nothi/NothiListPage";
+import { GuardFilePage } from "@/modules/e-office/pages/nothi/GuardFilePage";
+import { NothiDetailPage } from "@/modules/e-office/pages/nothi/NothiDetailPage";
+import { NotingQueuePage } from "@/modules/e-office/pages/noting/NotingQueuePage";
+import { ApprovedDecisionsPage } from "@/modules/e-office/pages/noting/ApprovedDecisionsPage";
+import { UoNotesPage } from "@/modules/e-office/pages/noting/UoNotesPage";
+import { PotroListPage, type PotroListMode } from "@/modules/e-office/pages/potro/PotroListPage";
+import { PotroEditorPage } from "@/modules/e-office/pages/potro/PotroEditorPage";
+import { DispatchRegisterPage } from "@/modules/e-office/pages/potro/DispatchRegisterPage";
+import { PotroTemplatesPage } from "@/modules/e-office/pages/potro/PotroTemplatesPage";
+import { OrdersCircularsPage } from "@/modules/e-office/pages/orders/OrdersCircularsPage";
+import { MeetingsListPage, type MeetingsMode } from "@/modules/e-office/pages/meetings/MeetingsListPage";
+import { ActionPointsPage } from "@/modules/e-office/pages/meetings/ActionPointsPage";
+import { DocumentLibraryPage, type LibrarySectionMode } from "@/modules/e-office/pages/library/DocumentLibraryPage";
+import { ArchivePage, type ArchiveMode } from "@/modules/e-office/pages/archive/ArchivePage";
+import { ReportAnalyticsPage, type ReportMode } from "@/modules/e-office/pages/reports/ReportAnalyticsPage";
+import { SettingsPage, type SettingsMode } from "@/modules/e-office/pages/settings/SettingsPage";
+import type { PotroType } from "@/modules/e-office/types/eOfficeTypes";
+import { PublicDakTrackPage } from "@/modules/e-office/pages/PublicDakTrackPage";
+import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { getFlattenedMenuItems } from "@/config/menu/menuRegistry";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+
+type AuthStage = "login" | "modules" | "workspace" | "dak-track";
+
+export function App() {
+  const { activeRole, language } = useAppStore();
+  const { badgeCounts } = useEOfficeDb();
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+
+  const [stage, setStage] = useState<AuthStage>(() => {
+    if (typeof window !== "undefined") {
+      const saved = sessionStorage.getItem("gov360_stage");
+      if (saved === "modules" || saved === "workspace") return saved;
+    }
+    return "login";
+  });
+
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/e-office")) {
+      return window.location.pathname;
+    }
+    return "/e-office/dashboard";
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem("gov360_stage", stage);
+  }, [stage]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setCurrentPath(window.location.pathname || "/e-office/dashboard");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handleNavigate = (to: string) => {
+    if (to === "/login") {
+      setStage("login");
+      return;
+    }
+    if (to === "/modules") {
+      setStage("modules");
+      return;
+    }
+    if (to === "/dak-track") {
+      setStage("dak-track");
+      return;
+    }
+    if (window.location.pathname !== to) {
+      window.history.pushState({}, "", to);
+    }
+    setCurrentPath(to);
+  };
+
+  const cleanPath = currentPath.split("?")[0];
+  const flattened = useMemo(() => getFlattenedMenuItems("e-office"), []);
+  const activeRoute = flattened.find((item) => item.to === cleanPath);
+
+  if (stage === "dak-track") {
+    return <PublicDakTrackPage onBackToLogin={() => setStage("login")} />;
+  }
+
+  if (stage === "login") {
+    return (
+      <LoginPage
+        onLoginSuccess={() => setStage("modules")}
+        onOpenDakTrack={() => setStage("dak-track")}
+      />
+    );
+  }
+
+  if (stage === "modules") {
+    return (
+      <ModuleSelectionPage
+        onSelectModule={(entryPath) => {
+          handleNavigate(entryPath);
+          setStage("workspace");
+        }}
+        onLogout={() => {
+          sessionStorage.removeItem("gov360_stage");
+          setStage("login");
+        }}
+      />
+    );
+  }
+
+  const deskModeMap: Record<string, DeskQueueMode> = {
+    "/e-office/my-desk/inbox": "INBOX",
+    "/e-office/my-desk/awaiting-approval": "AWAITING_APPROVAL",
+    "/e-office/my-desk/returned": "RETURNED",
+    "/e-office/my-desk/drafts": "DRAFTS",
+    "/e-office/my-desk/sent": "SENT",
+    "/e-office/my-desk/parked": "PARKED",
+    "/e-office/my-desk/delegated": "DELEGATED",
+  };
+  const activeDeskMode = deskModeMap[cleanPath];
+
+  const dakModeMap: Record<string, DakListMode> = {
+    "/e-office/dak/unassigned": "UNASSIGNED",
+    "/e-office/dak/citizen": "CITIZEN",
+    "/e-office/dak/official": "OFFICIAL",
+    "/e-office/dak/register-list": "REGISTER",
+    "/e-office/dak/closed": "CLOSED",
+  };
+  const activeDakMode = dakModeMap[cleanPath];
+  const nothiModeMap: Record<string, NothiListMode> = {
+    "/e-office/nothi/running": "RUNNING",
+    "/e-office/nothi/linked": "LINKED",
+    "/e-office/nothi/closed": "CLOSED",
+  };
+  const activeNothiMode = nothiModeMap[cleanPath];
+  const potroModeMap: Record<string, PotroListMode> = {
+    "/e-office/potro/drafts": "DRAFTS",
+    "/e-office/potro/awaiting-approval": "AWAITING_APPROVAL",
+    "/e-office/potro/awaiting-jari": "AWAITING_JARI",
+    "/e-office/potro/issued": "ISSUED",
+    "/e-office/potro/follow-up": "FOLLOW_UP",
+  };
+  const activePotroMode = potroModeMap[cleanPath];
+  const orderTypeMap: Record<string, PotroType> = {
+    "/e-office/orders/office-orders": "OFFICE_ORDER",
+    "/e-office/orders/circulars": "CIRCULAR",
+    "/e-office/orders/office-memos": "OFFICE_MEMO",
+    "/e-office/orders/notifications": "NOTIFICATION",
+    "/e-office/orders/do-letters": "DO_LETTER",
+  };
+  const activeOrderType = orderTypeMap[cleanPath];
+  const meetingsModeMap: Record<string, MeetingsMode> = {
+    "/e-office/meetings/upcoming": "UPCOMING",
+    "/e-office/meetings/notices": "NOTICES",
+    "/e-office/meetings/draft-minutes": "DRAFT_MINUTES",
+    "/e-office/meetings/approved-minutes": "APPROVED_MINUTES",
+  };
+  const activeMeetingsMode = meetingsModeMap[cleanPath];
+  const libraryModeMap: Record<string, LibrarySectionMode> = {
+    "/e-office/library/acts-rules": "ACTS_RULES",
+    "/e-office/library/circulars": "CIRCULARS",
+    "/e-office/library/forms": "FORMS",
+    "/e-office/library/shared": "SHARED",
+    "/e-office/library/my-documents": "MY_DOCUMENTS",
+  };
+  const activeLibraryMode = libraryModeMap[cleanPath];
+  const archiveModeMap: Record<string, ArchiveMode> = {
+    "/e-office/archive/retention": "RETENTION",
+    "/e-office/archive/review-disposal": "REVIEW_DISPOSAL",
+    "/e-office/archive/register": "REGISTER",
+    "/e-office/archive/destruction": "DESTRUCTION",
+    "/e-office/archive/physical": "PHYSICAL",
+  };
+  const activeArchiveMode = archiveModeMap[cleanPath];
+  const reportModeMap: Record<string, ReportMode> = {
+    "/e-office/reports/pendency": "PENDENCY",
+    "/e-office/reports/disposal": "DISPOSAL",
+    "/e-office/reports/dak": "DAK",
+    "/e-office/reports/movement": "MOVEMENT",
+    "/e-office/reports/potrojari": "POTROJARI",
+    "/e-office/reports/performance": "PERFORMANCE",
+  };
+  const activeReportMode = reportModeMap[cleanPath];
+  const settingsModeMap: Record<string, SettingsMode> = {
+    "/e-office/settings/organogram": "ORGANOGRAM",
+    "/e-office/settings/users": "USERS",
+    "/e-office/settings/roles": "ROLES",
+    "/e-office/settings/workflow": "WORKFLOW",
+    "/e-office/settings/numbering": "NUMBERING",
+    "/e-office/settings/letterhead": "LETTERHEAD",
+    "/e-office/settings/d-nothi": "D_NOTHI",
+    "/e-office/settings/audit-log": "AUDIT_LOG",
+  };
+  const activeSettingsMode = settingsModeMap[cleanPath];
+  const potroEditorMatch =
+    cleanPath.startsWith("/e-office/potro/") &&
+    !potroModeMap[cleanPath] &&
+    cleanPath !== "/e-office/potro/dispatch" &&
+    cleanPath !== "/e-office/potro/templates"
+      ? cleanPath.replace("/e-office/potro/", "")
+      : null;
+  const nothiDetailMatch =
+    cleanPath.startsWith("/e-office/nothi/") &&
+    cleanPath !== "/e-office/nothi/create" &&
+    cleanPath !== "/e-office/nothi/guard-files" &&
+    !activeNothiMode
+      ? cleanPath.replace("/e-office/nothi/", "")
+      : null;
+  const dakDetailMatch = cleanPath.startsWith("/e-office/dak/") &&
+    cleanPath !== "/e-office/dak/register" &&
+    !activeDakMode
+    ? cleanPath.replace("/e-office/dak/", "")
+    : null;
+
+  return (
+    <AppShell
+      activeModule="e-office"
+      moduleTitle="Pakiza Gov360"
+      moduleSubtitle={language === "bn" ? "ই-অফিস ও ই-ফাইল" : "e-Office & e-File"}
+      moduleBadge="GOV"
+      badgeCounts={badgeCounts}
+      currentPath={cleanPath}
+      onNavigate={handleNavigate}
+    >
+      {cleanPath === "/e-office/dashboard" ? (
+        <DashboardPage onNavigate={handleNavigate} />
+      ) : activeDeskMode ? (
+        <DeskQueuePage mode={activeDeskMode} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/dak/register" ? (
+        <RegisterDakPage onNavigate={handleNavigate} />
+      ) : activeDakMode ? (
+        <DakListPage mode={activeDakMode} onNavigate={handleNavigate} />
+      ) : dakDetailMatch ? (
+        <DakDetailPage dakId={dakDetailMatch} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/nothi/create" ? (
+        <CreateNothiPage key={currentPath} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/nothi/guard-files" ? (
+        <GuardFilePage onNavigate={handleNavigate} />
+      ) : activeNothiMode ? (
+        <NothiListPage mode={activeNothiMode} onNavigate={handleNavigate} />
+      ) : nothiDetailMatch ? (
+        <NothiDetailPage nothiId={nothiDetailMatch} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/noting/awaiting-decision" ? (
+        <NotingQueuePage mode="AWAITING_DECISION" onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/noting/returned" ? (
+        <NotingQueuePage mode="RETURNED" onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/noting/decisions" ? (
+        <ApprovedDecisionsPage onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/noting/uo-notes" ? (
+        <UoNotesPage onNavigate={handleNavigate} />
+      ) : activePotroMode ? (
+        <PotroListPage mode={activePotroMode} onNavigate={handleNavigate} />
+      ) : potroEditorMatch ? (
+        <PotroEditorPage key={currentPath} potroId={potroEditorMatch} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/potro/dispatch" ? (
+        <DispatchRegisterPage onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/potro/templates" ? (
+        <PotroTemplatesPage onNavigate={handleNavigate} />
+      ) : activeOrderType ? (
+        <OrdersCircularsPage potroType={activeOrderType} onNavigate={handleNavigate} />
+      ) : activeMeetingsMode ? (
+        <MeetingsListPage mode={activeMeetingsMode} onNavigate={handleNavigate} />
+      ) : cleanPath === "/e-office/meetings/action-points" ? (
+        <ActionPointsPage onNavigate={handleNavigate} />
+      ) : activeLibraryMode ? (
+        <DocumentLibraryPage mode={activeLibraryMode} onNavigate={handleNavigate} />
+      ) : activeArchiveMode ? (
+        <ArchivePage mode={activeArchiveMode} onNavigate={handleNavigate} />
+      ) : activeReportMode ? (
+        <ReportAnalyticsPage mode={activeReportMode} onNavigate={handleNavigate} />
+      ) : activeSettingsMode ? (
+        activeRole === "SUPER_ADMIN" || activeRole === "ADMIN" ? (
+          <SettingsPage mode={activeSettingsMode} onNavigate={handleNavigate} />
+        ) : (
+          <div className="rounded-xl bg-card border border-destructive/30 p-8 max-w-xl mx-auto mt-10 text-center space-y-3 shadow-xs">
+            <div className="size-12 rounded-full bg-destructive/12 text-destructive mx-auto flex items-center justify-center">
+              <ShieldCheck className="size-6" />
+            </div>
+            <h2 className="text-base font-extrabold text-foreground">
+              {language === "bn" ? "প্রবেশাধিকার সংরক্ষিত" : "Access Restricted"}
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {language === "bn"
+                ? "সেটিংস ও সিস্টেম প্রশাসন শুধুমাত্র সুপার অ্যাডমিন এবং অফিস অ্যাডমিনের জন্য অনুমোদিত।"
+                : `Settings & System Administration are restricted to Super Admin and Office Admin roles. Current role: ${profile.labelEn}.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => handleNavigate("/e-office/dashboard")}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {language === "bn" ? "ড্যাশবোর্ডে ফিরুন" : "Back to Dashboard"}
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="space-y-5 max-w-6xl">
+        {/* Breadcrumb */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-muted-foreground flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setStage("modules")}
+              className="hover:text-primary transition-colors cursor-pointer"
+            >
+              {language === "bn" ? "মডিউলসমূহ" : "Modules"}
+            </button>
+            <span>/</span>
+            <span>{language === "bn" ? "ই-অফিস" : "e-Office"}</span>
+            {activeRoute && (
+              <>
+                <span>/</span>
+                <span className="text-foreground font-semibold">
+                  {language === "bn" ? activeRoute.labelBn : activeRoute.labelEn}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full bg-success/15 text-success text-[10px] font-bold inline-flex items-center gap-1">
+              <CheckCircle2 className="size-3" />
+              {language === "bn" ? "শেল ও নেভিগেশন প্রস্তুত" : "Shell & Navigation Ready"}
+            </span>
+          </div>
+        </div>
+
+        {/* Active Route Shell Card */}
+        <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs relative overflow-hidden">
+          <div
+            className="absolute inset-x-0 top-0 h-[3px]"
+            style={{ background: "var(--gradient-primary)" }}
+          />
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-widest text-primary">
+                {language === "bn"
+                  ? "পাকিজা গভ৩৬০ • মডিউল ০১ (ফ্রন্টএন্ড শেল)"
+                  : "Pakiza Gov360 • Module 01 (Frontend Shell)"}
+              </div>
+              <h2 className="text-xl font-extrabold tracking-tight text-foreground">
+                {activeRoute
+                  ? language === "bn"
+                    ? activeRoute.labelBn
+                    : activeRoute.labelEn
+                  : language === "bn"
+                    ? "ই-অফিস ড্যাশবোর্ড"
+                    : "e-Office Dashboard"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Route: <code className="text-primary font-semibold">{currentPath}</code>
+                {" • "}
+                Active Role:{" "}
+                <span className="font-bold text-foreground">
+                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
+                </span>
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleNavigate("/e-office/dak/register")}
+              className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold uppercase tracking-wide inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <span>{language === "bn" ? "ডাক নিবন্ধন" : "Register Dak"}</span>
+              <ArrowRight className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="rounded-xl bg-card border border-border/80 p-4 space-y-2 shadow-xs">
+            <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+              <FolderTree className="size-4" />
+            </div>
+            <div className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+              {language === "bn" ? "২-স্তরের সাইডবার মেনু" : "2-Level Sidebar Menu"}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {flattened.length} mapped sub-routes across 11 groups with live role filtering,
+              amber count badges, and persisted open state.
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-card border border-border/80 p-4 space-y-2 shadow-xs">
+            <div className="size-8 rounded-lg bg-violet/15 text-violet flex items-center justify-center">
+              <Layers className="size-4" />
+            </div>
+            <div className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+              {language === "bn" ? "টপবার কন্ট্রোল" : "Topbar Controls"}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Includes ⌘K global menu search, EN/বাং toggle, live Role Switcher, 10-module
+              waffle launcher, Dark Mode, Notifications, and Reset Demo Data.
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-card border border-border/80 p-4 space-y-2 shadow-xs">
+            <div className="size-8 rounded-lg bg-rose/15 text-rose flex items-center justify-center">
+              <ShieldCheck className="size-4" />
+            </div>
+            <div className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+              {language === "bn" ? "লকড ডিজাইন টোকেন" : "Locked Design Tokens"}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Root font-size locked to 14px, Inter + Hind Siliguri fallback, OKLCH light/dark
+              tokens with official <code>--violet</code> and <code>--rose</code> variables.
+            </p>
+          </div>
+        </div>
+      </div>
+      )}
+    </AppShell>
+  );
+}
+export default App;

@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import esbuild from "esbuild";
+import path from "node:path";
+
+async function loadTsModule(entry) {
+  const res = await esbuild.build({
+    entryPoints: [entry],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    write: false,
+    alias: { "@": path.join(process.cwd(), "src") },
+  });
+  const encoded = Buffer.from(res.outputFiles[0].text).toString("base64");
+  return import(`data:text/javascript;base64,${encoded}`);
+}
+
+const seedMod = await loadTsModule("src/modules/e-office/data/mockSeedData.ts");
+const db = seedMod.createInitialMockDb();
+
+// 1. Seed counts
+assert.ok(db.daks.length >= 20, "daks should have >= 20 records");
+assert.ok(db.nothis.length >= 20, "nothis should have >= 20 records");
+assert.ok(db.potros.length >= 20, "potros should have >= 20 records");
+assert.ok(db.uoNotes.length >= 20, "uoNotes should have >= 20 records");
+assert.ok(db.meetings.length >= 20, "meetings should have >= 20 records");
+assert.ok(db.actionPoints.length >= 20, "actionPoints should have >= 20 records");
+assert.ok(db.archives.length >= 20, "archives should have >= 20 records");
+assert.ok(db.destructions.length >= 20, "destructions should have >= 20 records");
+assert.ok(db.delegations.length >= 20, "delegations should have >= 20 records");
+assert.ok(db.auditLogs.length >= 20, "auditLogs should have >= 20 records");
+
+// 2. Super Admin exists with post-super
+assert.ok(
+  db.postHolders.some((p) => p.role === "SUPER_ADMIN" && p.postId === "post-super"),
+  "SUPER_ADMIN post holder must exist",
+);
+
+// 3. Configurable retention defaults exist
+assert.ok(db.retentionYears, "retentionYears config must exist");
+assert.equal(db.retentionYears.CLASS_A, null, "CLASS_A retention must be Permanent (null)");
+
+// 4. Referential integrity: Dak <-> Nothi
+const nothiMap = new Map(db.nothis.map((n) => [n.id, n]));
+const dakMap = new Map(db.daks.map((d) => [d.id, d]));
+for (const d of db.daks) {
+  if (d.linkedNothiId) {
+    const n = nothiMap.get(d.linkedNothiId);
+    assert.ok(n, `Dak ${d.id} points to missing Nothi ${d.linkedNothiId}`);
+    assert.ok(n.linkedDakIds.includes(d.id), `Nothi ${n.id} missing backlink to ${d.id}`);
+  }
+}
+for (const n of db.nothis) {
+  for (const did of n.linkedDakIds) {
+    assert.equal(dakMap.get(did)?.linkedNothiId, n.id, `Dak ${did} backlink mismatch`);
+  }
+}
+
+// 5. Referential integrity: Nothi <-> Potro
+const potroMap = new Map(db.potros.map((p) => [p.id, p]));
+for (const p of db.potros) {
+  const n = nothiMap.get(p.nothiId);
+  assert.ok(n, `Potro ${p.id} points to missing Nothi ${p.nothiId}`);
+  assert.ok(n.potroIds.includes(p.id), `Nothi ${n.id} missing potroId ${p.id}`);
+}
+for (const n of db.nothis) {
+  for (const pid of n.potroIds) {
+    assert.equal(potroMap.get(pid)?.nothiId, n.id, `Potro ${pid} backlink mismatch`);
+  }
+}
+
+// 6. No contradictory APPROVED note on any AWAITING_APPROVAL Nothi
+for (const n of db.nothis.filter((x) => x.status === "AWAITING_APPROVAL")) {
+  assert.ok(
+    !n.notes.some((nt) => nt.decision === "APPROVED" || nt.decision === "REJECTED"),
+    `AWAITING_APPROVAL Nothi ${n.id} should not already carry a final APPROVED/REJECTED note`,
+  );
+}
+
+// 7. Appendix-30 decisions populated
+const decisions = db.nothis.flatMap((n) =>
+  n.notes.filter((nt) => nt.decision === "APPROVED" || nt.decision === "REJECTED"),
+);
+assert.ok(decisions.length >= 15, `Expected >= 15 Appendix-30 decisions, got ${decisions.length}`);
+
+// 8. Citizen Daks have tracking numbers and contact numbers for 2FA lookup
+for (const d of db.daks.filter((x) => x.category === "CITIZEN")) {
+  assert.ok(d.trackingNo?.startsWith("TRK-"), `Citizen Dak ${d.id} missing TRK-* trackingNo`);
+  assert.ok((d.senderContact || "").replace(/\D/g, "").length >= 4, `Citizen Dak ${d.id} missing senderContact`);
+}
+
+console.log(`ALL CORE TESTS PASSED (8/8 checks, ${decisions.length} Appendix-30 decisions, 0 integrity errors)`);
