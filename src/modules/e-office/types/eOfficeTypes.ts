@@ -223,6 +223,7 @@ export interface PotroItem {
     | "DRAFT"
     | "AWAITING_APPROVAL"
     | "RETURNED"
+    | "REJECTED"
     | "APPROVED_AWAITING_JARI"
     | "ISSUED";
   version: number;
