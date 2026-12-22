@@ -2190,6 +2190,7 @@ export function createInitialMockDb(): EOfficeMockDb {
         id: "chain-std",
         nameEn: "Standard Channel of Submission",
         nameBn: "সাধারণ উপস্থাপন ক্রম",
+        appliesTo: "ALL",
         isDefault: true,
         steps: [
           { order: 1, postId: "post-da-1", roleLabel: "Initiator / Dealing Assistant", canApprove: false },
@@ -2201,6 +2202,7 @@ export function createInitialMockDb(): EOfficeMockDb {
         id: "chain-fast",
         nameEn: "Fast-Track Urgent Approval",
         nameBn: "জরুরি দ্রুত অনুমোদন ক্রম",
+        appliesTo: "URGENT",
         isDefault: false,
         steps: [
           { order: 1, postId: "post-so-1", roleLabel: "Section Officer", canApprove: false },
