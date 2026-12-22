@@ -62,6 +62,18 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const { db } = useEOfficeDb();
 
   const [viewingUser, setViewingUser] = useState<PostHolder | null>(null);
+  const [userFormOpen, setUserFormOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<PostHolder | null>(null);
+  const [uNameEn, setUNameEn] = useState("");
+  const [uNameBn, setUNameBn] = useState("");
+  const [uDesigEn, setUDesigEn] = useState("");
+  const [uDesigBn, setUDesigBn] = useState("");
+  const [uSectionId, setUSectionId] = useState("");
+  const [uRole, setURole] = useState<EOfficeRole>("SO");
+  const [uEmail, setUEmail] = useState("");
+  const [transferUser, setTransferUser] = useState<PostHolder | null>(null);
+  const [transferSectionId, setTransferSectionId] = useState("");
+  const [handoverToPostId, setHandoverToPostId] = useState("");
   const [viewingAudit, setViewingAudit] = useState<AuditLog | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [addOrgOpen, setAddOrgOpen] = useState(false);
@@ -97,6 +109,14 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const [testingConn, setTestingConn] = useState(false);
   const [sealPreview, setSealPreview] = useState<string | null>(null);
   const [sigPreview, setSigPreview] = useState<string | null>(null);
+  const [lhMinistryEn, setLhMinistryEn] = useState(
+    db.letterhead?.ministryEn || "Ministry of Public Administration",
+  );
+  const [lhWingEn, setLhWingEn] = useState(db.letterhead?.wingEn || "Administration Wing");
+  const [lhMinistryBn, setLhMinistryBn] = useState(
+    db.letterhead?.ministryBn || "জনপ্রশাসন মন্ত্রণালয়",
+  );
+  const [lhWingBn, setLhWingBn] = useState(db.letterhead?.wingBn || "প্রশাসন অনুবিভাগ");
 
   const meta = MODE_META[mode];
 
@@ -216,7 +236,23 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
         primaryAction={
           mode === "ORGANOGRAM"
             ? { label: isBn ? "নতুন শাখা" : "Add Section", icon: Plus, onClick: () => setAddOrgOpen(true) }
-            : undefined
+            : mode === "USERS" && (activeRole === "SUPER_ADMIN" || activeRole === "ADMIN")
+              ? {
+                  label: isBn ? "নতুন কর্মকর্তা" : "Add Officer",
+                  icon: Plus,
+                  onClick: () => {
+                    setEditingUser(null);
+                    setUNameEn("");
+                    setUNameBn("");
+                    setUDesigEn("");
+                    setUDesigBn("");
+                    setUSectionId("");
+                    setURole("SO");
+                    setUEmail("");
+                    setUserFormOpen(true);
+                  },
+                }
+              : undefined
         }
       />
 
@@ -290,10 +326,45 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
           <ViewModal
             open={Boolean(viewingUser)}
             onOpenChange={(o) => !o && setViewingUser(null)}
-            eyebrow={isBn ? "কর্মকর্তা প্রোফাইল ও কর্মভার" : "Officer Profile & Workload"}
             title={viewingUser ? (isBn ? viewingUser.nameBn : viewingUser.nameEn) : ""}
             subtitle={viewingUser ? (isBn ? viewingUser.designationBn : viewingUser.designationEn) : undefined}
             size="lg"
+            footer={
+              viewingUser && (activeRole === "SUPER_ADMIN" || activeRole === "ADMIN") ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransferUser(viewingUser);
+                      setTransferSectionId(viewingUser.sectionId);
+                      setHandoverToPostId("");
+                      setViewingUser(null);
+                    }}
+                    className="h-9 px-3.5 rounded-lg border border-amber-500/35 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 text-xs font-bold cursor-pointer"
+                  >
+                    {isBn ? "বদলি / দায়িত্ব হস্তান্তর" : "Transfer / Handover"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingUser(viewingUser);
+                      setUNameEn(viewingUser.nameEn);
+                      setUNameBn(viewingUser.nameBn);
+                      setUDesigEn(viewingUser.designationEn);
+                      setUDesigBn(viewingUser.designationBn);
+                      setUSectionId(viewingUser.sectionId);
+                      setURole(viewingUser.role);
+                      setUEmail(viewingUser.email);
+                      setViewingUser(null);
+                      setUserFormOpen(true);
+                    }}
+                    className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+                  >
+                    {isBn ? "সম্পাদনা করুন" : "Edit Officer"}
+                  </button>
+                </>
+              ) : undefined
+            }
           >
             {viewingUser && (() => {
               const openNothis = db.nothis.filter((n) => n.currentHolderPostId === viewingUser.postId && n.status !== "CLOSED" && n.status !== "ARCHIVED").length;
@@ -727,13 +798,58 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
 
       {mode === "LETTERHEAD" && (
         <div className="space-y-4 max-w-3xl">
+          <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+            <FormInput label="Ministry / Division (EN)" value={lhMinistryEn} onChange={(e) => setLhMinistryEn(e.target.value)} />
+            <FormInput label="Wing / Section (EN)" value={lhWingEn} onChange={(e) => setLhWingEn(e.target.value)} />
+            <FormInput label="মন্ত্রণালয় / বিভাগ (BN)" value={lhMinistryBn} onChange={(e) => setLhMinistryBn(e.target.value)} />
+            <FormInput label="অনুবিভাগ / শাখা (BN)" value={lhWingBn} onChange={(e) => setLhWingBn(e.target.value)} />
+            <div className="md:col-span-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      {
+                        ...curr,
+                        letterhead: {
+                          ministryEn: lhMinistryEn.trim(),
+                          wingEn: lhWingEn.trim(),
+                          ministryBn: lhMinistryBn.trim(),
+                          wingBn: lhWingBn.trim(),
+                        },
+                      },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "LETTERHEAD_UPDATED",
+                        entityType: "SETTINGS",
+                        entityRef: "LETTERHEAD",
+                        summary: `Updated letterhead to "${lhMinistryEn.trim()} • ${lhWingEn.trim()}".`,
+                      },
+                    ),
+                  );
+                  toast.success(
+                    isBn
+                      ? "প্যাডের শিরোনাম সংরক্ষিত হয়েছে — নতুন পত্রে প্রদর্শিত হবে।"
+                      : "Letterhead saved — live A4 previews updated.",
+                  );
+                }}
+                className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Save className="size-3.5" />
+                <span>{isBn ? "প্যাড সংরক্ষণ করুন" : "Save Letterhead"}</span>
+              </button>
+            </div>
+          </div>
           <div className="rounded-lg bg-white text-slate-900 border border-slate-200 p-8 shadow-sm space-y-4 text-center">
             <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-16 mx-auto object-contain" />
             <div className="text-base font-extrabold">
               {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
             </div>
             <div className="text-xs font-semibold text-slate-600">
-              {isBn ? "জনপ্রশাসন মন্ত্রণালয় • প্রশাসন অনুবিভাগ" : "Ministry of Public Administration • Administration Wing"}
+              {isBn ? `${lhMinistryBn} • ${lhWingBn}` : `${lhMinistryEn} • ${lhWingEn}`}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200 text-xs">
               <div className="rounded-lg border border-dashed border-slate-300 p-4 space-y-2">
@@ -806,8 +922,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
           />
           <FormInput label="Mock API Gateway Endpoint" value={dNothiEndpoint} onChange={(e) => setDNothiEndpoint(e.target.value)} />
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <span className="text-[11px] text-muted-foreground">
-              Last Sync: <strong className="text-foreground tabular-nums">{db.dNothiConfig.lastSyncAt.slice(0, 19).replace("T", " ")}</strong>
+            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+              {isBn
+                ? "মক মোড — কোনো লাইভ গেটওয়ে সিঙ্ক সংযুক্ত নয়।"
+                : "Mock Mode — no live gateway sync connected."}
             </span>
             <button
               type="button"
@@ -936,11 +1054,11 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
       <ViewModal
         open={addOrgOpen}
         onOpenChange={setAddOrgOpen}
-        title="Add New Section"
+        title={isBn ? "নতুন শাখা যোগ করুন" : "Add New Section"}
         size="md"
         footer={
           <button type="button" onClick={handleAddOrg} className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer">
-            Save Section
+            {isBn ? "শাখা সংরক্ষণ করুন" : "Save Section"}
           </button>
         }
       >
@@ -948,6 +1066,296 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
           <FormInput label="Section Name" required value={orgNameEn} onChange={(e) => setOrgNameEn(e.target.value)} />
           <FormInput label="2-Digit Code Segment" required value={orgCode} onChange={(e) => setOrgCode(e.target.value)} />
         </div>
+      </ViewModal>
+
+      {/* Add / Edit Officer Modal */}
+      <ViewModal
+        open={userFormOpen}
+        onOpenChange={setUserFormOpen}
+        title={
+          editingUser
+            ? isBn ? "কর্মকর্তার তথ্য সম্পাদনা" : "Edit Officer Profile & Post"
+            : isBn ? "নতুন কর্মকর্তা যোগ করুন" : "Add New Officer & Post"
+        }
+        subtitle={
+          editingUser
+            ? `${editingUser.postId} • ${editingUser.email}`
+            : isBn
+              ? "পদবি, শাখা ও রোল নির্ধারণ করে নতুন দাপ্তরিক প্রোফাইল তৈরি করুন।"
+              : "Create an official officer profile with section assignment and role permissions."
+        }
+        size="xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setUserFormOpen(false)}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বাতিল" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!uNameEn.trim() || !uDesigEn.trim() || !uSectionId || !uEmail.trim()) {
+                  toast.error(isBn ? "সব প্রয়োজনীয় ঘর পূরণ করুন।" : "Please fill Name, Designation, Section, and Email.");
+                  return;
+                }
+                const sec = db.organogram.find((o) => o.id === uSectionId);
+                if (editingUser) {
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      {
+                        ...curr,
+                        postHolders: curr.postHolders.map((p) =>
+                          p.postId === editingUser.postId
+                            ? {
+                                ...p,
+                                nameEn: uNameEn.trim(),
+                                nameBn: uNameBn.trim() || uNameEn.trim(),
+                                designationEn: uDesigEn.trim(),
+                                designationBn: uDesigBn.trim() || uDesigEn.trim(),
+                                sectionId: uSectionId,
+                                sectionNameEn: sec?.nameEn || p.sectionNameEn,
+                                sectionNameBn: sec?.nameBn || p.sectionNameBn,
+                                role: uRole,
+                                email: uEmail.trim(),
+                              }
+                            : p,
+                        ),
+                      },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "USER_UPDATED",
+                        entityType: "USER",
+                        entityRef: editingUser.postId,
+                        summary: `Updated officer ${uNameEn.trim()} (${uRole}, ${sec?.nameEn || uSectionId}).`,
+                      },
+                    ),
+                  );
+                  toast.success(isBn ? "কর্মকর্তার তথ্য হালনাগাদ হয়েছে।" : "Officer profile updated.");
+                } else {
+                  const newPostId = `post-${Date.now()}`;
+                  const newUser: PostHolder = {
+                    postId: newPostId,
+                    userId: `u-${Date.now()}`,
+                    nameEn: uNameEn.trim(),
+                    nameBn: uNameBn.trim() || uNameEn.trim(),
+                    designationEn: uDesigEn.trim(),
+                    designationBn: uDesigBn.trim() || uDesigEn.trim(),
+                    sectionId: uSectionId,
+                    sectionNameEn: sec?.nameEn || uSectionId,
+                    sectionNameBn: sec?.nameBn || uSectionId,
+                    role: uRole,
+                    email: uEmail.trim(),
+                  };
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      { ...curr, postHolders: [newUser, ...curr.postHolders] },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "USER_CREATED",
+                        entityType: "USER",
+                        entityRef: newPostId,
+                        summary: `Added officer ${newUser.nameEn} (${newUser.role}) to ${newUser.sectionNameEn}.`,
+                      },
+                    ),
+                  );
+                  toast.success(isBn ? "নতুন কর্মকর্তা যোগ করা হয়েছে।" : `Officer added: ${newUser.nameEn}`);
+                }
+                setUserFormOpen(false);
+              }}
+              className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              {editingUser
+                ? isBn ? "হালনাগাদ সংরক্ষণ" : "Save Changes"
+                : isBn ? "কর্মকর্তা যোগ করুন" : "Create Officer"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          <div className="rounded-lg bg-primary/[0.04] border border-primary/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="font-bold text-foreground">
+              {uNameEn || (isBn ? "নতুন কর্মকর্তা" : "New Officer")}{" "}
+              <span className="text-muted-foreground font-normal">
+                • {uDesigEn || (isBn ? "পদবি" : "Designation")}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-primary/12 text-primary font-extrabold text-[10px]">
+              {uRole}
+            </span>
+          </div>
+          <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <FormInput label="Full Name (English)" required value={uNameEn} onChange={(e) => setUNameEn(e.target.value)} placeholder="e.g. Md. Rafiqul Islam" />
+            <FormInput label="Full Name (Bangla)" value={uNameBn} onChange={(e) => setUNameBn(e.target.value)} placeholder="যেমন: মোঃ রফিকুল ইসলাম" />
+            <FormInput label="Designation (English)" required value={uDesigEn} onChange={(e) => setUDesigEn(e.target.value)} placeholder="e.g. Assistant Secretary" />
+            <FormInput label="Designation (Bangla)" value={uDesigBn} onChange={(e) => setUDesigBn(e.target.value)} placeholder="যেমন: সহকারী সচিব" />
+            <FormSelect
+              label="Assigned Section"
+              required
+              value={uSectionId}
+              onChange={(e) => setUSectionId(e.target.value)}
+              options={db.organogram
+                .filter((o) => o.level === "SECTION")
+                .map((o) => ({ value: o.id, label: `${o.nameEn} (${o.codeSegment})` }))}
+            />
+            <FormSelect
+              label="System Role"
+              required
+              value={uRole}
+              onChange={(e) => setURole(e.target.value as EOfficeRole)}
+              options={ROLE_COLS.map((r) => ({ value: r, label: r }))}
+            />
+            <div className="md:col-span-2">
+              <FormInput label="Official Email" required type="email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} placeholder="name@gov360.gov.bd" />
+            </div>
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Transfer / Handover Modal */}
+      <ViewModal
+        open={Boolean(transferUser)}
+        onOpenChange={(o) => !o && setTransferUser(null)}
+        title={isBn ? "কর্মকর্তা বদলি ও দায়িত্ব হস্তান্তর" : "Transfer Officer & Handover Workload"}
+        subtitle={transferUser ? `${transferUser.nameEn} • ${transferUser.designationEn}` : undefined}
+        size="xl"
+        footer={
+          transferUser && (
+            <>
+              <button
+                type="button"
+                onClick={() => setTransferUser(null)}
+                className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+              >
+                {isBn ? "বাতিল" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!transferSectionId) {
+                    toast.error(isBn ? "নতুন শাখা নির্বাচন করুন।" : "Please select a target section.");
+                    return;
+                  }
+                  const sec = db.organogram.find((o) => o.id === transferSectionId);
+                  const handover = handoverToPostId
+                    ? db.postHolders.find((p) => p.postId === handoverToPostId)
+                    : undefined;
+                  updateMockDb((curr) =>
+                    appendAuditLog(
+                      {
+                        ...curr,
+                        postHolders: curr.postHolders.map((p) =>
+                          p.postId === transferUser.postId
+                            ? {
+                                ...p,
+                                sectionId: transferSectionId,
+                                sectionNameEn: sec?.nameEn || p.sectionNameEn,
+                                sectionNameBn: sec?.nameBn || p.sectionNameBn,
+                              }
+                            : p,
+                        ),
+                        daks: handover
+                          ? curr.daks.map((d) =>
+                              d.assignedPostId === transferUser.postId &&
+                              d.status !== "CLOSED" &&
+                              d.status !== "NO_ACTION"
+                                ? { ...d, assignedPostId: handover.postId, sectionId: handover.sectionId }
+                                : d,
+                            )
+                          : curr.daks,
+                        nothis: handover
+                          ? curr.nothis.map((n) =>
+                              n.currentHolderPostId === transferUser.postId &&
+                              n.status !== "CLOSED" &&
+                              n.status !== "ARCHIVED"
+                                ? { ...n, currentHolderPostId: handover.postId }
+                                : n,
+                            )
+                          : curr.nothis,
+                      },
+                      {
+                        actorUserId: profile.userId,
+                        actorPostId: profile.postId,
+                        actorName: profile.nameEn,
+                        actorDesignation: profile.designationEn,
+                        action: "USER_TRANSFERRED",
+                        entityType: "USER",
+                        entityRef: transferUser.postId,
+                        summary: `Transferred ${transferUser.nameEn} to ${sec?.nameEn || transferSectionId}${
+                          handover ? `; handed over active workload to ${handover.nameEn}` : ""
+                        }.`,
+                      },
+                    ),
+                  );
+                  toast.success(
+                    handover
+                      ? `Transferred & handed over active files to ${handover.nameEn}.`
+                      : `Transferred ${transferUser.nameEn} to ${sec?.nameEn || transferSectionId}.`,
+                  );
+                  setTransferUser(null);
+                }}
+                className="h-9 px-5 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                {isBn ? "বদলি ও হস্তান্তর সম্পন্ন" : "Confirm Transfer"}
+              </button>
+            </>
+          )
+        }
+      >
+        {transferUser && (() => {
+          const openNothis = db.nothis.filter(
+            (n) => n.currentHolderPostId === transferUser.postId && n.status !== "CLOSED" && n.status !== "ARCHIVED",
+          ).length;
+          const openDaks = db.daks.filter(
+            (d) => d.assignedPostId === transferUser.postId && d.status !== "CLOSED" && d.status !== "NO_ACTION",
+          ).length;
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="rounded-lg bg-card border border-border/80 p-3">
+                  <div className="text-lg font-extrabold text-primary tabular-nums">{openNothis}</div>
+                  <div className="text-[10px] uppercase font-bold text-muted-foreground">Active Nothis</div>
+                </div>
+                <div className="rounded-lg bg-card border border-border/80 p-3">
+                  <div className="text-lg font-extrabold text-amber-600 tabular-nums">{openDaks}</div>
+                  <div className="text-[10px] uppercase font-bold text-muted-foreground">Active Daks</div>
+                </div>
+                <div className="rounded-lg bg-card border border-border/80 p-3">
+                  <div className="text-sm font-extrabold text-foreground truncate">{transferUser.sectionNameEn}</div>
+                  <div className="text-[10px] uppercase font-bold text-muted-foreground">Current Section</div>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-card border border-border/80 p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <FormSelect
+                  label="New Target Section"
+                  required
+                  value={transferSectionId}
+                  onChange={(e) => setTransferSectionId(e.target.value)}
+                  options={db.organogram
+                    .filter((o) => o.level === "SECTION")
+                    .map((o) => ({ value: o.id, label: `${o.nameEn} (${o.codeSegment})` }))}
+                />
+                <FormSelect
+                  label="Handover Active Files To (Optional)"
+                  value={handoverToPostId}
+                  onChange={(e) => setHandoverToPostId(e.target.value)}
+                  options={db.postHolders
+                    .filter((p) => p.postId !== transferUser.postId)
+                    .map((p) => ({ value: p.postId, label: `${p.nameEn} (${p.designationEn})` }))}
+                />
+              </div>
+            </div>
+          );
+        })()}
       </ViewModal>
     </div>
   );
