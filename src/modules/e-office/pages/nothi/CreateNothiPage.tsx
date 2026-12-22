@@ -201,7 +201,11 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
           label={isBn ? "সংশ্লিষ্ট শাখা" : "Section"}
           required
           value={sectionId}
-          onChange={setSectionId}
+          error={errors.sectionId}
+          onChange={(val) => {
+            setSectionId(val);
+            if (errors.sectionId) setErrors((p) => ({ ...p, sectionId: "" }));
+          }}
           options={db.organogram
             .filter((o) => o.level === "SECTION")
             .map((o) => ({
@@ -215,7 +219,11 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
           label={isBn ? "বিষয়ভিত্তিক কোড" : "Subject Classification Code"}
           required
           value={subjectCode}
-          onChange={setSubjectCode}
+          error={errors.subjectCode}
+          onChange={(val) => {
+            setSubjectCode(val);
+            if (errors.subjectCode) setErrors((p) => ({ ...p, subjectCode: "" }));
+          }}
           options={SUBJECT_CODES.map((c) => ({
             value: c.code,
             label: `${c.code} — ${isBn ? c.labelBn : c.labelEn}`,
