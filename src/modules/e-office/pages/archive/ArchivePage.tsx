@@ -326,11 +326,11 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
     }
 
     if (cert.approver2Status === "PENDING") {
-      if (cert.approver1SignedByPostId && cert.approver1SignedByPostId === profile.postId && !isSuper) {
+      if (cert.approver1SignedByPostId && cert.approver1SignedByPostId === profile.postId) {
         toast.error(
           isBn
-            ? "একই কর্মকর্তা ১ম ও ২য় উভয় অনুমোদন দিতে পারবেন না।"
-            : "Dual-control violation: Approver 1 cannot also sign Step 2.",
+            ? "একই কর্মকর্তা ১ম ও ২য় উভয় অনুমোদন দিতে পারবেন না (রোল পরিবর্তন করে সাইন করুন)।"
+            : "Dual-control violation: the same officer cannot sign both Step 1 and Step 2. Switch role to a distinct Approver 2.",
         );
         return;
       }
@@ -1029,11 +1029,15 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
             <div><strong>Reason:</strong> {viewingCert.proposalReason}</div>
             <div className="grid grid-cols-2 gap-6 pt-8 text-center">
               <div className="border-t border-slate-400 pt-2">
-                <div className="font-bold">{findPostHolder(viewingCert.approver1PostId)?.nameEn}</div>
+                <div className="font-bold">
+                  {findPostHolder(viewingCert.approver1SignedByPostId || viewingCert.approver1PostId)?.nameEn}
+                </div>
                 <div className="text-[10px] text-slate-600">Approver 1 ({viewingCert.approver1Status})</div>
               </div>
               <div className="border-t border-slate-400 pt-2">
-                <div className="font-bold">{findPostHolder(viewingCert.approver2PostId)?.nameEn}</div>
+                <div className="font-bold">
+                  {findPostHolder(viewingCert.approver2SignedByPostId || viewingCert.approver2PostId)?.nameEn}
+                </div>
                 <div className="text-[10px] text-slate-600">Approver 2 ({viewingCert.approver2Status})</div>
               </div>
             </div>
