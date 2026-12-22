@@ -20,6 +20,10 @@ import {
   SecurityBadge,
   type SecurityLevel,
 } from "@/components/shared/feedback/SecurityBadge";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { Printer } from "lucide-react";
+import type { DakItem } from "@/modules/e-office/types/eOfficeTypes";
 import { toBanglaDate } from "@/lib/formatters/banglaDate";
 import {
   PRIORITY_OPTIONS,
@@ -63,7 +67,7 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
   const [priority, setPriority] = useState<PriorityLevel>("ORDINARY");
   const [securityLevel, setSecurityLevel] = useState<SecurityLevel>("ORDINARY");
   const [isSealed, setIsSealed] = useState(false);
-  const [targetSectionId, setTargetSectionId] = useState("sec-admin-1");
+  const [targetSectionId, setTargetSectionId] = useState("");
   const [assignedPostId, setAssignedPostId] = useState("");
   const [ccPostIds, setCcPostIds] = useState<string[]>([]);
   const [primaryFiles, setPrimaryFiles] = useState<File[]>([]);
@@ -71,6 +75,8 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
   const [remarks, setRemarks] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [savedAckDak, setSavedAckDak] = useState<{ dak: DakItem; redirect: string } | null>(null);
+  const [dupConfirmForward, setDupConfirmForward] = useState<boolean | null>(null);
 
   const duplicateRefDak = useMemo(() => {
     const ref = originalRefNo.trim().toLowerCase();
@@ -124,7 +130,11 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
     [db.postHolders, profile.postId],
   );
 
-  const submitForm = async (forwardImmediately: boolean) => {
+  const submitForm = async (forwardImmediately: boolean, skipDupCheck = false) => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোলের ডাক নিবন্ধনের অনুমতি নেই।" : "Read-only role: Auditors cannot register Dak.");
+      return;
+    }
     const nextErrors: Record<string, string> = {};
     if (receivedDate > today) {
       nextErrors.receivedDate = isBn
@@ -139,6 +149,12 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
     }
     if (subject.trim().length < 5) {
       nextErrors.subject = isBn ? "বিষয় কমপক্ষে ৫ অক্ষরের হতে হবে।" : "Subject must be at least 5 characters.";
+    }
+    const nidClean = citizenNid.replace(/[\s-]/g, "");
+    if (nidClean && !/^\d{10}$|^\d{13}$|^\d{17}$/.test(nidClean)) {
+      nextErrors.citizenNid = isBn
+        ? "NID অবশ্যই ১০, ১৩ অথবা ১৭ সংখ্যার হতে হবে।"
+        : "NID must be exactly 10, 13, or 17 digits.";
     }
     const contact = senderContact.trim();
     if (category === "CITIZEN" && !contact) {
@@ -163,6 +179,10 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       toast.error(Object.values(nextErrors)[0]);
+      return;
+    }
+    if (!skipDupCheck && duplicateRefDak) {
+      setDupConfirmForward(forwardImmediately);
       return;
     }
 
@@ -214,7 +234,10 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
             ? `ডাক নিবন্ধিত হয়েছে: ${created.diaryNo}`
             : `Dak registered successfully: ${created.diaryNo}`,
       );
-      onNavigate(forwardImmediately ? "/e-office/my-desk/inbox" : "/e-office/dak/unassigned");
+      setSavedAckDak({
+        dak: created,
+        redirect: forwardImmediately ? "/e-office/my-desk/inbox" : "/e-office/dak/unassigned",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -238,6 +261,13 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
         ]}
       />
 
+      {activeRole === "AUD" && (
+        <div className="rounded-lg border border-warning/35 bg-warning/10 px-4 py-3 text-xs font-semibold text-foreground">
+          {isBn
+            ? "শুধু পাঠযোগ্য মোড: Viewer / Auditor রোল নতুন ডাক নিবন্ধন করতে পারবেন না।"
+            : "Read-Only Mode: Viewer / Auditor role cannot register new Dak."}
+        </div>
+      )}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left 8 Cols: 3-Step Form */}
         <div className="xl:col-span-8 space-y-5">
@@ -360,7 +390,11 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
             <FormInput
               label={isBn ? "নাগরিক NID (ঐচ্ছিক)" : "Citizen NID (Optional)"}
               value={citizenNid}
-              onChange={(e) => setCitizenNid(e.target.value)}
+              error={errors.citizenNid}
+              onChange={(e) => {
+                setCitizenNid(e.target.value);
+                if (errors.citizenNid) setErrors((p) => ({ ...p, citizenNid: "" }));
+              }}
               placeholder="10 / 13 / 17 digits"
             />
             <FormInput
@@ -482,13 +516,15 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
             />
           </FormSectionCard>
 
-          <FormActionBar
-            onCancel={() => onNavigate("/e-office/dak/unassigned")}
-            submitLabel={isBn ? "অবন্টিত তালিকায় সংরক্ষণ" : "Save to Unassigned"}
-            secondarySubmitLabel={isBn ? "সংরক্ষণ ও সরাসরি প্রেরণ" : "Save & Forward Immediately"}
-            onSecondarySubmit={() => void submitForm(true)}
-            isSubmitting={isSubmitting}
-          />
+          {activeRole !== "AUD" && (
+            <FormActionBar
+              onCancel={() => onNavigate("/e-office/dak/unassigned")}
+              submitLabel={isBn ? "অবন্টিত তালিকায় সংরক্ষণ" : "Save to Unassigned"}
+              secondarySubmitLabel={isBn ? "সংরক্ষণ ও সরাসরি প্রেরণ" : "Save & Forward Immediately"}
+              onSecondarySubmit={() => void submitForm(true)}
+              isSubmitting={isSubmitting}
+            />
+          )}
         </div>
 
         {/* Right 4 Cols: Live Diary & Ack Slip Preview */}
@@ -560,10 +596,18 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
 
               <div className="rounded-xl bg-muted/35 border border-border/60 p-3 text-[11px] space-y-1">
                 <div className="font-bold text-foreground truncate">
-                  {subject.trim() || (isBn ? "ডাকের বিষয় এখানে দেখা যাবে..." : "Subject preview will appear here...")}
+                  {isSealed && activeRole !== "ADMIN" && activeRole !== "SUPER_ADMIN"
+                    ? isBn
+                      ? "সিলকৃত / গোপনীয় ডাক"
+                      : "Sealed / Confidential Correspondence"
+                    : subject.trim() || (isBn ? "ডাকের বিষয় এখানে দেখা যাবে..." : "Subject preview will appear here...")}
                 </div>
                 <div className="text-muted-foreground truncate">
-                  {senderName.trim() || "Sender"} • {senderOrg.trim() || "Organization"}
+                  {isSealed && activeRole !== "ADMIN" && activeRole !== "SUPER_ADMIN"
+                    ? isBn
+                      ? "সীমিত প্রবেশাধিকার"
+                      : "Restricted Sender"
+                    : `${senderName.trim() || "Sender"} • ${senderOrg.trim() || "Organization"}`}
                 </div>
               </div>
 
@@ -579,6 +623,103 @@ export function RegisterDakPage({ onNavigate }: RegisterDakPageProps) {
           </div>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={dupConfirmForward !== null}
+        onOpenChange={(o) => !o && setDupConfirmForward(null)}
+        title={isBn ? "সম্ভাব্য ডুপ্লিকেট স্মারক পাওয়া গেছে" : "Possible Duplicate Reference Detected"}
+        description={
+          duplicateRefDak
+            ? isBn
+              ? `স্মারক নং "${originalRefNo}" ইতোমধ্যে ${duplicateRefDak.diaryNo}-এ নিবন্ধিত আছে। তবুও কি নতুন ডাক নিবন্ধন করবেন?`
+              : `Reference "${originalRefNo}" is already registered under ${duplicateRefDak.diaryNo}. Do you still want to proceed?`
+            : undefined
+        }
+        confirmLabel={isBn ? "হ্যাঁ, নিবন্ধন করুন" : "Proceed & Register"}
+        cancelLabel={isBn ? "বাতিল" : "Cancel"}
+        onConfirm={() => {
+          const fwd = Boolean(dupConfirmForward);
+          setDupConfirmForward(null);
+          void submitForm(fwd, true);
+        }}
+      />
+
+      <ViewModal
+        open={Boolean(savedAckDak)}
+        onOpenChange={(o) => {
+          if (!o && savedAckDak) {
+            const dest = savedAckDak.redirect;
+            setSavedAckDak(null);
+            onNavigate(dest);
+          }
+        }}
+        title={isBn ? "প্রাপ্তিস্বীকার স্লিপ প্রস্তুত" : "Dak Registered — Acknowledgement Slip"}
+        subtitle={savedAckDak ? `${savedAckDak.dak.diaryNo}${savedAckDak.dak.trackingNo ? ` • ${savedAckDak.dak.trackingNo}` : ""}` : undefined}
+        size="lg"
+        footer={
+          savedAckDak && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = savedAckDak.redirect;
+                  setSavedAckDak(null);
+                  onNavigate(dest);
+                }}
+                className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+              >
+                {isBn ? "তালিকায় যান" : "Go to Queue"}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" />
+                <span>{isBn ? "স্লিপ প্রিন্ট করুন" : "Print Slip"}</span>
+              </button>
+            </>
+          )
+        }
+      >
+        {savedAckDak && (() => {
+          const d = savedAckDak.dak;
+          const masked = d.isSealed && activeRole !== "ADMIN" && activeRole !== "SUPER_ADMIN";
+          return (
+            <div className="ack-slip-printable rounded-lg border border-border p-6 space-y-5 bg-white text-slate-900">
+              <div className="text-center space-y-1.5 border-b border-slate-200 pb-4">
+                <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-14 mx-auto object-contain" />
+                <div className="text-sm font-extrabold">
+                  {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-600">
+                  {isBn ? "জনপ্রশাসন মন্ত্রণালয় • কেন্দ্রীয় রেজিস্ট্রি" : "Ministry of Public Administration • Central Registry"}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-md bg-slate-50 border border-slate-200 p-3">
+                  <span className="text-[9.5px] uppercase font-bold text-slate-500 block">{isBn ? "ডায়েরি নং" : "Diary No"}</span>
+                  <strong className="text-blue-700 tabular-nums text-sm">{d.diaryNo}</strong>
+                </div>
+                <div className="rounded-md bg-slate-50 border border-slate-200 p-3">
+                  <span className="text-[9.5px] uppercase font-bold text-slate-500 block">{isBn ? "ট্র্যাকিং আইডি" : "Citizen Tracking ID"}</span>
+                  <strong className="text-emerald-700 tabular-nums text-sm">{d.trackingNo || "—"}</strong>
+                </div>
+                <div><span className="text-slate-500">Received:</span> <strong>{d.receivedDate}</strong></div>
+                <div><span className="text-slate-500">SLA Deadline:</span> <strong className="text-red-700">{d.dueDate}</strong></div>
+                <div><span className="text-slate-500">Type:</span> <strong>{d.dakType || d.category} • {d.receiptMode.replace(/_/g, " ")}</strong></div>
+                <div><span className="text-slate-500">Enclosures:</span> <strong>{typeof d.enclosureCount === "number" ? d.enclosureCount : d.attachments.length}</strong></div>
+                <div><span className="text-slate-500">Sender:</span> <strong>{masked ? "Restricted Sender" : d.senderName}</strong></div>
+                <div><span className="text-slate-500">Original Ref:</span> <strong>{masked ? "—" : d.originalRefNo || "—"}</strong></div>
+                <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+                  <span className="text-slate-500 block mb-0.5">Subject:</span>
+                  <strong className="text-slate-900">{masked ? "Sealed / Confidential Correspondence" : d.subject}</strong>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </ViewModal>
     </form>
   );
 }
