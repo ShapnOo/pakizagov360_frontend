@@ -278,7 +278,9 @@ export function App() {
       ) : activeReportMode ? (
         <ReportAnalyticsPage mode={activeReportMode} onNavigate={handleNavigate} />
       ) : activeSettingsMode ? (
-        activeRole === "SUPER_ADMIN" || activeRole === "ADMIN" ? (
+        activeRole === "SUPER_ADMIN" ||
+        activeRole === "ADMIN" ||
+        (activeSettingsMode === "AUDIT_LOG" && (activeRole === "AUTH" || activeRole === "AUD")) ? (
           <SettingsPage mode={activeSettingsMode} onNavigate={handleNavigate} />
         ) : (
           <div className="rounded-xl bg-card border border-destructive/30 p-8 max-w-xl mx-auto mt-10 text-center space-y-3 shadow-xs">
