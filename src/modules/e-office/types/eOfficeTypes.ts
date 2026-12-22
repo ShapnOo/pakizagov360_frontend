@@ -231,6 +231,7 @@ export interface PotroItem {
   issueDateBangla?: string;
   expectedReplyDate?: string;
   remindersSent: number;
+  reminderSourcePotroId?: string;
   readByPostIds: string[];
   dispatchLogs: DispatchLog[];
   createdByPostId: string;
