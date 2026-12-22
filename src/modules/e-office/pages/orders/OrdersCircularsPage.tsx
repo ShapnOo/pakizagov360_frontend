@@ -1,0 +1,285 @@
+import { useMemo, useState } from "react";
+import { CheckCircle2, Clock, Eye, Printer } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@/components/shared/data-table/DataTable";
+import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
+import { StatusPill } from "@/components/shared/feedback/StatusPill";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { updateMockDb } from "@/modules/e-office/services/mockDb";
+import type { PotroItem, PotroType } from "@/modules/e-office/types/eOfficeTypes";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+
+const TYPE_META: Partial<Record<PotroType, { en: string; bn: string }>> = {
+  OFFICE_ORDER: { en: "Office Orders", bn: "অফিস আদেশ" },
+  CIRCULAR: { en: "Circulars", bn: "পরিপত্র" },
+  OFFICE_MEMO: { en: "Office Memorandum", bn: "অফিস স্মারক" },
+  NOTIFICATION: { en: "Notifications / Gazette", bn: "প্রজ্ঞাপন" },
+  DO_LETTER: { en: "DO Letters", bn: "আধা-সরকারি পত্র" },
+};
+
+interface OrdersCircularsPageProps {
+  potroType: PotroType;
+  onNavigate: (to: string) => void;
+}
+
+export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPageProps) {
+  const { activeRole, language } = useAppStore();
+  const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+  const { db } = useEOfficeDb();
+  const [viewing, setViewing] = useState<PotroItem | null>(null);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+
+  const totalOfficers = db.postHolders.length;
+  const rows = useMemo(
+    () => db.potros.filter((p) => p.potroType === potroType),
+    [db.potros, potroType],
+  );
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((p) => {
+      if (filters.language && p.language !== filters.language) return false;
+      if (filters.status && p.status !== filters.status) return false;
+      if (filters.signatoryPostId && p.signatoryPostId !== filters.signatoryPostId) return false;
+      if (filters.fromDate && (p.issueDateIso || p.updatedAt).slice(0, 10) < filters.fromDate) return false;
+      if (filters.toDate && (p.issueDateIso || p.updatedAt).slice(0, 10) > filters.toDate) return false;
+      return true;
+    });
+  }, [rows, filters]);
+
+  const handleMarkRead = (potro: PotroItem) => {
+    if (potro.readByPostIds.includes(profile.postId)) return;
+    updateMockDb((curr) => ({
+      ...curr,
+      potros: curr.potros.map((p) =>
+        p.id === potro.id
+          ? { ...p, readByPostIds: [...p.readByPostIds, profile.postId] }
+          : p,
+      ),
+    }));
+    setViewing((prev) =>
+      prev && prev.id === potro.id
+        ? { ...prev, readByPostIds: [...prev.readByPostIds, profile.postId] }
+        : prev,
+    );
+    toast.success(isBn ? "পঠিত হিসেবে চিহ্নিত হয়েছে।" : "Marked as read.");
+  };
+
+  const columns: DataTableColumn<PotroItem>[] = [
+    {
+      key: "ref",
+      label: isBn ? "স্মারক নং" : "Memo / Smarok No",
+      sortable: true,
+      accessor: (p) => p.smarokNo || p.nothiNo,
+      render: (p) => (
+        <span className="font-semibold text-primary tabular-nums">
+          {p.smarokNo || p.nothiNo}
+        </span>
+      ),
+    },
+    {
+      key: "subject",
+      label: isBn ? "বিষয়" : "Subject",
+      sortable: true,
+      accessor: (p) => p.subject,
+      render: (p) => (
+        <span className="font-bold text-foreground block max-w-[300px] truncate">
+          {p.subject}
+        </span>
+      ),
+    },
+    {
+      key: "issueDate",
+      label: isBn ? "জারির তারিখ" : "Issue Date",
+      accessor: (p) => p.issueDateIso || p.updatedAt.slice(0, 10),
+      render: (p) => (
+        <span className="tabular-nums text-muted-foreground">
+          {p.issueDateIso || p.updatedAt.slice(0, 10)}
+        </span>
+      ),
+    },
+    {
+      key: "readReceipts",
+      label: isBn ? "পঠিত রসিদ" : "Read Receipts",
+      accessor: (p) => p.readByPostIds.length,
+      render: (p) => (
+        <span className="px-2.5 py-0.5 rounded-full bg-info/12 text-info text-[10px] font-extrabold tabular-nums">
+          {p.readByPostIds.length} / {totalOfficers} {isBn ? "পঠিত" : "Read"}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: isBn ? "অবস্থা" : "Status",
+      accessor: (p) => p.status,
+      render: (p) => <StatusPill status={p.status} language={language} />,
+    },
+  ];
+
+  const meta = TYPE_META[potroType] || { en: "Orders & Circulars", bn: "আদেশ ও পরিপত্র" };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "ই-অফিস" : "e-Office", onClick: () => onNavigate("/e-office/dashboard") },
+          { label: isBn ? "আদেশ ও পরিপত্র" : "Orders & Circulars" },
+          { label: isBn ? meta.bn : meta.en },
+        ]}
+        statPills={[{ label: isBn ? "মোট" : "Total", value: rows.length, tone: "primary" }]}
+      />
+
+      <AdvancedFilterCard
+        title={isBn ? "ফিল্টার" : "Filter Orders & Circulars"}
+        allLabel={isBn ? "সকল" : "All"}
+        resetLabel={isBn ? "রিসেট" : "Clear all"}
+        values={filters}
+        totalCount={rows.length}
+        filteredCount={filteredRows.length}
+        onChange={(k, v) => setFilters((prev) => ({ ...prev, [k]: v }))}
+        onReset={() => setFilters({})}
+        defaultOpen={false}
+        fields={[
+          {
+            key: "language",
+            label: isBn ? "ভাষা" : "Language",
+            type: "select",
+            options: [
+              { value: "bn", label: isBn ? "বাংলা" : "Bangla" },
+              { value: "en", label: isBn ? "ইংরেজি" : "English" },
+            ],
+          },
+          {
+            key: "status",
+            label: isBn ? "অবস্থা" : "Status",
+            type: "select",
+            options: [
+              { value: "DRAFT", label: "Draft" },
+              { value: "AWAITING_APPROVAL", label: "Awaiting Approval" },
+              { value: "APPROVED_AWAITING_JARI", label: "Approved — Awaiting Jari" },
+              { value: "ISSUED", label: "Issued" },
+              { value: "RETURNED", label: "Returned" },
+            ],
+          },
+          {
+            key: "signatoryPostId",
+            label: isBn ? "স্বাক্ষরকারী" : "Signatory",
+            type: "select",
+            options: db.postHolders.map((p) => ({
+              value: p.postId,
+              label: isBn ? p.nameBn : p.nameEn,
+            })),
+          },
+          { key: "fromDate", label: isBn ? "তারিখ থেকে" : "From Date", type: "date" },
+          { key: "toDate", label: isBn ? "তারিখ পর্যন্ত" : "To Date", type: "date" },
+        ]}
+      />
+
+      <DataTable
+        columns={columns}
+        data={filteredRows}
+        exportFilename={`orders-${potroType.toLowerCase()}`}
+        onRowClick={(p) => setViewing(p)}
+        rowActions={(p) => (
+          <DataTableRowActions
+            primary={{
+              label: isBn ? "দেখুন" : "View & Receipts",
+              icon: Eye,
+              onClick: () => setViewing(p),
+            }}
+          />
+        )}
+      />
+
+      <ViewModal
+        open={Boolean(viewing)}
+        onOpenChange={(o) => !o && setViewing(null)}
+        eyebrow={isBn ? meta.bn : meta.en}
+        title={viewing?.smarokNo || viewing?.nothiNo || ""}
+        subtitle={viewing?.subject}
+        badge={viewing ? <StatusPill status={viewing.status} language={language} /> : undefined}
+        size="lg"
+        footer={
+          viewing && (
+            <>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5 text-primary" />
+                <span>{isBn ? "প্রিন্ট" : "Print"}</span>
+              </button>
+              {!viewing.readByPostIds.includes(profile.postId) && (
+                <button
+                  type="button"
+                  onClick={() => handleMarkRead(viewing)}
+                  className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  <span>{isBn ? "পঠিত হিসেবে চিহ্নিত করুন" : "Mark as Read"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer"
+              >
+                {isBn ? "বন্ধ করুন" : "Close"}
+              </button>
+            </>
+          )
+        }
+      >
+        {viewing && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl bg-card border border-border/80 p-4 leading-relaxed whitespace-pre-wrap">
+              {viewing.bodyHtml
+                .replace(/<\/p>\s*<p>/gi, "\n\n")
+                .replace(/<[^>]*>/g, "")}
+            </div>
+            <div className="rounded-xl bg-card border border-border/80 overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-border/70 bg-muted/35 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                {isBn ? "পঠিত রসিদ তালিকা" : "Officer Read-Receipt Tracker"}
+              </div>
+              <div className="divide-y divide-border/60">
+                {db.postHolders.map((holder) => {
+                  const hasRead = viewing.readByPostIds.includes(holder.postId);
+                  return (
+                    <div key={holder.postId} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-foreground">
+                          {isBn ? holder.nameBn : holder.nameEn}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {isBn ? holder.designationBn : holder.designationEn}
+                        </div>
+                      </div>
+                      {hasRead ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">
+                          <CheckCircle2 className="size-3" />
+                          {isBn ? "পঠিত" : "Read"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold">
+                          <Clock className="size-3" />
+                          {isBn ? "অপঠিত" : "Unread"}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+    </div>
+  );
+}
