@@ -77,7 +77,7 @@ export function ViewModal({
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="size-8 rounded-md border border-border/70 bg-card grid place-items-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
+              className="size-8 rounded-md border border-border/70 bg-card grid place-items-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0 print:hidden"
               aria-label="Close modal"
             >
               <X className="size-4" />
@@ -91,7 +91,7 @@ export function ViewModal({
 
           {/* Footer with Audit Strip */}
           {footer && (
-            <div className="px-6 py-3.5 border-t border-border/80 bg-card flex items-center justify-between gap-4 shrink-0">
+            <div className="px-6 py-3.5 border-t border-border/80 bg-card flex items-center justify-between gap-4 shrink-0 print:hidden">
               <div className="hidden sm:inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-muted-foreground whitespace-nowrap">
                 {footerMeta || (
                   <>
