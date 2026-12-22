@@ -83,7 +83,9 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
 
   const baseRows = useMemo(() => {
     return db.potros.filter((p) => {
-      if (mode === "DRAFTS") return p.status === "DRAFT" || p.status === "RETURNED";
+      if (mode === "DRAFTS") {
+        return p.status === "DRAFT" || p.status === "RETURNED" || p.status === "REJECTED";
+      }
       if (mode === "AWAITING_APPROVAL") return p.status === "AWAITING_APPROVAL";
       if (mode === "AWAITING_JARI") return p.status === "APPROVED_AWAITING_JARI";
       if (mode === "ISSUED") return p.status === "ISSUED";
@@ -280,8 +282,8 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
     }
     const updated: PotroItem = {
       ...potro,
-      status: "RETURNED",
-      returnReason: `[REJECTED] ${trimmed}`,
+      status: "REJECTED",
+      returnReason: trimmed,
       updatedAt: new Date().toISOString(),
     };
     updateMockDb((curr) =>
@@ -751,10 +753,18 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                 </span>
               </div>
               <div className="text-right">
-                {viewingPotro.language === "bn" && viewingPotro.issueDateBangla && (
-                  <div>{viewingPotro.issueDateBangla}</div>
+                {viewingPotro.issueDateIso ? (
+                  <>
+                    {viewingPotro.language === "bn" && viewingPotro.issueDateBangla && (
+                      <div>{viewingPotro.issueDateBangla}</div>
+                    )}
+                    <div>{viewingPotro.issueDateIso}</div>
+                  </>
+                ) : (
+                  <div className="italic text-slate-500">
+                    {viewingPotro.language === "bn" ? "অজারিকৃত / খসড়া" : "Unissued / Draft"}
+                  </div>
                 )}
-                <div>{viewingPotro.issueDateIso || new Date().toISOString().slice(0, 10)}</div>
               </div>
             </div>
 
