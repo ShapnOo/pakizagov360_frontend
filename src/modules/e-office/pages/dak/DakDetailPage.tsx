@@ -560,7 +560,9 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
               {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
             </div>
             <div className="text-[11px] font-semibold text-slate-600">
-              {isBn ? "জনপ্রশাসন মন্ত্রণালয় • কেন্দ্রীয় রেজিস্ট্রি" : "Ministry of Public Administration • Central Registry"}
+              {isBn
+                ? `${db.letterhead?.ministryBn || "জনপ্রশাসন মন্ত্রণালয়"} • ${db.letterhead?.wingBn || "কেন্দ্রীয় রেজিস্ট্রি"}`
+                : `${db.letterhead?.ministryEn || "Ministry of Public Administration"} • ${db.letterhead?.wingEn || "Central Registry"}`}
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
