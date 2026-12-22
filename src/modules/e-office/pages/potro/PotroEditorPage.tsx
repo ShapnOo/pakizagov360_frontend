@@ -123,6 +123,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
     savedDraft?.approverPostId || existing?.approverPostId || "",
   );
   const [expectedReplyDate, setExpectedReplyDate] = useState(existing?.expectedReplyDate || "");
+  const [enclosureNames, setEnclosureNames] = useState<string[]>(existing?.enclosureNames || []);
   const [recipientsTo, setRecipientsTo] = useState<PotroRecipient[]>(
     savedDraft?.recipientsTo || existing?.recipientsTo || [],
   );
@@ -250,6 +251,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
       issueDateIso: existing?.issueDateIso,
       issueDateBangla: existing?.issueDateBangla,
       expectedReplyDate: expectedReplyDate || undefined,
+      enclosureNames: enclosureNames.length > 0 ? enclosureNames : undefined,
       remindersSent: existing?.remindersSent || 0,
       readByPostIds: existing?.readByPostIds || [],
       dispatchLogs: existing?.dispatchLogs || [],
@@ -554,6 +556,44 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               value={expectedReplyDate}
               onChange={(e) => setExpectedReplyDate(e.target.value)}
             />
+            {!isLockedIssued && (
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                  {isBn ? "সংযুক্তি / এনক্লোজার (ঐচ্ছিক)" : "Enclosures / Attachments (Optional)"}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer">
+                    <Plus className="size-3.5 text-primary" />
+                    <span>{isBn ? "ফাইল যোগ করুন" : "Add Enclosure"}</span>
+                    <input
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const names = Array.from(e.target.files || []).map((f) => f.name);
+                        if (names.length > 0) setEnclosureNames((prev) => [...prev, ...names]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {enclosureNames.map((name, i) => (
+                    <span
+                      key={`${name}-${i}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/10 text-primary text-[11px] font-semibold"
+                    >
+                      {name}
+                      <button
+                        type="button"
+                        onClick={() => setEnclosureNames((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="hover:text-destructive cursor-pointer"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </FormSectionCard>
 
           <FormSectionCard
@@ -747,6 +787,15 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
             <p className="leading-relaxed whitespace-pre-wrap flex-1 text-slate-800">
               {bodyText}
             </p>
+
+            {enclosureNames.length > 0 && (
+              <div className="text-[10.5px] text-slate-700 pt-2">
+                <strong className="text-slate-900">
+                  {docLang === "bn" ? "সংযুক্তি:" : "Enclosures:"}
+                </strong>{" "}
+                {enclosureNames.join(", ")}
+              </div>
+            )}
 
             <div className="pt-8 flex justify-end">
               <div className="text-center w-52 space-y-0.5">
