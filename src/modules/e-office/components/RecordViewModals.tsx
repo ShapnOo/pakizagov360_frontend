@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import {
   AttachmentPreviewModal,
   type PreviewableAttachment,
@@ -30,7 +31,10 @@ import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { addNoteAndActOnNothi } from "@/modules/e-office/services/eOfficeService";
 import { daysSince } from "@/modules/e-office/utils/slaCalculator";
-import { getActiveDelegatedPostIds } from "@/modules/e-office/utils/delegation";
+import {
+  getActiveDelegatedPostIds,
+  isDakMaskedForUser,
+} from "@/modules/e-office/utils/delegation";
 import type { DakItem, NothiItem } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -62,14 +66,7 @@ export function DakViewModal({ dak, onClose, onForward, onOpenFull }: DakViewMod
       dak.dueDate < new Date().toISOString().slice(0, 10),
   );
   const myPostId = DEMO_ROLE_PROFILES[activeRole].postId;
-  const isMasked = Boolean(
-    dak &&
-      dak.isSealed &&
-      dak.assignedPostId !== myPostId &&
-      !dak.ccPostIds.includes(myPostId) &&
-      activeRole !== "ADMIN" &&
-      activeRole !== "SUPER_ADMIN",
-  );
+  const isMasked = Boolean(dak && isDakMaskedForUser(dak, activeRole, myPostId));
 
   return (
     <>
@@ -682,6 +679,14 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
   const handleQuickDecision = async (action: "APPROVE" | "RETURN" | "REJECT") => {
     if (!nothi) return;
     const text = quickRemark.trim();
+    if (action === "APPROVE" && text.length < 5) {
+      toast.error(
+        isBn
+          ? "অনুমোদনের পূর্বে ন্যূনতম ৫ অক্ষরের মন্তব্য/সিদ্ধান্ত লিখুন।"
+          : "Please enter a brief approval remark (at least 5 characters) before approving.",
+      );
+      return;
+    }
     if ((action === "RETURN" || action === "REJECT") && !text) {
       toast.error(
         isBn
@@ -694,11 +699,11 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
     try {
       const res = await addNoteAndActOnNothi({
         nothiId: nothi.id,
-        contentHtml: text || (isBn ? "অনুমোদিত।" : "Approved."),
+        contentHtml: text,
         flagRefs: [],
         action,
         actor,
-        decisionReason: text || (action === "APPROVE" ? "Approved." : undefined),
+        decisionReason: text,
       });
       if (!res.ok) {
         toast.error(res.error || "Action blocked.");
@@ -706,7 +711,9 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
       }
       toast.success(
         action === "APPROVE"
-          ? isBn ? "নথি অনুমোদিত হয়েছে।" : "Nothi approved."
+          ? isBn
+            ? `অনুমোদিত — ফেরত পাঠানো হয়েছে: ${res.nextHolderName || "পূর্ববর্তী ডেস্ক"}`
+            : `Approved — returned to ${res.nextHolderName || "previous desk"}.`
           : action === "RETURN"
             ? isBn ? "নথি সংশোধনের জন্য ফেরত পাঠানো হয়েছে।" : "Nothi returned."
             : isBn ? "নথি নামঞ্জুর করা হয়েছে।" : "Nothi rejected.",
@@ -821,6 +828,25 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
     >
       {nothi && (
         <div className="space-y-4 text-xs">
+          {/* Decision Sought / Call-Up Banner */}
+          {(nothi.status === "AWAITING_APPROVAL" || nothi.callUpDate) && (
+            <div className="rounded-lg border border-primary/25 bg-primary/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="font-bold text-primary">
+                {nothi.status === "AWAITING_APPROVAL"
+                  ? isBn
+                    ? `সিদ্ধান্তের অপেক্ষায় • বর্তমান ডেস্ক: ${findPostHolder(nothi.currentHolderPostId)?.nameBn || "—"}`
+                    : `Decision Sought • Current Approver Desk: ${findPostHolder(nothi.currentHolderPostId)?.nameEn || "—"}`
+                  : isBn
+                    ? `স্থগিত নথি — কল-আপ তারিখ: ${nothi.callUpDate}`
+                    : `Parked File — Scheduled Call-Up: ${nothi.callUpDate}`}
+              </div>
+              {nothi.callUpDate && (
+                <span className="px-2 py-0.5 rounded-full bg-card border border-border text-[10px] font-bold tabular-nums text-foreground">
+                  {isBn ? `কল-আপ: ${nothi.callUpDate}` : `Call-Up: ${nothi.callUpDate}`}
+                </span>
+              )}
+            </div>
+          )}
           {/* Classification & Aging Strip */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-primary/12 text-primary text-[10px] font-extrabold">
@@ -986,12 +1012,7 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
               <div className="p-4 space-y-2">
                 {linkedDaks.map((d) => {
                   if (!d) return null;
-                  const masked =
-                    d.isSealed &&
-                    d.assignedPostId !== profile.postId &&
-                    !d.ccPostIds.includes(profile.postId) &&
-                    activeRole !== "ADMIN" &&
-                    activeRole !== "SUPER_ADMIN";
+                  const masked = isDakMaskedForUser(d, activeRole, profile.postId);
                   return (
                     <div key={d.id} className="rounded-md border border-border/70 bg-muted/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -1042,7 +1063,7 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
           )}
 
           {/* Note Sheet Preview */}
-          <div className="rounded-lg bg-card border border-border/80 overflow-hidden shadow-2xs">
+          <div className="a4-printable rounded-lg bg-card border border-border/80 overflow-hidden shadow-2xs">
             <div className="px-4 py-2.5 border-b border-border/70 bg-muted/35 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
               {isBn ? "নোটাংশের সারসংক্ষেপ" : `Note Sheet Preview (${nothi.notes.length})`}
             </div>
@@ -1185,7 +1206,7 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
               <label className="block text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
                 {isBn
                   ? "দ্রুত সিদ্ধান্তের মন্তব্য (অনুমোদনের জন্য ঐচ্ছিক, ফেরত/নামঞ্জুরের জন্য আবশ্যক)"
-                  : "Quick Decision Remark (optional for Approve, required for Return / Reject)"}
+                  : "Quick Decision Remark (required for Approve, Return, or Reject)"}
               </label>
               <textarea
                 rows={2}
@@ -1207,6 +1228,7 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
               )}
             </div>
           )}
+          <PrintMetaFooter classification={nothi.securityLevel} />
         </div>
       )}
     </ViewModal>
