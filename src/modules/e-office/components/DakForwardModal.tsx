@@ -5,6 +5,9 @@ import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { PriorityBadge } from "@/components/shared/feedback/PriorityBadge";
 import { FormSearchableSelect } from "@/components/shared/form/FormSearchableSelect";
+import { FormMultiSelect } from "@/components/shared/form/FormMultiSelect";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import { FormDateField } from "@/components/shared/form/FormDateField";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
@@ -33,12 +36,18 @@ export function DakForwardModal({
   const recipientOptions = db.postHolders.filter((p) => p.postId !== actor.postId);
 
   const [toPostId, setToPostId] = useState("");
+  const [markingType, setMarkingType] = useState<"ACTION" | "INFO" | "OPINION" | "RECORD">("ACTION");
+  const [dueDate, setDueDate] = useState("");
+  const [ccPostIds, setCcPostIds] = useState<string[]>([]);
   const [instruction, setInstruction] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (dak) {
       setToPostId("");
+      setMarkingType("ACTION");
+      setDueDate("");
+      setCcPostIds([]);
       setInstruction("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,7 +97,17 @@ export function DakForwardModal({
 
     setSubmitting(true);
     try {
-      const res = await forwardDak(dak.id, target, actor, instruction.trim());
+      const metaTags = [
+        `[${markingType}]`,
+        dueDate ? `Due: ${dueDate}` : "",
+        ccPostIds.length > 0 ? `CC: ${ccPostIds.length}` : "",
+      ].filter(Boolean).join(" ");
+      const res = await forwardDak(
+        dak.id,
+        target,
+        actor,
+        `${metaTags} ${instruction.trim()}`.trim(),
+      );
       if (!res.ok) {
         toast.error(res.error || (isBn ? "ডাক প্রেরণ করা যায়নি।" : "Cannot forward Dak."));
         return;
@@ -172,6 +191,36 @@ export function DakForwardModal({
             }))}
           />
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label={isBn ? "মার্কিং ধরন" : "Marking Type"}
+              value={markingType}
+              onChange={(e) => setMarkingType(e.target.value as typeof markingType)}
+              options={[
+                { value: "ACTION", label: isBn ? "ব্যবস্থা গ্রহণের জন্য" : "For Action" },
+                { value: "INFO", label: isBn ? "অবগতির জন্য" : "For Information" },
+                { value: "OPINION", label: isBn ? "মতামতের জন্য" : "For Opinion" },
+                { value: "RECORD", label: isBn ? "নথিজাতের জন্য" : "For Record" },
+              ]}
+            />
+            <FormDateField
+              label={isBn ? "নির্ধারিত সময়সীমা (ঐচ্ছিক)" : "Target Due Date (Optional)"}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+          </div>
+
+          <FormMultiSelect
+            label={isBn ? "অনুলিপি (CC — ঐচ্ছিক)" : "Copy To (CC — Optional)"}
+            values={ccPostIds}
+            onChange={setCcPostIds}
+            options={recipientOptions.map((p) => ({
+              value: p.postId,
+              label: isBn ? `${p.nameBn} (${p.designationBn})` : `${p.nameEn} (${p.designationEn})`,
+              sublabel: isBn ? p.sectionNameBn : p.sectionNameEn,
+            }))}
+          />
+
           <div className="space-y-1.5">
             <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
               {isBn ? "দ্রুত নির্দেশনা" : "Quick Instructions"}
@@ -181,7 +230,9 @@ export function DakForwardModal({
                 <button
                   key={q}
                   type="button"
-                  onClick={() => setInstruction(q)}
+                  onClick={() =>
+                    setInstruction((prev) => (prev.trim() ? `${prev.trim()} ${q}` : q))
+                  }
                   className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[10.5px] font-semibold hover:bg-primary/20 cursor-pointer transition-colors"
                 >
                   {q}
