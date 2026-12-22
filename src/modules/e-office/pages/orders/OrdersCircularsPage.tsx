@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -335,16 +336,48 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
           )
         }
       >
-        {viewing && (
+        {viewing && (() => {
+          const signatory = db.postHolders.find((p) => p.postId === viewing.signatoryPostId);
+          const expected =
+            viewing.recipientsTo.length + viewing.recipientsCc.length > 0
+              ? Math.max(viewing.recipientsTo.length + viewing.recipientsCc.length, viewing.readByPostIds.length)
+              : totalOfficers;
+          return (
           <div className="space-y-4 text-xs">
-            <div className="rounded-xl bg-card border border-border/80 p-4 leading-relaxed whitespace-pre-wrap">
-              {viewing.bodyHtml
-                .replace(/<\/p>\s*<p>/gi, "\n\n")
-                .replace(/<[^>]*>/g, "")}
+            <div className="a4-printable rounded-xl bg-white text-slate-900 border border-slate-200 p-6 space-y-4">
+              <div className="text-center space-y-1 border-b border-slate-200 pb-3">
+                <img src="/images/bangladesh-gov-logo.png" alt="BD Gov" className="size-11 mx-auto object-contain" />
+                <div className="text-sm font-extrabold">
+                  {viewing.language === "bn" ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-600">
+                  {viewing.language === "bn"
+                    ? `${db.letterhead?.ministryBn || "জনপ্রশাসন মন্ত্রণালয়"} • ${db.letterhead?.wingBn || "প্রশাসন-১ শাখা"}`
+                    : `${db.letterhead?.ministryEn || "Ministry of Public Administration"} • ${db.letterhead?.wingEn || "Administration-1 Section"}`}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 text-[11px]">
+                <span><strong>Memo No:</strong> {viewing.smarokNo || `${viewing.nothiNo}.[DRAFT]`}</span>
+                <span><strong>Date:</strong> {viewing.issueDateIso || "Unissued / Draft"}</span>
+              </div>
+              <div className="font-bold">Subject: {viewing.subject}</div>
+              <div className="leading-relaxed whitespace-pre-wrap">
+                {viewing.bodyHtml
+                  .replace(/<\/p>\s*<p>/gi, "\n\n")
+                  .replace(/<[^>]*>/g, "")}
+              </div>
+              <div className="pt-4 flex justify-end">
+                <div className="text-center w-52 border-t border-slate-400 pt-1.5">
+                  <div className="font-extrabold">{signatory ? (viewing.language === "bn" ? signatory.nameBn : signatory.nameEn) : "Authorized Signatory"}</div>
+                  <div className="text-[10px] text-slate-600">{signatory ? (viewing.language === "bn" ? signatory.designationBn : signatory.designationEn) : ""}</div>
+                </div>
+              </div>
+              <PrintMetaFooter classification={viewing.status} />
             </div>
             <div className="rounded-xl bg-card border border-border/80 overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-border/70 bg-muted/35 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                {isBn ? "পঠিত রসিদ তালিকা" : "Officer Read-Receipt Tracker"}
+              <div className="px-4 py-2.5 border-b border-border/70 bg-muted/35 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                <span>{isBn ? "পঠিত রসিদ তালিকা" : "Officer Read-Receipt Tracker"}</span>
+                <span className="text-primary tabular-nums">{viewing.readByPostIds.length} / {expected} {isBn ? "পঠিত" : "Read"}</span>
               </div>
               <div className="divide-y divide-border/60">
                 {db.postHolders.map((holder) => {
@@ -376,7 +409,8 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </ViewModal>
 
       <ViewModal
