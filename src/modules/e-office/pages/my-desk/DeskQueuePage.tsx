@@ -639,7 +639,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
     const hasOverlap = db.delegations.some(
       (d) =>
         d.active &&
-        (d.fromPostId === profile.postId || d.toUserId === delToUserId) &&
+        d.fromPostId === profile.postId &&
         d.startDate <= delEnd &&
         d.endDate >= delStart,
     );
@@ -963,7 +963,7 @@ export function DeskQueuePage({ mode, onNavigate }: DeskQueuePageProps) {
             {delStart && delEnd && db.delegations.some(
               (d) =>
                 d.active &&
-                (d.fromPostId === profile.postId || (delToUserId && d.toUserId === delToUserId)) &&
+                d.fromPostId === profile.postId &&
                 d.startDate <= delEnd &&
                 d.endDate >= delStart,
             ) && (
