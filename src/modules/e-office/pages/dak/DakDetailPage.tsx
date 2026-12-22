@@ -16,6 +16,10 @@ import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { DetailSheet } from "@/components/shared/feedback/DetailSheet";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/shared/feedback/EmptyState";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/shared/feedback/AttachmentPreviewModal";
 import { MovementTimeline } from "@/components/shared/timeline/MovementTimeline";
 import { FormSearchableSelect } from "@/components/shared/form/FormSearchableSelect";
 import { DakForwardModal } from "@/modules/e-office/components/DakForwardModal";
@@ -41,6 +45,7 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
   const [putNothiOpen, setPutNothiOpen] = useState(false);
   const [ackOpen, setAckOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const [selectedNothiId, setSelectedNothiId] = useState("");
 
@@ -321,9 +326,18 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
                           </div>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-card border border-border text-[10px] font-semibold text-muted-foreground shrink-0">
-                        {att.mimeType.split("/")[1]?.toUpperCase() || "FILE"}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-card border border-border text-[10px] font-semibold text-muted-foreground">
+                          {att.mimeType.split("/")[1]?.toUpperCase() || "FILE"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFile(att)}
+                          className="h-7 px-2.5 rounded-md bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold cursor-pointer transition-colors"
+                        >
+                          {isBn ? "প্রিভিউ" : "Preview"}
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -395,6 +409,7 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
         dak={forwardOpen ? dak : null}
         onClose={() => setForwardOpen(false)}
       />
+      <AttachmentPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
 
       {/* Put in Nothi Sheet */}
       <DetailSheet
@@ -452,8 +467,8 @@ export function DakDetailPage({ dakId, onNavigate }: DakDetailPageProps) {
             <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "ডায়েরি নং:" : "Diary No:"}</span><strong className="text-primary">{dak.diaryNo}</strong></div>
             {dak.trackingNo && <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "ট্র্যাকিং আইডি:" : "Tracking ID:"}</span><strong className="text-success">{dak.trackingNo}</strong></div>}
             <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "প্রাপ্তির তারিখ:" : "Received:"}</span><strong>{isBn ? `${dak.receivedDate} (${toBanglaDate(dak.receivedDate)})` : dak.receivedDate}</strong></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Sender:</span><strong>{dak.senderName}</strong></div>
-            <div className="pt-2 border-t border-border/60"><span className="text-muted-foreground block mb-1">Subject:</span><strong className="text-foreground">{dak.subject}</strong></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">{isBn ? "প্রেরক:" : "Sender:"}</span><strong>{isMasked ? (isBn ? "সীমিত প্রবেশাধিকার" : "Restricted Sender") : dak.senderName}</strong></div>
+            <div className="pt-2 border-t border-border/60"><span className="text-muted-foreground block mb-1">{isBn ? "বিষয়:" : "Subject:"}</span><strong className="text-foreground">{isMasked ? (isBn ? "সিলকৃত / গোপনীয় ডাক" : "Sealed / Confidential Correspondence") : dak.subject}</strong></div>
           </div>
         </div>
       </DetailSheet>
