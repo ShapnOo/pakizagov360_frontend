@@ -104,6 +104,9 @@ export function NotificationMenu({ onNavigate }: NotificationMenuProps) {
                   {unreadCount}
                 </span>
               )}
+              <span className="px-1.5 py-0.5 text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 rounded-full">
+                {language === "bn" ? "ডেমো" : "Demo"}
+              </span>
             </div>
             {unreadCount > 0 && (
               <button
