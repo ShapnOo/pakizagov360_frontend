@@ -1,7 +1,8 @@
 import { createInitialCspDb } from "../data/mockCspSeedData";
+import { enrichCspSeedDb } from "../data/mockCspRichSeed";
 import type { CspAuditLog, CspMockDb } from "../types/cspTypes";
 
-export const CSP_DB_STORAGE_KEY = "pakiza_gov360_citizen_v1";
+export const CSP_DB_STORAGE_KEY = "pakiza_gov360_citizen_v2";
 const EOFFICE_BRIDGE_KEY = "pakiza_gov360_eoffice_v5";
 
 type Listener = () => void;
@@ -21,7 +22,7 @@ export function getCspDb(): CspMockDb {
       }
     }
   }
-  memoryDb = createInitialCspDb();
+  memoryDb = enrichCspSeedDb(createInitialCspDb());
   persistCspDb(memoryDb);
   return memoryDb;
 }
@@ -63,7 +64,7 @@ export function subscribeCspDb(listener: Listener): () => void {
 }
 
 export function resetCspDb(): void {
-  persistCspDb(createInitialCspDb());
+  persistCspDb(enrichCspSeedDb(createInitialCspDb()));
 }
 
 /**
