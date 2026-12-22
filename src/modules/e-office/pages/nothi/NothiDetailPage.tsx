@@ -41,6 +41,7 @@ import { daysSince } from "@/modules/e-office/utils/slaCalculator";
 import {
   getActiveDelegatedPostIds,
   getNextChainStep,
+  isDakMaskedForUser,
   resolveApprovalChain,
 } from "@/modules/e-office/utils/delegation";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
@@ -216,13 +217,7 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
   }, [actor.postId, nextChainStep?.postId, toPostId]);
 
   const isDakMasked = (d: (typeof linkedDaks)[number]) =>
-    Boolean(
-      d.isSealed &&
-        d.assignedPostId !== profile.postId &&
-        !d.ccPostIds.includes(profile.postId) &&
-        activeRole !== "ADMIN" &&
-        activeRole !== "SUPER_ADMIN",
-    );
+    isDakMaskedForUser(d, activeRole, profile.postId);
   const isAuthorizedHolder =
     activeRole === "SUPER_ADMIN" ||
     activeRole === "ADMIN" ||
@@ -317,6 +312,14 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
         return;
       }
     }
+    if (action === "APPROVE" && trimmed.length < 5) {
+      toast.error(
+        isBn
+          ? "অনুমোদনের পূর্বে ন্যূনতম ৫ অক্ষরের মন্তব্য/সিদ্ধান্ত লিখুন।"
+          : "Please enter a brief approval remark (at least 5 characters) before approving.",
+      );
+      return;
+    }
     if ((action === "RETURN" || action === "REJECT") && !trimmed) {
       toast.error(
         isBn
@@ -329,7 +332,7 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     setSubmitting(true);
     try {
       const targetPost = action === "FORWARD" ? findPostHolder(toPostId) : undefined;
-      const finalContent = trimmed || (isBn ? "অনুমোদিত।" : "Approved.");
+      const finalContent = trimmed;
       const res = await addNoteAndActOnNothi({
         nothiId: nothi.id,
         contentHtml: finalContent,
@@ -376,11 +379,20 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
       );
       return;
     }
+    const todayIso = new Date().toISOString().slice(0, 10);
     if (!callUpDate) {
       toast.error(
         isBn
           ? "কল-আপ (পুনরায় তোলার) তারিখ নির্বাচন করা আবশ্যক।"
           : "Please select a Call-Up date before parking this Nothi.",
+      );
+      return;
+    }
+    if (callUpDate < todayIso) {
+      toast.error(
+        isBn
+          ? "কল-আপ তারিখ আজকের পূর্বের হতে পারবে না।"
+          : "Call-Up date cannot be in the past.",
       );
       return;
     }
@@ -855,8 +867,8 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                 placeholder={
                   action === "APPROVE"
                     ? isBn
-                      ? "ঐচ্ছিক মন্তব্য (ফাঁকা রাখলে 'অনুমোদিত।' যুক্ত হবে)..."
-                      : "Optional remark (defaults to 'Approved.' if left blank)..."
+                      ? "অনুমোদনের মন্তব্য / সিদ্ধান্ত লিখুন (আবশ্যক, ন্যূনতম ৫ অক্ষর)..."
+                      : "Required approval remark or decision note (min 5 characters)..."
                     : action === "RETURN" || action === "REJECT"
                       ? isBn
                         ? "ফেরত / নামঞ্জুরের কারণ লিখুন (আবশ্যক)..."
