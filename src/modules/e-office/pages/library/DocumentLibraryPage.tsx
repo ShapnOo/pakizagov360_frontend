@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
+import { FormDateField } from "@/components/shared/form/FormDateField";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormFileUpload } from "@/components/shared/form/FormFileUpload";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
@@ -48,8 +49,35 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
 
   const [title, setTitle] = useState("");
   const [refNo, setRefNo] = useState("");
-  const [category, setCategory] = useState<GuardFile["category"]>("POLICY");
+  const [issueDate, setIssueDate] = useState("");
+  const [issuingAuthority, setIssuingAuthority] = useState("");
+  const [category, setCategory] = useState<GuardFile["category"]>(
+    mode === "ACTS_RULES" ? "ACT" : mode === "CIRCULARS" ? "CIRCULAR" : "POLICY",
+  );
   const [files, setFiles] = useState<File[]>([]);
+
+  const handleTogglePin = (g: GuardFile) => {
+    const isPinned = g.tags.includes("PINNED");
+    const nextTags = isPinned
+      ? g.tags.filter((t) => t !== "PINNED")
+      : [...g.tags, "PINNED"];
+    updateMockDb((curr) => ({
+      ...curr,
+      guardFiles: curr.guardFiles.map((item) =>
+        item.id === g.id ? { ...item, tags: nextTags } : item,
+      ),
+    }));
+    setViewing((prev) => (prev && prev.id === g.id ? { ...prev, tags: nextTags } : prev));
+    toast.success(
+      isPinned
+        ? isBn
+          ? "পিন সরানো হয়েছে।"
+          : `Unpinned "${g.title}".`
+        : isBn
+          ? "গার্ড ফাইলে পিন করা হয়েছে।"
+          : `Pinned "${g.title}" to Guard Files.`,
+    );
+  };
 
   const baseRows = db.guardFiles.filter((g) => {
     if (mode === "ACTS_RULES") return g.category === "ACT" || g.category === "RULE" || g.category === "POLICY";
@@ -70,8 +98,12 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
   });
 
   const handleUpload = () => {
-    if (!title.trim() || !refNo.trim()) {
-      toast.error(isBn ? "শিরোনাম ও রেফারেন্স নং আবশ্যক।" : "Title and Reference No are required.");
+    if (!title.trim() || !refNo.trim() || !issueDate || !issuingAuthority.trim()) {
+      toast.error(
+        isBn
+          ? "শিরোনাম, রেফারেন্স নং, জারির তারিখ ও জারিকারী কর্তৃপক্ষ আবশ্যক।"
+          : "Title, Reference No, Issue Date, and Issuing Authority are required.",
+      );
       return;
     }
     const item: GuardFile = {
@@ -79,8 +111,8 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
       title: title.trim(),
       category,
       referenceNo: refNo.trim(),
-      issueDate: new Date().toISOString().slice(0, 10),
-      issuingAuthority: "Ministry of Public Administration",
+      issueDate,
+      issuingAuthority: issuingAuthority.trim(),
       tags: [mode],
       file: files[0]
         ? {
@@ -98,6 +130,8 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
     toast.success(isBn ? "ডকুমেন্ট লাইব্রেরিতে সংরক্ষিত হয়েছে।" : "Document added to Library.");
     setTitle("");
     setRefNo("");
+    setIssueDate("");
+    setIssuingAuthority("");
     setFiles([]);
     setUploadOpen(false);
   };
@@ -217,12 +251,15 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
               onClick: () => setViewing(g),
             }}
             secondary={{
-              label: isBn ? "গার্ড ফাইলে পিন" : "Pin to Guard File",
+              label: g.tags.includes("PINNED")
+                ? isBn
+                  ? "আনপিন"
+                  : "Unpin"
+                : isBn
+                  ? "গার্ড ফাইলে পিন"
+                  : "Pin to Guard File",
               icon: Pin,
-              onClick: () =>
-                toast.success(
-                  isBn ? "গার্ড ফাইলে পিন করা হয়েছে।" : `"${g.title}" pinned to Guard Files.`,
-                ),
+              onClick: () => handleTogglePin(g),
             }}
           />
         )}
@@ -247,16 +284,16 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  toast.success(
-                    isBn
-                      ? "গার্ড ফাইলে পিন করা হয়েছে।"
-                      : `"${viewing.title}" pinned to Guard Files.`,
-                  )
-                }
+                onClick={() => handleTogglePin(viewing)}
                 className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-glow text-primary-foreground text-xs font-bold cursor-pointer"
               >
-                {isBn ? "গার্ড ফাইলে পিন" : "Pin to Guard File"}
+                {viewing.tags.includes("PINNED")
+                  ? isBn
+                    ? "গার্ড ফাইল থেকে আনপিন"
+                    : "Unpin from Guard File"
+                  : isBn
+                    ? "গার্ড ফাইলে পিন"
+                    : "Pin to Guard File"}
               </button>
             </>
           )
@@ -339,6 +376,21 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
         <div className="space-y-4">
           <FormInput label={isBn ? "শিরোনাম" : "Title"} required value={title} onChange={(e) => setTitle(e.target.value)} />
           <FormInput label={isBn ? "রেফারেন্স নং" : "Reference No"} required value={refNo} onChange={(e) => setRefNo(e.target.value)} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormDateField
+              label={isBn ? "জারির তারিখ" : "Issue Date"}
+              required
+              value={issueDate}
+              onChange={(e) => setIssueDate(e.target.value)}
+            />
+            <FormInput
+              label={isBn ? "জারিকারী কর্তৃপক্ষ" : "Issuing Authority"}
+              required
+              value={issuingAuthority}
+              onChange={(e) => setIssuingAuthority(e.target.value)}
+              placeholder={isBn ? "যেমন: মন্ত্রিপরিষদ বিভাগ" : "e.g. Cabinet Division"}
+            />
+          </div>
           <FormSelect
             label={isBn ? "শ্রেণি" : "Category"}
             value={category}
