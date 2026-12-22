@@ -128,6 +128,14 @@ export function App() {
   };
 
   const cleanPath = currentPath.split("?")[0];
+  const isCitizenModule = cleanPath.startsWith("/citizen-services");
+  const activeModuleId = isCitizenModule ? "citizen-services" : "e-office";
+  const flattened = useMemo(
+    () => getFlattenedMenuItems(activeModuleId),
+    [activeModuleId],
+  );
+  const activeRoute = flattened.find((item) => item.to === cleanPath);
+
   if (cleanPath.startsWith("/portal")) {
     return (
       <PublicCitizenPortal
@@ -141,13 +149,6 @@ export function App() {
       />
     );
   }
-  const isCitizenModule = cleanPath.startsWith("/citizen-services");
-  const activeModuleId = isCitizenModule ? "citizen-services" : "e-office";
-  const flattened = useMemo(
-    () => getFlattenedMenuItems(activeModuleId),
-    [activeModuleId],
-  );
-  const activeRoute = flattened.find((item) => item.to === cleanPath);
 
   if (stage === "dak-track") {
     return <PublicDakTrackPage onBackToLogin={() => setStage("login")} />;
