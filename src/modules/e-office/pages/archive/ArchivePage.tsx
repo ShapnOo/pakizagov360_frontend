@@ -138,6 +138,10 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
   );
 
   const handleClassify = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল আর্কাইভ পরিবর্তন করতে পারবেন না।" : "Read-only role: Auditors cannot classify or archive files.");
+      return;
+    }
     if (!classifying) return;
     if (!retentionClass) {
       toast.error(isBn ? "সংরক্ষণ শ্রেণি নির্বাচন করুন।" : "Please select a Retention Class.");
@@ -206,6 +210,10 @@ export function ArchivePage({ mode, onNavigate }: ArchivePageProps) {
   };
 
   const handleProposeDestruction = () => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল বিনষ্টকরণ প্রস্তাব তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot propose destruction.");
+      return;
+    }
     if (!proposing) return;
     if (!approver1PostId || !approver2PostId) {
       toast.error(
