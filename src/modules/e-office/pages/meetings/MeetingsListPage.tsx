@@ -250,6 +250,12 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
       ...viewing,
       minutesHtml: minutesDraft.trim(),
       status,
+      ...(status === "APPROVED_MINUTES"
+        ? {
+            minutesApprovedByName: profile.nameEn,
+            minutesApprovedAt: new Date().toISOString(),
+          }
+        : {}),
     };
     updateMockDb((curr) => ({
       ...curr,
@@ -629,6 +635,63 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                   placeholder={isBn ? "সভার কার্যবিবরণী এখানে লিখুন..." : "Draft official meeting minutes here..."}
                   className="w-full min-h-32 p-3 rounded-lg bg-muted/25 border border-border/80 text-xs leading-relaxed outline-none focus:border-primary disabled:opacity-70"
                 />
+                {viewing.status === "APPROVED_MINUTES" && viewing.minutesApprovedByName && (
+                  <div className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-[11px] text-success font-semibold">
+                    {isBn ? "সভাপতি কর্তৃক অনুমোদিত:" : "Approved by Chair:"}{" "}
+                    <strong>{viewing.minutesApprovedByName}</strong>
+                    {viewing.minutesApprovedAt
+                      ? ` • ${viewing.minutesApprovedAt.slice(0, 16).replace("T", " ")}`
+                      : ""}
+                  </div>
+                )}
+                {/* Attendance & Quorum Tracker */}
+                <div className="rounded-lg bg-muted/20 border border-border/75 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[10.5px] font-bold">
+                    <span className="uppercase tracking-wider text-muted-foreground">
+                      {isBn ? "উপস্থিতি ও কোরাম" : "Attendance & Quorum"}
+                    </span>
+                    <span className="text-primary tabular-nums">
+                      {viewing.presentPostIds.length} / {viewing.attendeePostIds.length}{" "}
+                      {isBn ? "জন উপস্থিত" : "present"}
+                      {viewing.attendeePostIds.length > 0 &&
+                        viewing.presentPostIds.length * 2 >= viewing.attendeePostIds.length && (
+                          <span className="ml-1.5 text-success">• {isBn ? "কোরাম পূর্ণ" : "Quorum Met"}</span>
+                        )}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {viewing.attendeePostIds.map((pid) => {
+                      const holder = findPostHolder(pid);
+                      const present = viewing.presentPostIds.includes(pid);
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          disabled={viewing.status === "APPROVED_MINUTES" || activeRole === "AUD"}
+                          onClick={() => {
+                            const nextPresent = present
+                              ? viewing.presentPostIds.filter((x) => x !== pid)
+                              : [...viewing.presentPostIds, pid];
+                            const nextMtg = { ...viewing, presentPostIds: nextPresent };
+                            updateMockDb((curr) => ({
+                              ...curr,
+                              meetings: curr.meetings.map((m) => (m.id === viewing.id ? nextMtg : m)),
+                            }));
+                            setViewing(nextMtg);
+                          }}
+                          className={`px-2.5 py-1 rounded-full border text-[10.5px] font-semibold cursor-pointer transition-colors disabled:opacity-60 ${
+                            present
+                              ? "bg-success/15 border-success/35 text-success"
+                              : "bg-card border-border text-muted-foreground"
+                          }`}
+                        >
+                          {present ? "✓ " : "○ "}
+                          {holder ? (isBn ? holder.nameBn : holder.nameEn) : pid}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 {viewing.status !== "APPROVED_MINUTES" && (
                   <div className="flex justify-end gap-2">
                     <button
