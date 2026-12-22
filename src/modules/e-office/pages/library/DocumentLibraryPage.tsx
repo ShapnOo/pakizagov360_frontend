@@ -151,11 +151,15 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
           { label: isBn ? meta.bn : meta.en },
         ]}
         statPills={[{ label: isBn ? "মোট" : "Total", value: filteredRows.length, tone: "primary" }]}
-        primaryAction={{
-          label: isBn ? "আপলোড" : "Upload Document",
-          icon: Plus,
-          onClick: () => setUploadOpen(true),
-        }}
+        primaryAction={
+          activeRole !== "AUD"
+            ? {
+                label: isBn ? "আপলোড" : "Upload Document",
+                icon: Plus,
+                onClick: () => setUploadOpen(true),
+              }
+            : undefined
+        }
       />
 
       <AdvancedFilterCard
