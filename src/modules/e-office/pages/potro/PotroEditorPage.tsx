@@ -65,8 +65,11 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   }, [queryParams]);
 
   const initialNothiId = existing?.nothiId || queryParams.get("nothiId") || "";
+  const isReadOnlyRole = activeRole === "AUD";
   const isLockedIssued =
-    existing?.status === "ISSUED" || existing?.status === "APPROVED_AWAITING_JARI";
+    isReadOnlyRole ||
+    existing?.status === "ISSUED" ||
+    existing?.status === "APPROVED_AWAITING_JARI";
 
   const [nothiId, setNothiId] = useState(initialNothiId);
   const [potroType, setPotroType] = useState<PotroType>(
@@ -78,7 +81,15 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
     if (typeof window === "undefined" || isLockedIssued) return null;
     try {
       const raw = sessionStorage.getItem(draftStorageKey);
-      return raw ? (JSON.parse(raw) as { subject?: string; referenceText?: string; bodyText?: string }) : null;
+      return raw
+        ? (JSON.parse(raw) as {
+            subject?: string;
+            referenceText?: string;
+            bodyText?: string;
+            signatoryPostId?: string;
+            recipientsTo?: PotroRecipient[];
+          })
+        : null;
     } catch {
       return null;
     }
@@ -97,21 +108,24 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
       "",
   );
 
-  useEffect(() => {
-    if (typeof window === "undefined" || isLockedIssued) return;
-    if (subject || referenceText || bodyText) {
-      sessionStorage.setItem(
-        draftStorageKey,
-        JSON.stringify({ subject, referenceText, bodyText }),
-      );
-    }
-  }, [bodyText, draftStorageKey, isLockedIssued, referenceText, subject]);
-  const [signatoryPostId, setSignatoryPostId] = useState(existing?.signatoryPostId || "");
+  const [signatoryPostId, setSignatoryPostId] = useState(
+    savedDraft?.signatoryPostId || existing?.signatoryPostId || "",
+  );
   const [approverPostId, setApproverPostId] = useState(existing?.approverPostId || "");
   const [expectedReplyDate, setExpectedReplyDate] = useState(existing?.expectedReplyDate || "");
   const [recipientsTo, setRecipientsTo] = useState<PotroRecipient[]>(
-    existing?.recipientsTo || [],
+    savedDraft?.recipientsTo || existing?.recipientsTo || [],
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || isLockedIssued) return;
+    if (subject || referenceText || bodyText || signatoryPostId || recipientsTo.length > 0) {
+      sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ subject, referenceText, bodyText, signatoryPostId, recipientsTo }),
+      );
+    }
+  }, [bodyText, draftStorageKey, isLockedIssued, recipientsTo, referenceText, signatoryPostId, subject]);
   const [recipientsCc, setRecipientsCc] = useState<PotroRecipient[]>(existing?.recipientsCc || []);
   const [recName, setRecName] = useState("");
   const [recOrg, setRecOrg] = useState("");
@@ -144,6 +158,17 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   const matchedChain = resolveApprovalChain(db.approvalChains, "POTRO", linkedNothi?.priority);
   const chainApprover = getApproverChainStep(matchedChain?.steps);
   const signatory = findPostHolder(signatoryPostId);
+
+  useEffect(() => {
+    if (
+      !existing &&
+      !approverPostId &&
+      chainApprover?.postId &&
+      chainApprover.postId !== profile.postId
+    ) {
+      setApproverPostId(chainApprover.postId);
+    }
+  }, [approverPostId, chainApprover?.postId, existing, profile.postId]);
   const actor =
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -366,9 +391,13 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
           >
             {isLockedIssued && (
               <div className="md:col-span-2 rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs font-semibold text-foreground">
-                {isBn
-                  ? "এই পত্রটি ইতোমধ্যে জারি করা হয়েছে (অপরিবর্তনীয়)।"
-                  : "This letter has already been issued (Smarok assigned) and is locked as read-only."}
+                {isReadOnlyRole
+                  ? isBn
+                    ? "শুধু পাঠযোগ্য মোড: Viewer / Auditor রোল পত্র সম্পাদনা বা সংরক্ষণ করতে পারবেন না।"
+                    : "Read-Only Mode: Viewer / Auditor role cannot create, edit, or submit official letters."
+                  : isBn
+                    ? "এই পত্রটি ইতোমধ্যে জারি করা হয়েছে (অপরিবর্তনীয়)।"
+                    : "This letter has already been issued (Smarok assigned) and is locked as read-only."}
               </div>
             )}
             <FormSelect
@@ -605,8 +634,8 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               </div>
               <div className="text-[11px] font-semibold text-slate-600">
                 {docLang === "bn"
-                  ? "জনপ্রশাসন মন্ত্রণালয় • প্রশাসন-১ শাখা"
-                  : "Ministry of Public Administration • Administration-1 Section"}
+                  ? `${db.letterhead?.ministryBn || "জনপ্রশাসন মন্ত্রণালয়"} • ${db.letterhead?.wingBn || "প্রশাসন-১ শাখা"}`
+                  : `${db.letterhead?.ministryEn || "Ministry of Public Administration"} • ${db.letterhead?.wingEn || "Administration-1 Section"}`}
               </div>
             </div>
 
@@ -623,11 +652,31 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               </div>
             </div>
 
+            {recipientsTo.length > 0 && (
+              <div className="text-[10.5px] text-slate-700 space-y-0.5 pt-1">
+                <div className="font-bold text-slate-900">
+                  {docLang === "bn" ? "প্রাপক:" : "To:"}
+                </div>
+                {recipientsTo.map((r) => (
+                  <div key={r.id}>
+                    {r.name}
+                    {r.organization ? `, ${r.organization}` : ""}
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="space-y-1">
               <div>
                 <strong>{docLang === "bn" ? "বিষয়:" : "Subject:"}</strong>{" "}
                 <span className="font-semibold">{subject || "Official Letter Subject"}</span>
               </div>
+              {existing?.attachmentIds && existing.attachmentIds.length > 0 && (
+                <div className="text-[10.5px] text-slate-600">
+                  <strong>{docLang === "bn" ? "সংযুক্তি:" : "Enclosure:"}</strong>{" "}
+                  {existing.attachmentIds.length} {docLang === "bn" ? "টি" : "file(s)"}
+                </div>
+              )}
               {referenceText && (
                 <div>
                   <strong>{docLang === "bn" ? "সূত্র:" : "Reference:"}</strong> {referenceText}
