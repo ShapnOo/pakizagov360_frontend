@@ -15,6 +15,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
+import { isNothiMaskedForUser } from "@/modules/e-office/utils/delegation";
 import type { PotroItem, PotroType } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -156,12 +157,25 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
       key: "subject",
       label: isBn ? "বিষয়" : "Subject",
       sortable: true,
-      accessor: (p) => p.subject,
-      render: (p) => (
-        <span className="font-bold text-foreground block max-w-[300px] truncate">
-          {p.subject}
-        </span>
-      ),
+      accessor: (p) => {
+        const linked = db.nothis.find((n) => n.id === p.nothiId);
+        return isNothiMaskedForUser(linked, db.daks, activeRole, profile.postId)
+          ? "Confidential Order"
+          : p.subject;
+      },
+      render: (p) => {
+        const linked = db.nothis.find((n) => n.id === p.nothiId);
+        const masked = isNothiMaskedForUser(linked, db.daks, activeRole, profile.postId);
+        return (
+          <span className={`font-bold block max-w-[300px] truncate ${masked ? "italic text-amber-700 dark:text-warning" : "text-foreground"}`}>
+            {masked
+              ? isBn
+                ? "গোপনীয় আদেশ / পরিপত্র"
+                : "Confidential Order / Circular"
+              : p.subject}
+          </span>
+        );
+      },
     },
     {
       key: "issueDate",
