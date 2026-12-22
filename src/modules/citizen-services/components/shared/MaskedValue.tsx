@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { maskEmail, maskNid, maskPhone } from "../../utils/maskPii";
+import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
+import { useAppStore } from "@/stores/useAppStore";
 
 interface MaskedValueProps {
   value?: string;
@@ -16,6 +18,7 @@ export function MaskedValue({
   onReveal,
 }: MaskedValueProps) {
   const [revealed, setRevealed] = useState(false);
+  const { activeRole } = useAppStore();
 
   if (!value) return <span className="text-muted-foreground">—</span>;
 
@@ -30,7 +33,19 @@ export function MaskedValue({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (!revealed) onReveal?.();
+            if (!revealed) {
+              updateCspDb((curr) =>
+                appendCspAuditLog(curr, {
+                  actorName: activeRole,
+                  actorRole: activeRole,
+                  action: "PII_REVEALED",
+                  entityType: kind,
+                  entityRef: masked,
+                  summary: `Revealed masked ${kind} value (${masked}).`,
+                }),
+              );
+              onReveal?.();
+            }
             setRevealed((v) => !v);
           }}
           className="text-muted-foreground hover:text-primary cursor-pointer"
