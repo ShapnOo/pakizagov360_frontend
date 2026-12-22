@@ -21,6 +21,7 @@ import { DataTableRowActions } from "@/components/shared/data-table/DataTableRow
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { POTRO_TYPE_OPTIONS } from "@/modules/e-office/constants/eOfficeConstants";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
@@ -342,6 +343,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       status: "DRAFT",
       version: 1,
       remindersSent: 0,
+      reminderSourcePotroId: potro.id,
       readByPostIds: [],
       dispatchLogs: [],
       createdByPostId: actor.postId,
@@ -352,12 +354,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
       appendAuditLog(
         {
           ...curr,
-          potros: [
-            reminderDraft,
-            ...curr.potros.map((p) =>
-              p.id === potro.id ? { ...p, remindersSent: nextCount } : p,
-            ),
-          ],
+          potros: [reminderDraft, ...curr.potros],
         },
         {
           actorUserId: actor.userId,
@@ -367,14 +364,14 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
           action: "POTRO_REMINDER_CREATED",
           entityType: "POTRO",
           entityRef: potro.smarokNo || potro.nothiNo,
-          summary: `Created Reminder-${nextCount} draft referencing ${potro.smarokNo || potro.nothiNo}.`,
+          summary: `Created Reminder-${nextCount} draft referencing ${potro.smarokNo || potro.nothiNo}. Count updates upon Jari.`,
         },
       ),
     );
     toast.success(
       isBn
-        ? `তাগিদপত্র #${nextCount} খসড়া তৈরি হয়েছে — এডিটরে খোলা হচ্ছে।`
-        : `Reminder #${nextCount} draft created — opening editor.`,
+        ? `তাগিদপত্র #${nextCount} খসড়া তৈরি হয়েছে — জারি হলে গণনা বাড়বে।`
+        : `Reminder #${nextCount} draft created — counter increments upon Jari.`,
     );
     onNavigate(`/e-office/potro/${reminderId}`);
   };
@@ -720,7 +717,14 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                 />
               </div>
             )}
-            <div className="rounded-xl bg-white text-slate-900 border border-slate-200 p-7 shadow-sm space-y-5 text-xs">
+            <div className="a4-printable rounded-xl bg-white text-slate-900 border border-slate-200 p-7 shadow-sm space-y-5 text-xs">
+            {viewingPotro.status !== "ISSUED" && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-widest text-amber-900">
+                {viewingPotro.language === "bn"
+                  ? "খসড়া — এখনো জারি করা হয়নি"
+                  : `DRAFT • ${viewingPotro.status.replace(/_/g, " ")} — NOT YET ISSUED`}
+              </div>
+            )}
             <div className="text-center space-y-1 border-b border-slate-200 pb-4">
               <img
                 src="/images/bangladesh-gov-logo.png"
@@ -734,8 +738,8 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
               </div>
               <div className="text-[11px] font-semibold text-slate-600">
                 {viewingPotro.language === "bn"
-                  ? "জনপ্রশাসন মন্ত্রণালয়"
-                  : "Ministry of Public Administration"}
+                  ? `${db.letterhead?.ministryBn || "জনপ্রশাসন মন্ত্রণালয়"} • ${db.letterhead?.wingBn || "প্রশাসন-১ শাখা"}`
+                  : `${db.letterhead?.ministryEn || "Ministry of Public Administration"} • ${db.letterhead?.wingEn || "Administration-1 Section"}`}
               </div>
             </div>
 
@@ -808,6 +812,7 @@ export function PotroListPage({ mode, onNavigate }: PotroListPageProps) {
                 ))}
               </div>
             )}
+            <PrintMetaFooter classification={viewingPotro.status} />
           </div>
           </div>
         )}
