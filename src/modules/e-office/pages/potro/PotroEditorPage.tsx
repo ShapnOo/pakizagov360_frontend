@@ -7,6 +7,7 @@ import { FormInput } from "@/components/shared/form/FormInput";
 import { FormRadioGroup } from "@/components/shared/form/FormRadioGroup";
 import { FormDateField } from "@/components/shared/form/FormDateField";
 import { ConfirmDialog } from "@/components/shared/feedback/ConfirmDialog";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { toBanglaDate } from "@/lib/formatters/banglaDate";
 import { POTRO_TYPE_OPTIONS } from "@/modules/e-office/constants/eOfficeConstants";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
@@ -58,7 +59,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
       return {
         potroType: "OFFICIAL_LETTER" as PotroType,
         subject: "Official Correspondence",
-        body: "With reference to the subject mentioned above, I am directed to inform you that necessary approval has been accorded as per rules.",
+        body: "With reference to the subject mentioned above, the matter is submitted herewith for kind consideration and necessary action as per rules.",
       };
     }
     return null;
@@ -384,7 +385,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
 
       {/* Editor (7) + Live A4 Letterhead Preview (5) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <div className="xl:col-span-7 space-y-4">
+        <div data-print-hide className="xl:col-span-7 space-y-4">
           <FormSectionCard
             stepNumber={1}
             title={isBn ? "পত্রের তথ্য ও ধরন" : "Letter Metadata & Classification"}
@@ -474,10 +475,12 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               disabled={isLockedIssued}
               value={signatoryPostId}
               onChange={(e) => setSignatoryPostId(e.target.value)}
-              options={db.postHolders.map((p) => ({
-                value: p.postId,
-                label: `${p.nameEn} (${p.designationEn})`,
-              }))}
+              options={db.postHolders
+                .filter((p) => p.role !== "REG" && p.role !== "AUD")
+                .map((p) => ({
+                  value: p.postId,
+                  label: `${p.nameEn} (${p.designationEn})`,
+                }))}
             />
             <FormSelect
               label={
@@ -494,7 +497,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               value={approverPostId}
               onChange={(e) => setApproverPostId(e.target.value)}
               options={db.postHolders
-                .filter((p) => p.postId !== actor.postId)
+                .filter((p) => p.postId !== actor.postId && p.role !== "REG" && p.role !== "AUD")
                 .map((p) => ({
                   value: p.postId,
                   label: `${p.nameEn} (${p.designationEn})${
@@ -620,7 +623,14 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
 
         {/* Right 5 Cols: Live A4 Government Letterhead Preview */}
         <aside className="xl:col-span-5 xl:sticky xl:top-20">
-          <div className="rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-md p-6 sm:p-8 space-y-5 text-[11.5px] min-h-[600px] flex flex-col">
+          <div className="a4-printable rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-md p-6 sm:p-8 space-y-5 text-[11.5px] min-h-[600px] flex flex-col">
+            {existing?.status !== "ISSUED" && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-widest text-amber-900">
+                {docLang === "bn"
+                  ? "খসড়া — এখনো জারি করা হয়নি"
+                  : `DRAFT • ${(existing?.status || "DRAFT").replace(/_/g, " ")} — NOT YET ISSUED`}
+              </div>
+            )}
             <div className="text-center space-y-1 border-b border-slate-200 pb-4">
               <img
                 src="/images/bangladesh-gov-logo.png"
@@ -647,8 +657,8 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
                 </span>
               </div>
               <div className="text-right tabular-nums">
-                {docLang === "bn" && <div>{toBanglaDate(todayIso)}</div>}
-                <div>{todayIso}</div>
+                {docLang === "bn" && <div>{existing?.issueDateBangla || toBanglaDate(existing?.issueDateIso || todayIso)}</div>}
+                <div>{existing?.issueDateIso || todayIso}</div>
               </div>
             </div>
 
@@ -711,6 +721,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
                 </ol>
               </div>
             )}
+            <PrintMetaFooter classification={existing?.status || "DRAFT"} />
           </div>
         </aside>
       </div>
