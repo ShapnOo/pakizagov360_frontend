@@ -211,6 +211,24 @@ export function transitionApplication(params: {
             ],
           };
         }),
+        commLogs:
+          params.toStatus === "QUERY_SENT" ||
+          params.toStatus === "APPROVED" ||
+          params.toStatus === "REJECTED"
+            ? [
+                {
+                  id: `cl-${Date.now()}`,
+                  timestamp: now,
+                  trackingNo: target.trackingNo,
+                  recipient: target.applicantMobile,
+                  channel: "SMS" as const,
+                  event: params.toStatus,
+                  messagePreview: `Status update for ${target.trackingNo}: ${params.toStatus.replace(/_/g, " ")}. ${params.remark.slice(0, 60)}`,
+                  status: "SENT" as const,
+                },
+                ...curr.commLogs,
+              ]
+            : curr.commLogs,
       },
       {
         actorName: params.actorName,
@@ -361,6 +379,19 @@ export function recordMockPayment(params: {
             ],
           };
         }),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: pay.trackingNo,
+            recipient: params.payerMobile || "CITIZEN",
+            channel: "SMS" as const,
+            event: "PAYMENT_RECEIVED",
+            messagePreview: `Payment of BDT ${pay.totalAmount} received for ${pay.trackingNo} via ${params.method} (${pay.receiptNo}).`,
+            status: "DELIVERED" as const,
+          },
+          ...curr.commLogs,
+        ],
       },
       {
         actorName: params.actorName,
