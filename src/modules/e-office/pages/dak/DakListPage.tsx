@@ -231,6 +231,28 @@ export function DakListPage({ mode, onNavigate }: DakListPageProps) {
       accessor: (d) => d.status,
       render: (d) => <StatusPill status={d.status} language={language} />,
     },
+    ...(mode === "CLOSED"
+      ? [
+          {
+            key: "closeReason",
+            label: isBn ? "বন্ধের কারণ" : "Close Reason",
+            accessor: (d: DakItem) => d.closeReason || "—",
+            render: (d: DakItem) => (
+              <div className="max-w-[200px]">
+                <div className="text-xs font-medium text-foreground truncate">
+                  {d.closeReason || "—"}
+                </div>
+                {d.closedByName && (
+                  <div className="text-[10px] text-muted-foreground">
+                    {d.closedByName}
+                    {d.closedAt ? ` • ${d.closedAt.slice(0, 10)}` : ""}
+                  </div>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const meta = MODE_META[mode];
