@@ -778,40 +778,74 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
           </div>
         }
       >
-        {viewCert && (
-          <div className="printable-a4 space-y-5 border-2 border-primary/25 rounded-xl p-6 bg-background">
-            <div className="text-center border-b border-border pb-4 space-y-1">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-primary">
-                Digital Certificate • Verified Record
+        {viewCert && (() => {
+          const linkedApp = db.applications.find((a) => a.id === viewCert.applicationId);
+          const linkedSrv = db.services.find((s) => s.id === viewCert.serviceId);
+          const effStatus = effectiveCertStatus(viewCert);
+          return (
+            <div className="printable-a4 space-y-5 border-2 border-primary/25 rounded-xl p-6 bg-background">
+              <div className="text-center border-b border-border pb-4 space-y-1">
+                <img
+                  src="/images/bangladesh-gov-logo.png"
+                  alt="Government of Bangladesh"
+                  className="size-12 mx-auto object-contain mb-1"
+                />
+                <div className="text-[11px] font-bold uppercase tracking-widest text-primary">
+                  Government of the People&apos;s Republic of Bangladesh • Digital Certificate
+                </div>
+                <h2 className="text-lg font-extrabold text-foreground">
+                  {isBn ? viewCert.serviceNameBn : viewCert.serviceNameEn}
+                </h2>
+                <div className="text-xs text-muted-foreground font-mono">
+                  {viewCert.certificateNo} • Tracking: {viewCert.trackingNo} • Status: <strong>{effStatus}</strong>
+                </div>
               </div>
-              <h2 className="text-lg font-extrabold text-foreground">
-                {isBn ? viewCert.serviceNameBn : viewCert.serviceNameEn}
-              </h2>
-              <div className="text-xs text-muted-foreground font-mono">
-                {viewCert.certificateNo} • Tracking: {viewCert.trackingNo}
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div>
-                <span className="text-muted-foreground">Certificate Holder</span>
-                <div className="font-extrabold text-sm text-foreground mt-0.5">
-                  {viewCert.holderName}
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="text-muted-foreground">Certificate Holder</span>
+                  <div className="font-extrabold text-sm text-foreground mt-0.5">
+                    {viewCert.holderName}
+                  </div>
+                  <div className="text-muted-foreground mt-0.5">
+                    NID: <MaskedValue value={viewCert.holderNid} kind="NID" />
+                  </div>
                 </div>
-                <div className="text-muted-foreground mt-0.5">
-                  NID: <MaskedValue value={viewCert.holderNid} kind="NID" />
+                <div className="text-right">
+                  <span className="text-muted-foreground">Issue Date (Dual)</span>
+                  <div className="font-bold text-foreground mt-0.5 tabular-nums">
+                    {viewCert.issueDateIso}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {viewCert.issueDateBangla}
+                  </div>
+                  {viewCert.expiryDateIso && (
+                    <div className="text-[11px] font-semibold text-primary mt-1">
+                      Valid Until: {viewCert.expiryDateIso}
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="text-right">
-                <span className="text-muted-foreground">Issue Date (Dual)</span>
-                <div className="font-bold text-foreground mt-0.5 tabular-nums">
-                  {viewCert.issueDateIso}
+
+              {linkedApp && Object.keys(linkedApp.formValues).length > 0 && (
+                <div className="rounded-lg bg-muted/25 border border-border/70 p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                  {Object.entries(linkedApp.formValues).slice(0, 6).map(([k, v]) => {
+                    const f = linkedSrv?.customFields.find((cf) => cf.key === k);
+                    return (
+                      <div key={k}>
+                        <span className="text-muted-foreground block">{f ? (isBn ? f.labelBn : f.labelEn) : k}</span>
+                        <strong className="text-foreground">{typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)}</strong>
+                      </div>
+                    );
+                  })}
                 </div>
-                <div className="text-muted-foreground">
-                  {viewCert.issueDateBangla}
+              )}
+
+              {linkedApp?.approvalConditions && (
+                <div className="text-[11px] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
+                  <strong>Conditions:</strong> {linkedApp.approvalConditions}
                 </div>
-              </div>
-            </div>
+              )}
 
             <div className="flex flex-wrap items-end justify-between gap-4 pt-6 border-t border-border">
               <div className="flex items-center gap-3">
@@ -835,9 +869,10 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
               </div>
             </div>
 
-            <PrintMetaFooter classification={viewCert.status} />
-          </div>
-        )}
+              <PrintMetaFooter classification={effStatus} />
+            </div>
+          );
+        })()}
       </ViewModal>
 
       {/* --- Revoke Certificate Modal --- */}
