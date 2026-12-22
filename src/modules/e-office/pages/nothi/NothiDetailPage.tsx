@@ -94,6 +94,7 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     return sessionStorage.getItem(`gov360_note_draft_${nothiId}`) || "";
   });
   const [flagRefs, setFlagRefs] = useState<string[]>([]);
+  const [noteFiles, setNoteFiles] = useState<File[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -333,12 +334,22 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
     try {
       const targetPost = action === "FORWARD" ? findPostHolder(toPostId) : undefined;
       const finalContent = trimmed;
+      const noteAttachments = noteFiles.map((f, i) => ({
+        id: `natt-${Date.now()}-${i}`,
+        name: f.name,
+        mimeType: f.type || "application/octet-stream",
+        sizeBytes: f.size,
+        url: "#mock-pdf",
+        uploadedByPostId: actor.postId,
+        uploadedAt: new Date().toISOString(),
+      }));
       const res = await addNoteAndActOnNothi({
         nothiId: nothi.id,
         contentHtml: finalContent,
         flagRefs,
         action,
         actor,
+        attachments: noteAttachments,
         toPost: targetPost,
         decisionReason: isOffChainForward
           ? `[CHAIN OVERRIDE] ${overrideReason.trim()}`
@@ -365,6 +376,7 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
       if (typeof window !== "undefined") sessionStorage.removeItem(noteDraftKey);
       setOverrideReason("");
       setFlagRefs([]);
+      setNoteFiles([]);
     } finally {
       setSubmitting(false);
     }
@@ -697,6 +709,19 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                           {note.decisionReason}
                         </div>
                       )}
+                      {note.attachments && note.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {note.attachments.map((att) => (
+                            <span
+                              key={att.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-muted border border-border text-[10px] font-semibold text-foreground"
+                            >
+                              <Paperclip className="size-2.5 text-primary" />
+                              {att.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-1.5">
@@ -900,6 +925,44 @@ export function NothiDetailPage({ nothiId, onNavigate }: NothiDetailPageProps) {
                   className="w-full h-9 px-3 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs font-medium text-foreground outline-none focus:border-amber-600"
                 />
               )}
+
+              {/* Optional Note Attachment Picker */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border bg-card hover:bg-muted font-semibold text-foreground cursor-pointer transition-colors">
+                  <Paperclip className="size-3.5 text-primary" />
+                  <span>{isBn ? "সংযুক্তি যোগ করুন (ঐচ্ছিক)" : "Attach File (Optional)"}</span>
+                  <input
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      const picked = Array.from(e.target.files || []);
+                      if (picked.length > 0) setNoteFiles((prev) => [...prev, ...picked]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {noteFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {noteFiles.map((f, idx) => (
+                      <span
+                        key={`${f.name}-${idx}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold"
+                      >
+                        {f.name}
+                        <button
+                          type="button"
+                          onClick={() => setNoteFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          className="hover:text-destructive cursor-pointer ml-0.5"
+                          aria-label={`Remove ${f.name}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* Bottom Action Bar — single clean row */}
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 justify-end">
