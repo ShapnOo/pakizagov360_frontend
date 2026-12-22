@@ -54,6 +54,10 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
   }, [rows, filters]);
 
   const handleMarkRead = (potro: PotroItem) => {
+    if (activeRole === "AUD") {
+      toast.error(isBn ? "Viewer / Auditor রোল পঠিত চিহ্নিত করতে পারবেন না।" : "Read-only role: Auditors cannot modify read receipts.");
+      return;
+    }
     if (potro.readByPostIds.includes(profile.postId)) return;
     updateMockDb((curr) => ({
       ...curr,
