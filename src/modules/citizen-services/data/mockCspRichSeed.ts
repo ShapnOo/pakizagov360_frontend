@@ -237,8 +237,69 @@ export function enrichCspSeedDb(base: CspMockDb): CspMockDb {
     });
   }
 
+  const enrichedServices = base.services.map((srv) => {
+    const existingKeys = new Set(srv.customFields.map((f) => f.key));
+    const addMissing = (defs: typeof srv.customFields) => [
+      ...srv.customFields,
+      ...defs.filter((d) => !existingKeys.has(d.key)),
+    ];
+    const idOrCode = `${srv.id} ${srv.code}`.toLowerCase();
+    if (idOrCode.includes("trade")) {
+      return {
+        ...srv,
+        customFields: addMissing([
+          { id: "cf-trd-btype", key: "businessType", labelEn: "Business Type", labelBn: "ব্যবসার ধরন", type: "select", required: true, options: [{ value: "PROPRIETORSHIP", labelEn: "Proprietorship", labelBn: "একক মালিকানা" }, { value: "PARTNERSHIP", labelEn: "Partnership", labelBn: "অংশীদারি" }, { value: "LIMITED", labelEn: "Limited Company", labelBn: "লিমিটেড কোম্পানি" }] },
+          { id: "cf-trd-baddr", key: "businessAddress", labelEn: "Business Address", labelBn: "ব্যবসা প্রতিষ্ঠানের ঠিকানা", type: "textarea", required: true },
+          { id: "cf-trd-bin", key: "binNumber", labelEn: "BIN / TIN Number", labelBn: "বিআইএন / টিআইএন নম্বর", type: "text", required: false },
+          { id: "cf-trd-prev", key: "prevLicenceNo", labelEn: "Previous Licence No (if renewal)", labelBn: "পূর্ববর্তী লাইসেন্স নম্বর (নবায়নের ক্ষেত্রে)", type: "text", required: false },
+          { id: "cf-trd-cap", key: "capitalAmount", labelEn: "Paid-up Capital (BDT)", labelBn: "বিনিয়োগকৃত মূলধন (টাকা)", type: "number", required: true },
+          { id: "cf-trd-sign", key: "signboardSqft", labelEn: "Signboard Size (sq ft)", labelBn: "সাইনবোর্ডের আয়তন (বর্গফুট)", type: "number", required: false },
+        ]),
+      };
+    }
+    if (idOrCode.includes("water")) {
+      return {
+        ...srv,
+        customFields: addMissing([
+          { id: "cf-wtr-ctype", key: "connectionType", labelEn: "Connection Type", labelBn: "সংযোগের ধরন", type: "select", required: true, options: [{ value: "NEW", labelEn: "New Connection", labelBn: "নতুন সংযোগ" }, { value: "TRANSFER", labelEn: "Ownership Transfer", labelBn: "মালিকানা পরিবর্তন" }] },
+          { id: "cf-wtr-owner", key: "ownerName", labelEn: "Property Owner Name", labelBn: "বাড়ির মালিকের নাম", type: "text", required: true },
+          { id: "cf-wtr-sew", key: "sewerageIncluded", labelEn: "Include Sewerage Line", labelBn: "পয়োনিষ্কাশন লাইন সংযুক্ত", type: "checkbox", required: false },
+          { id: "cf-wtr-pipe", key: "pipeSize", labelEn: "Pipe Diameter", labelBn: "পাইপের ব্যাস", type: "select", required: true, options: [{ value: "0.75", labelEn: '0.75 inch', labelBn: '০.৭৫ ইঞ্চি' }, { value: "1", labelEn: '1.0 inch', labelBn: '১.০ ইঞ্চি' }, { value: "1.5", labelEn: '1.5 inch', labelBn: '১.৫ ইঞ্চি' }] },
+          { id: "cf-wtr-hold", key: "holdingNo", labelEn: "Holding Number", labelBn: "হোল্ডিং নম্বর", type: "text", required: true },
+          { id: "cf-wtr-floor", key: "floorCount", labelEn: "Number of Floors", labelBn: "ভবনের তলা সংখ্যা", type: "number", required: true },
+        ]),
+      };
+    }
+    if (idOrCode.includes("cert")) {
+      return {
+        ...srv,
+        customFields: addMissing([
+          { id: "cf-crt-subj", key: "subjectName", labelEn: "Subject / Person Name", labelBn: "ব্যক্তির পূর্ণ নাম", type: "text", required: true },
+          { id: "cf-crt-dob", key: "subjectDob", labelEn: "Date of Birth", labelBn: "জন্ম তারিখ", type: "date", required: true },
+          { id: "cf-crt-father", key: "fatherName", labelEn: "Father's Name", labelBn: "পিতার নাম", type: "text", required: true },
+          { id: "cf-crt-mother", key: "motherName", labelEn: "Mother's Name", labelBn: "মাতার নাম", type: "text", required: true },
+          { id: "cf-crt-paddr", key: "permanentAddress", labelEn: "Permanent Address", labelBn: "স্থায়ী ঠিকানা", type: "textarea", required: true },
+          { id: "cf-crt-fam", key: "familyMembers", labelEn: "Family Member List", labelBn: "পরিবারের সদস্যদের তালিকা", type: "textarea", required: false },
+        ]),
+      };
+    }
+    if (idOrCode.includes("noc")) {
+      return {
+        ...srv,
+        customFields: addMissing([
+          { id: "cf-noc-loc", key: "exactLocation", labelEn: "Exact Location / Plot", labelBn: "সঠিক অবস্থান / প্লট নম্বর", type: "text", required: true },
+          { id: "cf-noc-desc", key: "detailedDescription", labelEn: "Detailed Description", labelBn: "বিস্তারিত বিবরণ", type: "textarea", required: true },
+          { id: "cf-noc-area", key: "areaSize", labelEn: "Land / Premises Area", labelBn: "জমি বা স্থাপনার আয়তন", type: "text", required: false },
+          { id: "cf-noc-land", key: "adjacentLandmark", labelEn: "Adjacent Landmark", labelBn: "নিকটস্থ পরিচিত স্থান", type: "text", required: false },
+        ]),
+      };
+    }
+    return srv;
+  });
+
   return {
     ...base,
+    services: enrichedServices,
     citizens,
     certificates: [...base.certificates, ...extraCerts],
     payments: [...base.payments, ...extraPayments],
