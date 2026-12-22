@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Printer, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import {
@@ -50,6 +50,25 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
   const [fieldKey, setFieldKey] = useState("");
   const [fieldType, setFieldType] = useState<DynamicFieldDef["type"]>("text");
   const [fieldRequired, setFieldRequired] = useState(true);
+  const [fieldOptionsRaw, setFieldOptionsRaw] = useState("");
+  // Phase 9: Create Service, Category & Checklist modal states
+  const [addServiceOpen, setAddServiceOpen] = useState(false);
+  const [srvCode, setSrvCode] = useState("");
+  const [srvNameEn, setSrvNameEn] = useState("");
+  const [srvNameBn, setSrvNameBn] = useState("");
+  const [srvCategoryId, setSrvCategoryId] = useState(db.categories[0]?.id || "");
+  const [srvSla, setSrvSla] = useState("7");
+  const [srvBaseFee, setSrvBaseFee] = useState("500");
+  const [srvVat, setSrvVat] = useState("15");
+  const [srvTiming, setSrvTiming] = useState<ServiceDefinition["paymentTiming"]>("AT_APPLICATION");
+  const [addCatOpen, setAddCatOpen] = useState(false);
+  const [catCode, setCatCode] = useState("");
+  const [catNameEn, setCatNameEn] = useState("");
+  const [catNameBn, setCatNameBn] = useState("");
+  const [addCheckOpen, setAddCheckOpen] = useState(false);
+  const [checkNameEn, setCheckNameEn] = useState("");
+  const [checkNameBn, setCheckNameBn] = useState("");
+  const [checkRequired, setCheckRequired] = useState(true);
 
   const selectedService = db.services.find((s) => s.id === selectedServiceId) || db.services[0];
   const meta = META[mode];
@@ -60,6 +79,18 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       toast.error("Field label and key are required.");
       return;
     }
+    const options =
+      fieldType === "select"
+        ? fieldOptionsRaw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((label) => ({
+              value: label.toUpperCase().replace(/\s+/g, "_"),
+              labelEn: label,
+              labelBn: label,
+            }))
+        : undefined;
     const newField: DynamicFieldDef = {
       id: `cf-${Date.now()}`,
       key: fieldKey.trim().replace(/\s+/g, "_"),
@@ -67,6 +98,7 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       labelBn: fieldLabelBn.trim() || fieldLabelEn.trim(),
       type: fieldType,
       required: fieldRequired,
+      options,
     };
     updateCspDb((curr) => ({
       ...curr,
@@ -80,7 +112,142 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
     setFieldLabelEn("");
     setFieldLabelBn("");
     setFieldKey("");
+    setFieldOptionsRaw("");
     setAddFieldOpen(false);
+  };
+
+  const handleMoveField = (idx: number, dir: -1 | 1) => {
+    if (!canEdit || !selectedService) return;
+    const target = idx + dir;
+    if (target < 0 || target >= selectedService.customFields.length) return;
+    updateCspDb((curr) => ({
+      ...curr,
+      services: curr.services.map((s) => {
+        if (s.id !== selectedService.id) return s;
+        const copy = [...s.customFields];
+        const [item] = copy.splice(idx, 1);
+        copy.splice(target, 0, item);
+        return { ...s, customFields: copy };
+      }),
+    }));
+  };
+
+  const handleAddService = () => {
+    if (!canEdit) return;
+    if (!srvCode.trim() || !srvNameEn.trim()) {
+      toast.error("Service code and English name are required.");
+      return;
+    }
+    const baseFee = Number(srvBaseFee) || 0;
+    const slaDays = Math.max(1, Number(srvSla) || 7);
+    const vat = Math.max(0, Number(srvVat) || 0);
+    const newSrv: ServiceDefinition = {
+      id: `srv-${Date.now()}`,
+      code: srvCode.trim().toUpperCase(),
+      nameEn: srvNameEn.trim(),
+      nameBn: srvNameBn.trim() || srvNameEn.trim(),
+      categoryId: srvCategoryId || db.categories[0]?.id || "cat-general",
+      recipientTypes: ["G2C"],
+      descriptionEn: `${srvNameEn.trim()} service configured via Admin Catalogue.`,
+      descriptionBn: `${srvNameBn.trim() || srvNameEn.trim()} সেবা।`,
+      eligibilityRulesEn: ["Valid NID holder within service jurisdiction."],
+      eligibilityRulesBn: ["বৈধ জাতীয় পরিচয়পত্রধারী নাগরিক।"],
+      feeType: baseFee > 0 ? "FIXED" : "FREE",
+      baseFee,
+      vatPercent: vat,
+      paymentTiming: srvTiming,
+      slaWorkingDays: slaDays,
+      pauseSlaOnQuery: true,
+      inspectionRequired: false,
+      customFields: [],
+      documentChecklist: [],
+      charter: {
+        serviceId: "",
+        deliveryMethodEn: "Online / Counter",
+        deliveryMethodBn: "অনলাইন / কাউন্টার",
+        requiredDocsAndSourceEn: "As per checklist",
+        requiredDocsAndSourceBn: "চেকলিস্ট অনুযায়ী",
+        feeAndPaymentMethodEn: baseFee > 0 ? `BDT ${baseFee} + ${vat}% VAT` : "Free",
+        feeAndPaymentMethodBn: baseFee > 0 ? `৳${baseFee} + ${vat}% ভ্যাট` : "বিনামূল্যে",
+        timeLimitTextEn: `${slaDays} Working Days`,
+        timeLimitTextBn: `${slaDays} কর্মদিবস`,
+        responsibleOfficerName: "Section Officer",
+        designationEn: "Section Officer",
+        designationBn: "শাখা কর্মকর্তা",
+        phone: "333",
+        email: "support@gov360.local",
+        grievanceContact: "Joint Secretary (Admin) • 333",
+      },
+      status: "ACTIVE",
+      effectiveFrom: new Date().toISOString().slice(0, 10),
+    };
+    newSrv.charter.serviceId = newSrv.id;
+    updateCspDb((curr) => ({ ...curr, services: [newSrv, ...curr.services] }));
+    toast.success(`Created service "${newSrv.nameEn}".`);
+    setSrvCode("");
+    setSrvNameEn("");
+    setSrvNameBn("");
+    setAddServiceOpen(false);
+  };
+
+  const handleAddCategory = () => {
+    if (!canEdit) return;
+    if (!catCode.trim() || !catNameEn.trim()) {
+      toast.error("Category code and name are required.");
+      return;
+    }
+    updateCspDb((curr) => ({
+      ...curr,
+      categories: [
+        ...curr.categories,
+        {
+          id: `cat-${Date.now()}`,
+          code: catCode.trim().toUpperCase(),
+          nameEn: catNameEn.trim(),
+          nameBn: catNameBn.trim() || catNameEn.trim(),
+          descriptionEn: `${catNameEn.trim()} category`,
+          descriptionBn: `${catNameBn.trim() || catNameEn.trim()} শ্রেণি`,
+        },
+      ],
+    }));
+    toast.success(`Created category "${catNameEn.trim()}".`);
+    setCatCode("");
+    setCatNameEn("");
+    setCatNameBn("");
+    setAddCatOpen(false);
+  };
+
+  const handleAddChecklist = () => {
+    if (!canEdit || !selectedService) return;
+    if (!checkNameEn.trim()) {
+      toast.error("Document name is required.");
+      return;
+    }
+    updateCspDb((curr) => ({
+      ...curr,
+      services: curr.services.map((s) =>
+        s.id === selectedService.id
+          ? {
+              ...s,
+              documentChecklist: [
+                ...s.documentChecklist,
+                {
+                  id: `doc-${Date.now()}`,
+                  nameEn: checkNameEn.trim(),
+                  nameBn: checkNameBn.trim() || checkNameEn.trim(),
+                  required: checkRequired,
+                  allowedTypes: "PDF/JPG/PNG ≤ 2MB",
+                  maxSizeMb: 2,
+                },
+              ],
+            }
+          : s,
+      ),
+    }));
+    toast.success(`Added checklist item "${checkNameEn.trim()}".`);
+    setCheckNameEn("");
+    setCheckNameBn("");
+    setAddCheckOpen(false);
   };
 
   const serviceCols: DataTableColumn<ServiceDefinition>[] = [
@@ -105,7 +272,13 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
             ? { label: isBn ? "প্রিন্ট প্রতিশ্রুতি" : "Print Charter", icon: Printer, onClick: () => window.print() }
             : mode === "FORM_BUILDER" && canEdit
               ? { label: isBn ? "নতুন ফিল্ড যোগ" : "Add Form Field", icon: Plus, onClick: () => setAddFieldOpen(true) }
-              : undefined
+              : mode === "SERVICES" && canEdit
+                ? { label: isBn ? "নতুন সেবা" : "Create Service", icon: Plus, onClick: () => setAddServiceOpen(true) }
+                : mode === "CATEGORIES" && canEdit
+                  ? { label: isBn ? "নতুন শ্রেণি" : "Add Category", icon: Plus, onClick: () => setAddCatOpen(true) }
+                  : mode === "CHECKLISTS" && canEdit
+                    ? { label: isBn ? "নতুন কাগজপত্র" : "Add Checklist Item", icon: Plus, onClick: () => setAddCheckOpen(true) }
+                    : undefined
         }
       />
 
@@ -200,24 +373,44 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                       </span>
                     </div>
                     {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateCspDb((curr) => ({
-                            ...curr,
-                            services: curr.services.map((s) =>
-                              s.id === selectedService.id
-                                ? { ...s, customFields: s.customFields.filter((x) => x.id !== f.id) }
-                                : s,
-                            ),
-                          }));
-                          toast.success(`Removed field "${f.labelEn}".`);
-                        }}
-                        className="size-7 rounded-md border border-destructive/25 text-destructive hover:bg-destructive/10 grid place-items-center cursor-pointer"
-                        aria-label={`Remove ${f.labelEn}`}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveField(i, -1)}
+                          disabled={i === 0}
+                          className="size-7 rounded-md border border-border hover:bg-muted grid place-items-center cursor-pointer disabled:opacity-40"
+                          aria-label="Move up"
+                        >
+                          <ArrowUp className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveField(i, 1)}
+                          disabled={i === selectedService.customFields.length - 1}
+                          className="size-7 rounded-md border border-border hover:bg-muted grid place-items-center cursor-pointer disabled:opacity-40"
+                          aria-label="Move down"
+                        >
+                          <ArrowDown className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateCspDb((curr) => ({
+                              ...curr,
+                              services: curr.services.map((s) =>
+                                s.id === selectedService.id
+                                  ? { ...s, customFields: s.customFields.filter((x) => x.id !== f.id) }
+                                  : s,
+                              ),
+                            }));
+                            toast.success(`Removed field "${f.labelEn}".`);
+                          }}
+                          className="size-7 rounded-md border border-destructive/25 text-destructive hover:bg-destructive/10 grid place-items-center cursor-pointer"
+                          aria-label={`Remove ${f.labelEn}`}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -281,13 +474,100 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
               { value: "text", label: "Text Input" },
               { value: "number", label: "Number Input" },
               { value: "date", label: "Date Picker" },
+              { value: "select", label: "Dropdown (Select)" },
               { value: "textarea", label: "Multi-line Text" },
               { value: "checkbox", label: "Checkbox" },
             ]}
           />
+          {fieldType === "select" && (
+            <FormInput
+              label="Dropdown Options (comma-separated)"
+              value={fieldOptionsRaw}
+              onChange={(e) => setFieldOptionsRaw(e.target.value)}
+              placeholder="e.g. Proprietorship, Partnership, Limited Company"
+            />
+          )}
           <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
             <input type="checkbox" checked={fieldRequired} onChange={(e) => setFieldRequired(e.target.checked)} className="size-4 accent-primary" />
             <span>Required field</span>
+          </label>
+        </div>
+      </ViewModal>
+
+      {/* Create Service Modal */}
+      <ViewModal
+        open={addServiceOpen}
+        onOpenChange={setAddServiceOpen}
+        title="Create New Service"
+        size="lg"
+        footer={
+          <>
+            <button type="button" onClick={() => setAddServiceOpen(false)} className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleAddService} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">Create Service</button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <FormInput label="Service Code" required value={srvCode} onChange={(e) => setSrvCode(e.target.value)} placeholder="e.g. SRV-HOLDING" />
+          <FormSelect label="Category" value={srvCategoryId} onChange={(e) => setSrvCategoryId(e.target.value)} options={db.categories.map((c) => ({ value: c.id, label: c.nameEn }))} />
+          <FormInput label="Service Name (EN)" required value={srvNameEn} onChange={(e) => setSrvNameEn(e.target.value)} />
+          <FormInput label="Service Name (BN)" value={srvNameBn} onChange={(e) => setSrvNameBn(e.target.value)} />
+          <FormInput label="SLA Working Days" type="number" value={srvSla} onChange={(e) => setSrvSla(e.target.value)} />
+          <FormInput label="Base Fee (BDT, 0 = Free)" type="number" value={srvBaseFee} onChange={(e) => setSrvBaseFee(e.target.value)} />
+          <FormInput label="VAT (%)" type="number" value={srvVat} onChange={(e) => setSrvVat(e.target.value)} />
+          <FormSelect
+            label="Payment Timing"
+            value={srvTiming}
+            onChange={(e) => setSrvTiming(e.target.value as ServiceDefinition["paymentTiming"])}
+            options={[
+              { value: "AT_APPLICATION", label: "At Application" },
+              { value: "POST_VERIFICATION", label: "Post Verification (Demand Note)" },
+              { value: "POST_APPROVAL", label: "Post Approval" },
+            ]}
+          />
+        </div>
+      </ViewModal>
+
+      {/* Create Category Modal */}
+      <ViewModal
+        open={addCatOpen}
+        onOpenChange={setAddCatOpen}
+        title="Add Service Category"
+        size="md"
+        footer={
+          <>
+            <button type="button" onClick={() => setAddCatOpen(false)} className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleAddCategory} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">Save Category</button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <FormInput label="Category Code" required value={catCode} onChange={(e) => setCatCode(e.target.value)} placeholder="e.g. TAX" />
+          <FormInput label="Category Name (EN)" required value={catNameEn} onChange={(e) => setCatNameEn(e.target.value)} />
+          <FormInput label="Category Name (BN)" value={catNameBn} onChange={(e) => setCatNameBn(e.target.value)} />
+        </div>
+      </ViewModal>
+
+      {/* Add Checklist Item Modal */}
+      <ViewModal
+        open={addCheckOpen}
+        onOpenChange={setAddCheckOpen}
+        title="Add Document Checklist Item"
+        size="md"
+        footer={
+          <>
+            <button type="button" onClick={() => setAddCheckOpen(false)} className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleAddChecklist} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">Add Item</button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <FormSelect label="Service" value={selectedServiceId} onChange={(e) => setSelectedServiceId(e.target.value)} options={db.services.map((s) => ({ value: s.id, label: s.nameEn }))} />
+          <FormInput label="Document Name (EN)" required value={checkNameEn} onChange={(e) => setCheckNameEn(e.target.value)} />
+          <FormInput label="Document Name (BN)" value={checkNameBn} onChange={(e) => setCheckNameBn(e.target.value)} />
+          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} className="size-4 accent-primary" />
+            <span>Mandatory document</span>
           </label>
         </div>
       </ViewModal>
