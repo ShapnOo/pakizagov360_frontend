@@ -76,7 +76,7 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
             name: files[0].name,
             mimeType: files[0].type || "application/octet-stream",
             sizeBytes: files[0].size,
-            url: "#mock-pdf",
+            url: typeof URL !== "undefined" ? URL.createObjectURL(files[0]) : "#mock-pdf",
             uploadedByPostId: profile.postId,
             uploadedAt: new Date().toISOString(),
           }
@@ -375,6 +375,27 @@ export function GuardFilePage({ onNavigate }: GuardFilePageProps) {
                     <div className="text-[11px] text-muted-foreground">
                       {(previewItem.file.sizeBytes / 1024).toFixed(0)} KB • {previewItem.file.mimeType} • Uploaded {previewItem.file.uploadedAt.slice(0, 10)}
                     </div>
+                    {previewItem.file.url && previewItem.file.url !== "#mock-pdf" ? (
+                      previewItem.file.mimeType.startsWith("image/") ? (
+                        <img
+                          src={previewItem.file.url}
+                          alt={previewItem.file.name}
+                          className="max-h-80 mx-auto rounded-md border border-border object-contain mt-3"
+                        />
+                      ) : (
+                        <iframe
+                          src={previewItem.file.url}
+                          title={previewItem.file.name}
+                          className="w-full h-80 rounded-md border border-border mt-3 bg-white"
+                        />
+                      )
+                    ) : (
+                      <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10.5px] font-medium text-amber-800 dark:text-amber-300">
+                        {isBn
+                          ? "ডেমো সিড রেকর্ড: প্রকৃত পিডিএফ বাইনারি ব্যাকএন্ড ছাড়া সংরক্ষিত নেই। নতুন ফাইল আপলোড করলে এখানে সরাসরি প্রিভিউ দেখাবে।"
+                          : "Seeded demo record: binary PDF not stored in local mock DB. Newly uploaded files render inline here."}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
