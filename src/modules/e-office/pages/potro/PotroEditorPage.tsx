@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Plus, Printer, Save, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { FormSectionCard } from "@/components/shared/form/FormSectionCard";
@@ -13,6 +13,7 @@ import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { findPostHolder } from "@/modules/e-office/data/mockOrganogram";
 import { issuePotroJari } from "@/modules/e-office/services/eOfficeService";
 import { appendAuditLog, updateMockDb } from "@/modules/e-office/services/mockDb";
+import { getApproverChainStep, resolveApprovalChain } from "@/modules/e-office/utils/delegation";
 import type { PotroItem, PotroRecipient, PotroType } from "@/modules/e-office/types/eOfficeTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -72,11 +73,39 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
     existing?.potroType || templatePreset?.potroType || "OFFICIAL_LETTER",
   );
   const [docLang, setDocLang] = useState<"en" | "bn">(existing?.language || language);
-  const [subject, setSubject] = useState(existing?.subject || templatePreset?.subject || "");
-  const [referenceText, setReferenceText] = useState(existing?.referenceText || "");
-  const [bodyText, setBodyText] = useState(
-    existing?.bodyHtml.replace(/<\/?p>/g, "") || templatePreset?.body || "",
+  const draftStorageKey = `gov360_potro_draft_${potroId || "new"}`;
+  const savedDraft = useMemo(() => {
+    if (typeof window === "undefined" || isLockedIssued) return null;
+    try {
+      const raw = sessionStorage.getItem(draftStorageKey);
+      return raw ? (JSON.parse(raw) as { subject?: string; referenceText?: string; bodyText?: string }) : null;
+    } catch {
+      return null;
+    }
+  }, [draftStorageKey, isLockedIssued]);
+
+  const [subject, setSubject] = useState(
+    savedDraft?.subject || existing?.subject || templatePreset?.subject || "",
   );
+  const [referenceText, setReferenceText] = useState(
+    savedDraft?.referenceText || existing?.referenceText || "",
+  );
+  const [bodyText, setBodyText] = useState(
+    savedDraft?.bodyText ||
+      existing?.bodyHtml.replace(/<\/?p>/g, "") ||
+      templatePreset?.body ||
+      "",
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || isLockedIssued) return;
+    if (subject || referenceText || bodyText) {
+      sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ subject, referenceText, bodyText }),
+      );
+    }
+  }, [bodyText, draftStorageKey, isLockedIssued, referenceText, subject]);
   const [signatoryPostId, setSignatoryPostId] = useState(existing?.signatoryPostId || "");
   const [approverPostId, setApproverPostId] = useState(existing?.approverPostId || "");
   const [expectedReplyDate, setExpectedReplyDate] = useState(existing?.expectedReplyDate || "");
@@ -112,6 +141,8 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   };
 
   const linkedNothi = db.nothis.find((n) => n.id === nothiId);
+  const matchedChain = resolveApprovalChain(db.approvalChains, "POTRO", linkedNothi?.priority);
+  const chainApprover = getApproverChainStep(matchedChain?.steps);
   const signatory = findPostHolder(signatoryPostId);
   const actor =
     db.postHolders.find((p) => p.postId === profile.postId) || db.postHolders[0];
@@ -146,6 +177,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
       recipientsCc,
       signatoryPostId,
       approverPostId: approverPostId || undefined,
+      chainSnapshot: existing?.chainSnapshot || matchedChain?.steps.map((s) => ({ ...s })),
       attachmentIds: existing?.attachmentIds || [],
       status: nextStatus,
       version: (existing?.version || 0) + 1,
@@ -183,21 +215,29 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
   };
 
   const handleSave = (status: PotroItem["status"], redirect: string) => {
+    if (!nothiId || !linkedNothi) {
+      toast.error(isBn ? "সংশ্লিষ্ট নথি নির্বাচন করা আবশ্যক।" : "Please link a Nothi before saving.");
+      return;
+    }
     if (!subject.trim()) {
       toast.error(isBn ? "পত্রের বিষয় লিখুন।" : "Please enter a subject.");
       return;
     }
     if (status === "AWAITING_APPROVAL") {
-      if (!nothiId || !linkedNothi) {
-        toast.error(isBn ? "অনুমোদনের জন্য একটি নথি নির্বাচন করুন।" : "Please link a Nothi before submitting for approval.");
-        return;
-      }
       if (!signatoryPostId) {
         toast.error(isBn ? "স্বাক্ষরকারী কর্মকর্তা নির্বাচন করুন।" : "Please select a signatory officer.");
         return;
       }
       if (!approverPostId) {
         toast.error(isBn ? "অনুমোদনকারী কর্মকর্তা (Approver Routing) নির্বাচন করুন।" : "Please select an Approving Authority for routing.");
+        return;
+      }
+      if (approverPostId === actor.postId) {
+        toast.error(
+          isBn
+            ? "নিজেকে অনুমোদনকারী হিসেবে নির্বাচন করা যাবে না।"
+            : "Self-routing blocked: you cannot route your own draft to yourself for approval.",
+        );
         return;
       }
       if (!bodyText.trim()) {
@@ -212,6 +252,7 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
       }
     }
     persistPotro(status);
+    if (typeof window !== "undefined") sessionStorage.removeItem(draftStorageKey);
     toast.success(
       isBn ? "পত্র সংরক্ষিত হয়েছে।" : `Potro saved (${status.replace(/_/g, " ")}).`,
     );
@@ -410,15 +451,29 @@ export function PotroEditorPage({ potroId, onNavigate }: PotroEditorPageProps) {
               }))}
             />
             <FormSelect
-              label={isBn ? "অনুমোদনকারী (Approver Routing)" : "Route to Approver"}
+              label={
+                chainApprover
+                  ? isBn
+                    ? "অনুমোদনকারী (চেইন থেকে)"
+                    : "Route to Approver (Chain Suggested)"
+                  : isBn
+                    ? "অনুমোদনকারী (Approver Routing)"
+                    : "Route to Approver"
+              }
               required
               disabled={isLockedIssued}
               value={approverPostId}
               onChange={(e) => setApproverPostId(e.target.value)}
-              options={db.postHolders.map((p) => ({
-                value: p.postId,
-                label: `${p.nameEn} (${p.designationEn})`,
-              }))}
+              options={db.postHolders
+                .filter((p) => p.postId !== actor.postId)
+                .map((p) => ({
+                  value: p.postId,
+                  label: `${p.nameEn} (${p.designationEn})${
+                    chainApprover?.postId === p.postId
+                      ? isBn ? " ★ চেইন অনুমোদনকারী" : " ★ Chain Approver"
+                      : ""
+                  }`,
+                }))}
             />
             <FormDateField
               label={isBn ? "জবাবের শেষ তারিখ (ঐচ্ছিক)" : "Expected Reply Date (Optional)"}
