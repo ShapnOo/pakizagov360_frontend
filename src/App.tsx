@@ -29,6 +29,41 @@ import { SettingsPage, type SettingsMode } from "@/modules/e-office/pages/settin
 import type { PotroType } from "@/modules/e-office/types/eOfficeTypes";
 import { PublicDakTrackPage } from "@/modules/e-office/pages/PublicDakTrackPage";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
+import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
+import {
+  ApplicationsListPage,
+  type CspQueueMode,
+} from "@/modules/citizen-services/pages/officer/ApplicationsListPage";
+import {
+  ServiceCataloguePage,
+  type CspCatalogueMode,
+} from "@/modules/citizen-services/pages/officer/ServiceCataloguePage";
+import {
+  AssistedCounterPage,
+  type CspCounterMode,
+} from "@/modules/citizen-services/pages/officer/AssistedCounterPage";
+import {
+  CertificatesPage,
+  type CspCertMode,
+} from "@/modules/citizen-services/pages/officer/CertificatesPage";
+import {
+  PaymentsPage,
+  type CspPaymentMode,
+} from "@/modules/citizen-services/pages/officer/PaymentsPage";
+import {
+  CommunicationPage,
+  type CspCommMode,
+} from "@/modules/citizen-services/pages/officer/CommunicationPage";
+import {
+  CspReportsPage,
+  type CspReportMode,
+} from "@/modules/citizen-services/pages/officer/CspReportsPage";
+import {
+  CspSettingsPage,
+  type CspSettingsMode,
+} from "@/modules/citizen-services/pages/officer/CspSettingsPage";
+import { PublicCitizenPortal } from "@/modules/citizen-services/pages/citizen/PublicCitizenPortal";
 import { getFlattenedMenuItems } from "@/config/menu/menuRegistry";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -37,6 +72,7 @@ type AuthStage = "login" | "modules" | "workspace" | "dak-track";
 export function App() {
   const { activeRole, language } = useAppStore();
   const { badgeCounts } = useEOfficeDb();
+  const { badgeCounts: cspBadgeCounts } = useCspDb();
   const profile = DEMO_ROLE_PROFILES[activeRole];
 
   const [stage, setStage] = useState<AuthStage>(() => {
@@ -48,8 +84,14 @@ export function App() {
   });
 
   const [currentPath, setCurrentPath] = useState<string>(() => {
-    if (typeof window !== "undefined" && window.location.pathname.startsWith("/e-office")) {
-      return window.location.pathname;
+    if (typeof window !== "undefined") {
+      if (
+        window.location.pathname.startsWith("/e-office") ||
+        window.location.pathname.startsWith("/citizen-services") ||
+        window.location.pathname.startsWith("/portal")
+      ) {
+        return window.location.pathname;
+      }
     }
     return "/e-office/dashboard";
   });
@@ -63,7 +105,7 @@ export function App() {
       setCurrentPath(window.location.pathname || "/e-office/dashboard");
     };
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+  return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const handleNavigate = (to: string) => {
@@ -86,6 +128,19 @@ export function App() {
   };
 
   const cleanPath = currentPath.split("?")[0];
+  if (cleanPath.startsWith("/portal")) {
+    return (
+      <PublicCitizenPortal
+        currentPath={cleanPath}
+        onNavigate={(to) => {
+          if (to.startsWith("/citizen-services") || to.startsWith("/e-office")) {
+            setStage("workspace");
+          }
+          handleNavigate(to);
+        }}
+      />
+    );
+  }
   const isCitizenModule = cleanPath.startsWith("/citizen-services");
   const activeModuleId = isCitizenModule ? "citizen-services" : "e-office";
   const flattened = useMemo(
@@ -99,7 +154,7 @@ export function App() {
   }
 
   if (stage === "login") {
-    return (
+  return (
       <LoginPage
         onLoginSuccess={() => setStage("modules")}
         onOpenDakTrack={() => setStage("dak-track")}
@@ -108,7 +163,7 @@ export function App() {
   }
 
   if (stage === "modules") {
-    return (
+  return (
       <ModuleSelectionPage
         onSelectModule={(entryPath) => {
           handleNavigate(entryPath);
@@ -226,6 +281,86 @@ export function App() {
     ? cleanPath.replace("/e-office/dak/", "")
     : null;
 
+  const cspQueueMap: Record<string, CspQueueMode> = {
+    "/citizen-services/my-desk/inbox": "DESK_INBOX",
+    "/citizen-services/my-desk/awaiting-action": "DESK_ACTION",
+    "/citizen-services/my-desk/inspections": "DESK_INSPECTIONS",
+    "/citizen-services/my-desk/query-returned": "DESK_QUERY",
+    "/citizen-services/my-desk/counter-drafts": "DESK_COUNTER",
+    "/citizen-services/my-desk/completed": "DESK_COMPLETED",
+    "/citizen-services/my-desk/parked": "DESK_PARKED",
+    "/citizen-services/applications/all": "ALL",
+    "/citizen-services/applications/unassigned": "UNASSIGNED",
+    "/citizen-services/applications/verification": "VERIFICATION",
+    "/citizen-services/applications/query-sent": "QUERY_SENT",
+    "/citizen-services/applications/inspection-pending": "INSPECTION_PENDING",
+    "/citizen-services/applications/awaiting-approval": "AWAITING_APPROVAL",
+    "/citizen-services/applications/approved": "APPROVED",
+    "/citizen-services/applications/rejected": "REJECTED",
+    "/citizen-services/applications/issued": "ISSUED",
+    "/citizen-services/applications/closed": "CLOSED",
+  };
+  const activeCspQueue = cspQueueMap[cleanPath];
+  const cspCatalogueMap: Record<string, CspCatalogueMode> = {
+    "/citizen-services/catalogue/services": "SERVICES",
+    "/citizen-services/catalogue/categories": "CATEGORIES",
+    "/citizen-services/catalogue/charter": "CHARTER",
+    "/citizen-services/catalogue/form-builder": "FORM_BUILDER",
+    "/citizen-services/catalogue/checklists": "CHECKLISTS",
+    "/citizen-services/catalogue/fee-schedule": "FEES",
+  };
+  const activeCspCatalogue = cspCatalogueMap[cleanPath];
+  const cspCounterMap: Record<string, CspCounterMode> = {
+    "/citizen-services/counter/new": "NEW",
+    "/citizen-services/counter/drafts": "DRAFTS",
+    "/citizen-services/counter/payment": "PAYMENT",
+    "/citizen-services/counter/acknowledgement": "ACKNOWLEDGEMENT",
+    "/citizen-services/counter/citizen-search": "CITIZEN_SEARCH",
+  };
+  const activeCspCounter = cspCounterMap[cleanPath];
+  const cspCertMap: Record<string, CspCertMode> = {
+    "/citizen-services/certificates/issue": "ISSUE",
+    "/citizen-services/certificates/issued": "ISSUED",
+    "/citizen-services/certificates/verify": "VERIFY",
+    "/citizen-services/certificates/revoked": "REVOKED",
+    "/citizen-services/certificates/templates": "TEMPLATES",
+  };
+  const activeCspCert = cspCertMap[cleanPath];
+  const cspPaymentMap: Record<string, CspPaymentMode> = {
+    "/citizen-services/payments/register": "REGISTER",
+    "/citizen-services/payments/pending": "PENDING",
+    "/citizen-services/payments/refunds": "REFUNDS",
+    "/citizen-services/payments/reconciliation": "RECONCILIATION",
+  };
+  const activeCspPayment = cspPaymentMap[cleanPath];
+  const cspCommMap: Record<string, CspCommMode> = {
+    "/citizen-services/communication/notifications": "NOTIFICATIONS",
+    "/citizen-services/communication/sms-email-log": "SMS_EMAIL_LOG",
+    "/citizen-services/communication/notices": "NOTICES",
+    "/citizen-services/communication/help-faq": "HELP_FAQ",
+  };
+  const activeCspComm = cspCommMap[cleanPath];
+  const cspReportMap: Record<string, CspReportMode> = {
+    "/citizen-services/reports/pendency-sla": "PENDENCY_SLA",
+    "/citizen-services/reports/disposal": "DISPOSAL",
+    "/citizen-services/reports/service-wise": "SERVICE_WISE",
+    "/citizen-services/reports/officer-performance": "OFFICER_PERFORMANCE",
+    "/citizen-services/reports/payments": "PAYMENTS",
+    "/citizen-services/reports/feedback": "FEEDBACK",
+    "/citizen-services/reports/charter-compliance": "CHARTER_COMPLIANCE",
+  };
+  const activeCspReport = cspReportMap[cleanPath];
+  const cspSettingsMap: Record<string, CspSettingsMode> = {
+    "/citizen-services/settings/service-area": "SERVICE_AREA",
+    "/citizen-services/settings/users-roles": "USERS_ROLES",
+    "/citizen-services/settings/workflow": "WORKFLOW",
+    "/citizen-services/settings/sla-escalation": "SLA_ESCALATION",
+    "/citizen-services/settings/numbering": "NUMBERING",
+    "/citizen-services/settings/notification-templates": "NOTIFICATION_TEMPLATES",
+    "/citizen-services/settings/integrations": "INTEGRATIONS",
+    "/citizen-services/settings/audit-log": "AUDIT_LOG",
+  };
+  const activeCspSettings = cspSettingsMap[cleanPath];
   return (
     <AppShell
       activeModule={activeModuleId}
@@ -240,11 +375,30 @@ export function App() {
             : "e-Office & e-File"
       }
       moduleBadge="GOV"
-      badgeCounts={isCitizenModule ? {} : badgeCounts}
+      badgeCounts={isCitizenModule ? cspBadgeCounts : badgeCounts}
       currentPath={cleanPath}
       onNavigate={handleNavigate}
     >
       {isCitizenModule ? (
+        cleanPath === "/citizen-services/dashboard" ? (
+          <OfficerDashboardPage onNavigate={handleNavigate} />
+        ) : activeCspQueue ? (
+          <ApplicationsListPage mode={activeCspQueue} onNavigate={handleNavigate} />
+        ) : activeCspCatalogue ? (
+          <ServiceCataloguePage mode={activeCspCatalogue} onNavigate={handleNavigate} />
+        ) : activeCspCounter ? (
+          <AssistedCounterPage mode={activeCspCounter} onNavigate={handleNavigate} />
+        ) : activeCspCert ? (
+          <CertificatesPage mode={activeCspCert} onNavigate={handleNavigate} />
+        ) : activeCspPayment ? (
+          <PaymentsPage mode={activeCspPayment} onNavigate={handleNavigate} />
+        ) : activeCspComm ? (
+          <CommunicationPage mode={activeCspComm} onNavigate={handleNavigate} />
+        ) : activeCspReport ? (
+          <CspReportsPage mode={activeCspReport} onNavigate={handleNavigate} />
+        ) : activeCspSettings ? (
+          <CspSettingsPage mode={activeCspSettings} onNavigate={handleNavigate} />
+        ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
@@ -293,6 +447,7 @@ export function App() {
             </p>
           </div>
         </div>
+        )
       ) : cleanPath === "/e-office/dashboard" ? (
         <DashboardPage onNavigate={handleNavigate} />
       ) : activeDeskMode ? (
