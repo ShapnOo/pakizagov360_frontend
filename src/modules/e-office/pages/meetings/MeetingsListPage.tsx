@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill, type GenericStatus } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import {
   AttachmentPreviewModal,
   type PreviewableAttachment,
@@ -124,6 +125,14 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
     }
     if (!meetingDate) {
       toast.error(isBn ? "সভার তারিখ নির্বাচন করুন।" : "Please select a meeting date.");
+      return;
+    }
+    if (meetingDate < new Date().toISOString().slice(0, 10)) {
+      toast.error(
+        isBn
+          ? "অতীতের তারিখে নতুন সভা নির্ধারণ করা যাবে না।"
+          : "Cannot schedule a meeting on a past date.",
+      );
       return;
     }
     if (!chairPostId) {
@@ -476,8 +485,8 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
         }
       >
         {viewing && (
-          <div className="space-y-4 text-xs">
-            <div role="tablist" aria-label="Meeting details" className="inline-flex rounded-xl bg-card border border-border/70 p-1 gap-0.5">
+          <div className="a4-printable space-y-4 text-xs">
+            <div data-print-hide role="tablist" aria-label="Meeting details" className="inline-flex rounded-xl bg-card border border-border/70 p-1 gap-0.5">
               {(
                 [
                   { key: "AGENDA", en: "Agenda", bn: "আলোচ্যসূচি" },
@@ -721,6 +730,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
                   ))}
               </div>
             )}
+            <PrintMetaFooter classification="MEETING NOTICE" />
           </div>
         )}
       </ViewModal>
