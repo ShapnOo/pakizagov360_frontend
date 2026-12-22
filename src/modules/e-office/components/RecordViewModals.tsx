@@ -1277,7 +1277,13 @@ export function NothiViewModal({ nothi, onClose, onOpenFull }: NothiViewModalPro
                           ({log.actorDesignation})
                         </span>
                       </div>
-                      <p className="text-[11px] text-foreground/85">{log.summary}</p>
+                      <p className={`text-[11px] ${isNothiMasked ? "italic text-muted-foreground" : "text-foreground/85"}`}>
+                        {isNothiMasked
+                          ? isBn
+                            ? "অডিট বিবরণ সংরক্ষিত (গোপনীয় নথি)।"
+                            : "Audit summary masked (confidential record)."
+                          : log.summary}
+                      </p>
                     </div>
                     <div className="text-right shrink-0 space-y-0.5">
                       <div className="text-[10.5px] font-semibold text-muted-foreground tabular-nums">
