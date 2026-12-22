@@ -108,5 +108,17 @@ export const MOCK_POST_HOLDERS: PostHolder[] = [
 
 export function findPostHolder(postId?: string): PostHolder | undefined {
   if (!postId) return undefined;
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("pakiza_gov360_eoffice_v5");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { postHolders?: PostHolder[] };
+        const dynamicMatch = parsed.postHolders?.find((p) => p.postId === postId);
+        if (dynamicMatch) return dynamicMatch;
+      }
+    } catch {
+      // Fallback to static seed
+    }
+  }
   return MOCK_POST_HOLDERS.find((p) => p.postId === postId);
 }
