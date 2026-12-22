@@ -429,6 +429,7 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
       })()}
 
       {mode === "ROLES" && (
+        <div className="space-y-4">
         <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-muted/45 border-b border-border/70 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -447,7 +448,9 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                     <span className="block text-[9.5px] text-muted-foreground font-mono">{perm.key}</span>
                   </td>
                   {ROLE_COLS.map((r) => {
-                    const access = ROLE_PERMISSION_MATRIX[r][perm.key];
+                    const key = `${r}:${perm.key}`;
+                    const override = db.rolePermissions?.[r]?.find((x) => x.startsWith(`${perm.key}:`))?.split(":")[1];
+                    const access = override || ROLE_PERMISSION_MATRIX[r][perm.key];
                     const cls =
                       access === "FULL"
                         ? "bg-success/15 text-success"
@@ -456,11 +459,46 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
                           : access === "READ"
                             ? "bg-info/15 text-info"
                             : "bg-muted text-muted-foreground";
+                    const canToggle = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
                     return (
-                      <td key={r} className="px-3 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold ${cls}`}>
+                      <td key={key} className="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          disabled={!canToggle}
+                          title={canToggle ? "Click to cycle access level" : "Read-only"}
+                          onClick={() => {
+                            const order = ["FULL", "LIMITED", "READ", "NONE"];
+                            const next = order[(order.indexOf(access) + 1) % order.length];
+                            updateMockDb((curr) => {
+                              const prevList = (curr.rolePermissions?.[r] || []).filter(
+                                (x) => !x.startsWith(`${perm.key}:`),
+                              );
+                              return appendAuditLog(
+                                {
+                                  ...curr,
+                                  rolePermissions: {
+                                    ...curr.rolePermissions,
+                                    [r]: [...prevList, `${perm.key}:${next}`],
+                                  },
+                                },
+                                {
+                                  actorUserId: profile.userId,
+                                  actorPostId: profile.postId,
+                                  actorName: profile.nameEn,
+                                  actorDesignation: profile.designationEn,
+                                  action: "ROLE_MATRIX_UPDATED",
+                                  entityType: "SETTINGS",
+                                  entityRef: `${r}.${perm.key}`,
+                                  summary: `Changed ${r} permission ${perm.key} from ${access} to ${next}.`,
+                                },
+                              );
+                            });
+                            toast.success(`${r} • ${perm.key} → ${next}`);
+                          }}
+                          className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition-opacity ${canToggle ? "cursor-pointer hover:opacity-80" : "cursor-default"} ${cls}`}
+                        >
                           {access}
-                        </span>
+                        </button>
                       </td>
                     );
                   })}
@@ -468,6 +506,58 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Editable Priority SLA Days */}
+        <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                {isBn ? "অগ্রাধিকারভিত্তিক SLA সময়সীমা (দিন)" : "Configurable Priority SLA Days"}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                {isBn
+                  ? "ডাক ও নথির সময়সীমা গণনায় ব্যবহৃত কার্যদিবস।"
+                  : "Default working-day targets used across Dak & Nothi SLA indicators."}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            {(["TOP_PRIORITY", "IMMEDIATE", "URGENT", "ORDINARY"] as const).map((level) => {
+              const fallback =
+                level === "TOP_PRIORITY" ? 1 : level === "IMMEDIATE" ? 2 : level === "URGENT" ? 3 : 7;
+              const val = db.prioritySlaDays?.[level] ?? fallback;
+              return (
+                <label key={level} className="rounded-lg bg-muted/25 border border-border/75 p-3 space-y-1.5">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block">
+                    {level.replace(/_/g, " ")}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    disabled={activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN"}
+                    value={val}
+                    onChange={(e) => {
+                      const days = Math.max(1, Math.min(60, Number(e.target.value) || fallback));
+                      updateMockDb((curr) => ({
+                        ...curr,
+                        prioritySlaDays: {
+                          TOP_PRIORITY: curr.prioritySlaDays?.TOP_PRIORITY ?? 1,
+                          IMMEDIATE: curr.prioritySlaDays?.IMMEDIATE ?? 2,
+                          URGENT: curr.prioritySlaDays?.URGENT ?? 3,
+                          ORDINARY: curr.prioritySlaDays?.ORDINARY ?? 7,
+                          [level]: days,
+                        },
+                      }));
+                    }}
+                    className="w-full h-9 px-3 rounded-lg bg-card border border-border text-xs font-extrabold tabular-nums text-foreground outline-none focus:border-primary disabled:opacity-60"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
         </div>
       )}
 
@@ -533,6 +623,10 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
               <button
                 type="button"
                 onClick={() => {
+                  if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+                    toast.error(isBn ? "শুধুমাত্র অ্যাডমিন সংরক্ষণ মেয়াদ পরিবর্তন করতে পারবেন।" : "Permission denied: only Admin can update retention years.");
+                    return;
+                  }
                   updateMockDb((curr) =>
                     appendAuditLog(
                       { ...curr, retentionYears: retYears },
@@ -840,6 +934,14 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
               <button
                 type="button"
                 onClick={() => {
+                  if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
+                    toast.error(isBn ? "শুধুমাত্র অ্যাডমিন প্যাডের শিরোনাম পরিবর্তন করতে পারবেন।" : "Permission denied: only Admin can update letterhead.");
+                    return;
+                  }
+                  if (!lhMinistryEn.trim() || !lhWingEn.trim()) {
+                    toast.error(isBn ? "মন্ত্রণালয় ও শাখার নাম (EN) আবশ্যক।" : "Ministry and Wing name (EN) cannot be empty.");
+                    return;
+                  }
                   updateMockDb((curr) =>
                     appendAuditLog(
                       {
