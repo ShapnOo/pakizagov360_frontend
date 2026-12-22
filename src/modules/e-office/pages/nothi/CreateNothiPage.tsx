@@ -19,6 +19,7 @@ import {
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { createNothi } from "@/modules/e-office/services/eOfficeService";
 import { formatNothiNumber } from "@/modules/e-office/utils/nothiNumberGenerator";
+import { isDakMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
 interface CreateNothiPageProps {
@@ -269,12 +270,7 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
           options={db.daks
             .filter((d) => d.status !== "CLOSED")
             .map((d) => {
-              const masked =
-                d.isSealed &&
-                d.assignedPostId !== profile.postId &&
-                !d.ccPostIds.includes(profile.postId) &&
-                activeRole !== "ADMIN" &&
-                activeRole !== "SUPER_ADMIN";
+              const masked = isDakMaskedForUser(d, activeRole, profile.postId);
               return {
                 value: d.id,
                 label: d.diaryNo,
