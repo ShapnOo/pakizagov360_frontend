@@ -86,6 +86,12 @@ export function PublicCitizenPortal({
   };
   const statusTone = (st: ServiceApplication["status"]) =>
     CSP_STATUS_META[st]?.tone || "bg-muted text-muted-foreground";
+  const effectiveCertStatus = (c: IssuedCertificate): IssuedCertificate["status"] => {
+    if (c.status === "VALID" && c.expiryDateIso && c.expiryDateIso < new Date().toISOString().slice(0, 10)) {
+      return "EXPIRED";
+    }
+    return c.status;
+  };
 
   // Active demo citizen session
   const [activeCitizenId, setActiveCitizenId] = useState(
@@ -469,10 +475,10 @@ export function PublicCitizenPortal({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate("/citizen-services/dashboard")}
+              onClick={() => onNavigate("/login")}
               className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
             >
-              {isBn ? "অফিসার ডেস্ক" : "Officer Desk"}
+              {isBn ? "অফিসার লগইন" : "Officer Login"}
             </button>
           </div>
         </div>
@@ -830,14 +836,42 @@ export function PublicCitizenPortal({
 
           {applyStep === 3 && (
             <div className="space-y-4 text-xs">
-              <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-1.5">
-                <div><strong>Applicant:</strong> {activeCitizen.fullNameEn}</div>
-                <div><strong>Service:</strong> {applyService.nameEn}</div>
-                <div><strong>Delivery:</strong> {deliveryMethod}</div>
-                <div><strong>Purpose:</strong> {purpose}</div>
-                <div><strong>Attached Docs:</strong> {uploadedDocs.length}</div>
-                <div><strong>Total Payable:</strong> ৳{feeBreakdown?.totalAmount || 0}</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-1.5">
+                  <div className="text-[10.5px] font-extrabold uppercase text-muted-foreground">
+                    {isBn ? "আবেদনকারী ও সেবার তথ্য" : "Applicant & Service"}
+                  </div>
+                  <div><strong>Applicant:</strong> {isBn ? activeCitizen.fullNameBn : activeCitizen.fullNameEn}</div>
+                  <div><strong>NID:</strong> <MaskedValue value={activeCitizen.nidNumber} kind="NID" /> • <strong>Mobile:</strong> <MaskedValue value={activeCitizen.mobile} kind="PHONE" /></div>
+                  <div><strong>Service:</strong> {isBn ? applyService.nameBn : applyService.nameEn}</div>
+                  <div><strong>Delivery:</strong> {deliveryMethod}</div>
+                  <div><strong>Purpose:</strong> {purpose}</div>
+                </div>
+                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-1.5">
+                  <div className="text-[10.5px] font-extrabold uppercase text-muted-foreground">
+                    {isBn ? "কাগজপত্র ও ফি সারসংক্ষেপ" : "Documents & Fee Breakdown"}
+                  </div>
+                  <div><strong>Uploaded Docs ({uploadedDocs.length}):</strong> {uploadedDocs.length > 0 ? uploadedDocs.map((d) => d.fileName).join(", ") : "None"}</div>
+                  <div><strong>Base Fee:</strong> ৳{(feeBreakdown?.baseAmount || 0).toLocaleString()}</div>
+                  <div><strong>VAT ({applyService.vatPercent}%):</strong> ৳{(feeBreakdown?.vatAmount || 0).toLocaleString()}</div>
+                  <div className="text-sm font-extrabold text-primary pt-1 border-t border-border">
+                    Total Payable: ৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}
+                  </div>
+                </div>
               </div>
+              {Object.keys(formValues).length > 0 && (
+                <div className="rounded-lg border border-border bg-card p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {Object.entries(formValues).map(([k, v]) => {
+                    const def = applyService.customFields.find((f) => f.key === k);
+                    return (
+                      <div key={k}>
+                        <span className="text-[10.5px] text-muted-foreground block">{def ? (isBn ? def.labelBn : def.labelEn) : k}</span>
+                        <strong>{typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-3">
                 <label className="flex items-start gap-2.5 font-semibold cursor-pointer">
                   <input
@@ -876,6 +910,14 @@ export function PublicCitizenPortal({
               <button
                 type="button"
                 onClick={() => {
+                  if (applyStep === 0 && purpose.trim().length < 5) {
+                    toast.error(
+                      isBn
+                        ? "অনুগ্রহ করে আবেদনের উদ্দেশ্য লিখুন (ন্যূনতম ৫ অক্ষর)।"
+                        : "Please enter the application purpose (min 5 characters).",
+                    );
+                    return;
+                  }
                   if (applyStep === 1 && applyService) {
                     const errs: Record<string, string> = {};
                     for (const f of applyService.customFields) {
@@ -898,6 +940,18 @@ export function PublicCitizenPortal({
                       return;
                     }
                     setApplyErrors({});
+                  }
+                  if (applyStep === 2 && applyService) {
+                    const attachedIds = new Set(uploadedDocs.map((d) => d.checklistItemId));
+                    const missing = applyService.documentChecklist.filter(
+                      (c) => c.required && !attachedIds.has(c.id),
+                    );
+                    if (missing.length > 0) {
+                      toast.error(
+                        `Missing mandatory document(s): ${missing.map((m) => (isBn ? m.nameBn : m.nameEn)).join(", ")}`,
+                      );
+                      return;
+                    }
                   }
                   setApplyStep((s) => Math.min(3, s + 1));
                 }}
@@ -1074,26 +1128,38 @@ export function PublicCitizenPortal({
             </div>
           )}
 
-          {verifyResult && verifyResult !== "NOT_FOUND" && (
-            <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs flex flex-wrap items-center justify-between gap-4 text-xs">
-              <div className="space-y-1">
-                <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold">
-                  {verifyResult.status}
-                </span>
-                <div className="text-sm font-extrabold pt-1">
-                  {isBn ? verifyResult.serviceNameBn : verifyResult.serviceNameEn}
-                </div>
-                <div>Holder: <strong>{verifyResult.holderName}</strong></div>
-                <div>Issue Date: <strong>{verifyResult.issueDateIso}</strong> ({verifyResult.issueDateBangla})</div>
-                {verifyResult.revokeReason && (
-                  <div className="text-destructive font-semibold">
-                    Reason: {verifyResult.revokeReason}
+          {verifyResult && verifyResult !== "NOT_FOUND" && (() => {
+            const effStatus = effectiveCertStatus(verifyResult);
+            return (
+              <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div className="space-y-1">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full font-bold ${
+                      effStatus === "VALID"
+                        ? "bg-success/15 text-success"
+                        : "bg-destructive/15 text-destructive"
+                    }`}
+                  >
+                    {effStatus}
+                  </span>
+                  <div className="text-sm font-extrabold pt-1">
+                    {isBn ? verifyResult.serviceNameBn : verifyResult.serviceNameEn}
                   </div>
-                )}
+                  <div>Holder: <strong>{verifyResult.holderName}</strong> • NID: <MaskedValue value={verifyResult.holderNid} kind="NID" /></div>
+                  <div>Issue Date: <strong>{verifyResult.issueDateIso}</strong> ({verifyResult.issueDateBangla})</div>
+                  {verifyResult.expiryDateIso && (
+                    <div>Valid Until: <strong>{verifyResult.expiryDateIso}</strong></div>
+                  )}
+                  {verifyResult.revokeReason && (
+                    <div className="text-destructive font-semibold">
+                      Reason: {verifyResult.revokeReason}
+                    </div>
+                  )}
+                </div>
+                <QrCodeDisplay value={verifyResult.certificateNo} size={84} />
               </div>
-              <QrCodeDisplay value={verifyResult.certificateNo} size={84} />
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
@@ -1650,6 +1716,21 @@ export function PublicCitizenPortal({
                     {idx + 1}. {st.label}
                   </div>
                 ))}
+              </div>
+
+              {detailApp.approvalConditions && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 space-y-0.5">
+                  <div className="font-extrabold">{isBn ? "অনুমোদনের শর্তসমূহ" : "Approval Conditions"}</div>
+                  <div>{detailApp.approvalConditions}</div>
+                </div>
+              )}
+
+              <div className="rounded-lg border border-border bg-muted/20 p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div><strong>{isBn ? "উদ্দেশ্য:" : "Purpose:"}</strong> {detailApp.purpose}</div>
+                <div><strong>{isBn ? "বিতরণ মাধ্যম:" : "Delivery:"}</strong> {detailApp.deliveryMethod}</div>
+                {detailApp.linkedDakNo && (
+                  <div><strong>{isBn ? "ই-অফিস ডাক:" : "Linked Dak:"}</strong> <span className="font-mono text-primary">{detailApp.linkedDakNo}</span></div>
+                )}
               </div>
 
               {detailApp.status === "REJECTED" && (
@@ -2215,34 +2296,83 @@ export function PublicCitizenPortal({
       <ViewModal
         open={Boolean(viewCert)}
         onOpenChange={(open) => !open && setViewCert(null)}
-        title={viewCert?.serviceNameEn || "Certificate"}
+        title={viewCert ? (isBn ? viewCert.serviceNameBn : viewCert.serviceNameEn) : "Certificate"}
         subtitle={viewCert?.certificateNo}
         size="lg"
         footer={
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Printer className="size-3.5" />
-            Print Certificate
-          </button>
+          viewCert && (
+            <div className="flex items-center justify-end gap-2">
+              {effectiveCertStatus(viewCert) !== "VALID" && (
+                <span className="text-xs font-bold text-destructive mr-auto">
+                  This certificate is {effectiveCertStatus(viewCert)} — printing is disabled.
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={effectiveCertStatus(viewCert) !== "VALID"}
+                onClick={() => window.print()}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Printer className="size-3.5" />
+                Print Certificate
+              </button>
+            </div>
+          )
         }
       >
-        {viewCert && (
-          <div className="printable-a4 space-y-4 text-xs border border-border rounded-xl p-5">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <div className="text-base font-extrabold">{viewCert.serviceNameEn}</div>
-                <div className="font-mono text-primary font-bold">{viewCert.certificateNo}</div>
-                <div>Holder: <strong>{viewCert.holderName}</strong></div>
-                <div>Issued: {viewCert.issueDateIso} ({viewCert.issueDateBangla})</div>
+        {viewCert && (() => {
+          const effStatus = effectiveCertStatus(viewCert);
+          const linkedApp = db.applications.find((a) => a.id === viewCert.applicationId);
+          return (
+            <div className="printable-a4 space-y-5 border-2 border-primary/25 rounded-xl p-6 bg-background text-xs">
+              <div className="text-center border-b border-border pb-4 space-y-1">
+                <img
+                  src="/images/bangladesh-gov-logo.png"
+                  alt="Government of Bangladesh"
+                  className="size-12 mx-auto object-contain mb-1"
+                />
+                <div className="text-[11px] font-bold uppercase tracking-widest text-primary">
+                  Government of the People&apos;s Republic of Bangladesh • Digital Certificate
+                </div>
+                <div className="text-lg font-extrabold text-foreground">
+                  {isBn ? viewCert.serviceNameBn : viewCert.serviceNameEn}
+                </div>
+                <div className="font-mono text-muted-foreground">
+                  {viewCert.certificateNo} • Status: <strong>{effStatus}</strong>
+                </div>
               </div>
-              <QrCodeDisplay value={viewCert.certificateNo} size={84} />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <span className="text-muted-foreground block">Certificate Holder</span>
+                  <div className="text-sm font-extrabold">{viewCert.holderName}</div>
+                  <div className="text-muted-foreground">NID: <MaskedValue value={viewCert.holderNid} kind="NID" /></div>
+                  <div className="text-muted-foreground mt-0.5">Delivery: {viewCert.deliveryMethod}</div>
+                </div>
+                <div className="text-right">
+                  <span className="text-muted-foreground block">Issue Date (Dual)</span>
+                  <div className="font-bold tabular-nums">{viewCert.issueDateIso}</div>
+                  <div className="text-muted-foreground">{viewCert.issueDateBangla}</div>
+                  {viewCert.expiryDateIso && (
+                    <div className="font-semibold text-primary mt-1">Valid Until: {viewCert.expiryDateIso}</div>
+                  )}
+                </div>
+              </div>
+              {linkedApp?.approvalConditions && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300">
+                  <strong>Conditions:</strong> {linkedApp.approvalConditions}
+                </div>
+              )}
+              <div className="flex flex-wrap items-end justify-between gap-4 pt-4 border-t border-border">
+                <QrCodeDisplay value={viewCert.certificateNo} size={84} />
+                <div className="text-right">
+                  <div className="font-extrabold">{viewCert.signatoryName}</div>
+                  <div className="text-muted-foreground">{viewCert.signatoryDesignation}</div>
+                </div>
+              </div>
+              <PrintMetaFooter classification={effStatus} />
             </div>
-            <PrintMetaFooter classification={viewCert.status} />
-          </div>
-        )}
+          );
+        })()}
       </ViewModal>
     </CitizenPortalShell>
   );
