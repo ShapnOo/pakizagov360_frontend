@@ -120,7 +120,7 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
             name: files[0].name,
             mimeType: files[0].type || "application/octet-stream",
             sizeBytes: files[0].size,
-            url: "#mock-pdf",
+            url: typeof URL !== "undefined" ? URL.createObjectURL(files[0]) : "#mock-pdf",
             uploadedByPostId: profile.postId,
             uploadedAt: new Date().toISOString(),
           }
@@ -325,6 +325,27 @@ export function DocumentLibraryPage({ mode, onNavigate }: DocumentLibraryPagePro
                     <div className="text-[11px] text-muted-foreground">
                       {(viewing.file.sizeBytes / 1024).toFixed(0)} KB • {viewing.file.mimeType} • Uploaded {viewing.file.uploadedAt.slice(0, 10)}
                     </div>
+                    {viewing.file.url && viewing.file.url !== "#mock-pdf" ? (
+                      viewing.file.mimeType.startsWith("image/") ? (
+                        <img
+                          src={viewing.file.url}
+                          alt={viewing.file.name}
+                          className="max-h-80 mx-auto rounded-md border border-border object-contain mt-3"
+                        />
+                      ) : (
+                        <iframe
+                          src={viewing.file.url}
+                          title={viewing.file.name}
+                          className="w-full h-80 rounded-md border border-border mt-3 bg-white"
+                        />
+                      )
+                    ) : (
+                      <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10.5px] font-medium text-amber-800 dark:text-amber-300">
+                        {isBn
+                          ? "ডেমো সিড রেকর্ড: প্রকৃত পিডিএফ বাইনারি ব্যাকএন্ড ছাড়া সংরক্ষিত নেই। নতুন ফাইল আপলোড করলে এখানে সরাসরি প্রিভিউ দেখাবে।"
+                          : "Seeded demo record: binary PDF not stored in local mock DB. Newly uploaded files render inline here."}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
