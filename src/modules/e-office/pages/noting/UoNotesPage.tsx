@@ -53,6 +53,7 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
   const [subject, setSubject] = useState("");
   const [toSectionId, setToSectionId] = useState("");
   const [toPostId, setToPostId] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("ORDINARY");
   const [queryText, setQueryText] = useState("");
 
@@ -116,6 +117,7 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
       toSectionId,
       toPostId,
       priority,
+      dueDate: dueDate || undefined,
       queryText: queryText.trim(),
       linkedNothiId: linkedNothiId || undefined,
       status: "PENDING",
@@ -618,10 +620,19 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
                 required
                 value={toPostId}
                 onChange={(e) => setToPostId(e.target.value)}
-                options={db.postHolders.map((p) => ({
-                  value: p.postId,
-                  label: `${isBn ? p.nameBn : p.nameEn} — ${isBn ? p.designationBn : p.designationEn}`,
-                }))}
+                options={db.postHolders
+                  .filter((p) => !toSectionId || p.sectionId === toSectionId)
+                  .filter((p) => p.postId !== profile.postId)
+                  .map((p) => ({
+                    value: p.postId,
+                    label: `${isBn ? p.nameBn : p.nameEn} — ${isBn ? p.designationBn : p.designationEn}`,
+                  }))}
+              />
+              <FormInput
+                label={isBn ? "জবাবের শেষ তারিখ (ঐচ্ছিক)" : "Reply Due Date (Optional)"}
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
               />
             </div>
           </div>
