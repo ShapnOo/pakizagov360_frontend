@@ -17,7 +17,12 @@ export type EOfficeRole =
   | "SURV"
   | "LEGAL"
   | "FIN"
-  | "FIELD";
+  | "FIELD"
+  // Grievance & Citizen Support roles
+  | "GRO"
+  | "CO"
+  | "INV"
+  | "APP_AUTH";
 export type AppLanguage = "en" | "bn";
 export type AppTheme = "light" | "dark";
 
@@ -232,6 +237,62 @@ export const DEMO_ROLE_PROFILES: Record<EOfficeRole, DemoRoleProfile> = {
     sectionEn: "Dhaka Regional Field Office",
     sectionBn: "ঢাকা আঞ্চলিক মাঠ কার্যালয়",
     email: "field.dhaka@gov360.gov.bd",
+  },
+  GRO: {
+    role: "GRO",
+    userId: "u-gro",
+    postId: "post-gro",
+    labelEn: "Grievance Redress Officer (GRO)",
+    labelBn: "অভিযোগ নিষ্পত্তি কর্মকর্তা (GRO)",
+    nameEn: "Farhana Yeasmin",
+    nameBn: "ফারহানা ইয়াসমিন",
+    designationEn: "Designated GRO & RTI Focal Point",
+    designationBn: "মনোনীত জিআরও ও তথ্য অধিকার ফোকাল পয়েন্ট",
+    sectionEn: "Grievance Redress Cell",
+    sectionBn: "অভিযোগ প্রতিকার সেল",
+    email: "gro@gov360.gov.bd",
+  },
+  CO: {
+    role: "CO",
+    userId: "u-co",
+    postId: "post-co",
+    labelEn: "Case Officer",
+    labelBn: "কেস অফিসার",
+    nameEn: "Tanvir Ahmed",
+    nameBn: "তানভীর আহমেদ",
+    designationEn: "Grievance Case Officer",
+    designationBn: "অভিযোগ কেস অফিসার",
+    sectionEn: "Grievance Processing Unit",
+    sectionBn: "অভিযোগ প্রক্রিয়াকরণ ইউনিট",
+    email: "caseofficer@gov360.gov.bd",
+  },
+  INV: {
+    role: "INV",
+    userId: "u-inv",
+    postId: "post-inv",
+    labelEn: "Inquiry / Investigating Officer",
+    labelBn: "তদন্ত কর্মকর্তা",
+    nameEn: "Ashraful Alam",
+    nameBn: "আশরাফুল আলম",
+    designationEn: "Inquiry & Field Verification Officer",
+    designationBn: "তদন্ত ও সরেজমিন যাচাই কর্মকর্তা",
+    sectionEn: "Investigation Wing",
+    sectionBn: "তদন্ত শাখা",
+    email: "investigator@gov360.gov.bd",
+  },
+  APP_AUTH: {
+    role: "APP_AUTH",
+    userId: "u-app-auth",
+    postId: "post-app-auth",
+    labelEn: "Appellate Authority",
+    labelBn: "আপিল কর্তৃপক্ষ",
+    nameEn: "Dr. Mizanur Rahman",
+    nameBn: "ড. মিজানুর রহমান",
+    designationEn: "Additional Secretary (Appellate)",
+    designationBn: "অতিরিক্ত সচিব (আপিল কর্তৃপক্ষ)",
+    sectionEn: "Appellate Authority Office",
+    sectionBn: "আপিল কর্তৃপক্ষের দপ্তর",
+    email: "appellate@gov360.gov.bd",
   },
 };
 
