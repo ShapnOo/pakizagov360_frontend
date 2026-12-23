@@ -200,6 +200,13 @@ export const ROLE_SCOPE_MULTIPLIER: Record<EOfficeRole, number> = {
   DA: 0.28,
   REG: 0.35,
   AUD: 0.9,
+  INSP: 0.3,
+  UDC: 0.25,
+  RK: 0.4,
+  SURV: 0.3,
+  LEGAL: 0.5,
+  FIN: 0.45,
+  FIELD: 0.35,
 };
 
 export const SCOPE_MULTIPLIER: Record<ScopeKey, number> = {
