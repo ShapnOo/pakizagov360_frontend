@@ -1,7 +1,15 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, Eye, Plus, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Eye, Plus, QrCode, Save, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { QrCodeDisplay } from "../shared/QrCodeDisplay";
+import {
+  evalSimpleFormula,
+  formatFieldNumber,
+  isFieldVisible,
+  normalizeDigits,
+  validateDynamicField,
+} from "../../utils/formLogic";
 import type {
   CitizenProfile,
   ServiceApplication,
@@ -148,8 +156,8 @@ export function GovernmentPaperForm({
         <div className="text-center space-y-0.5 px-24">
           {paper.showLogo && (
             <img
-              src="/images/bangladesh-gov-logo.png"
-              alt="Bangladesh Government"
+              src={paper.customLogoUrl || "/images/bangladesh-gov-logo.png"}
+              alt="Government Logo"
               className="size-12 mx-auto object-contain mb-1"
             />
           )}
@@ -294,26 +302,76 @@ export function GovernmentPaperForm({
           {isBn ? paper.sec2TitleBn : paper.sec2TitleEn}
         </div>
         <div className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3">
-          {service.customFields.map((f) => {
-            const defaultSpan =
-              f.type === "textarea" || f.type === "checkbox" || f.type === "table" || f.type === "digit_boxes"
-                ? 12
-                : 6;
-            const span = f.colSpan || defaultSpan;
-            const label = isBn ? f.labelBn : f.labelEn;
-            const val = values[f.key];
-            const err = errors[f.key];
+          {(() => {
+            let visibleSeq = 0;
+            return service.customFields.map((f) => {
+              if (!isFieldVisible(f, values)) return null;
+              const defaultSpan =
+                f.type === "textarea" ||
+                f.type === "checkbox" ||
+                f.type === "table" ||
+                f.type === "digit_boxes" ||
+                f.type === "section_heading" ||
+                f.type === "note_block" ||
+                f.type === "page_break"
+                  ? 12
+                  : 6;
+              const span = f.colSpan || defaultSpan;
+              const label = isBn ? f.labelBn : f.labelEn;
+              const val = values[f.key];
+              const liveErr = validateDynamicField(f, val, isBn);
+              const err = errors[f.key] || (val !== undefined && String(val).length > 0 ? liveErr || undefined : undefined);
 
-            return (
-              <div key={f.id} className={`${SPAN_CLASS[span]} min-w-0 space-y-0.5`}>
-                <div className={f.type === "textarea" || f.type === "table" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-2 gap-y-1"}>
-                  <span className="font-semibold text-slate-800 shrink-0">
-                    {label}
-                    {f.required && <span className="text-red-600 ml-0.5">*</span>}
-                  </span>
-                  {f.type !== "table" && <span className="font-bold">:</span>}
+              if (f.type === "section_heading") {
+                return (
+                  <div key={f.id} className="sm:col-span-12 pt-1">
+                    <div className={`border-b ${accent.border} pb-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${accent.text}`}>
+                      {label}
+                    </div>
+                  </div>
+                );
+              }
+              if (f.type === "note_block") {
+                return (
+                  <div key={f.id} className="sm:col-span-12">
+                    <div className="rounded border border-dashed border-slate-400 bg-slate-50 px-3 py-1.5 text-[10.5px] italic text-slate-700">
+                      {label}
+                    </div>
+                  </div>
+                );
+              }
+              if (f.type === "page_break") {
+                return (
+                  <div key={f.id} className="sm:col-span-12 print:break-after-page">
+                    <div className="print:hidden flex items-center gap-2 py-1 text-[9.5px] font-bold uppercase tracking-widest text-slate-400">
+                      <span className="flex-1 border-t border-dashed border-slate-300" />
+                      <span>Page Break</span>
+                      <span className="flex-1 border-t border-dashed border-slate-300" />
+                    </div>
+                  </div>
+                );
+              }
 
-                  {f.type === "table" ? (() => {
+              visibleSeq += 1;
+              const seqNum = visibleSeq;
+
+              return (
+                <div key={f.id} className={`${SPAN_CLASS[span]} min-w-0 space-y-0.5`}>
+                  <div className={f.type === "textarea" || f.type === "table" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-2 gap-y-1"}>
+                    <span className="font-semibold text-slate-800 shrink-0">
+                      {paper.showFieldNumbers && (
+                        <span className="mr-1 font-bold">{formatFieldNumber(seqNum, paper.numberFormat || "en")}</span>
+                      )}
+                      {label}
+                      {f.required && <span className="text-red-600 ml-0.5">*</span>}
+                    </span>
+                    {f.type !== "table" && <span className="font-bold">:</span>}
+
+                    {f.type === "calculated" ? (
+                      <span className="flex-1 min-w-[90px] border-b border-dotted border-slate-700 px-1 py-0.5 font-mono font-bold text-[#006A4E]">
+                        {evalSimpleFormula(f.formula, values) || "0"}
+                      </span>
+                    ) : f.type === "table" ? (() => {
                     const cols = f.tableColumns || [];
                     let rows: Array<Record<string, string>> = [];
                     try {
@@ -328,6 +386,7 @@ export function GovernmentPaperForm({
                     const updateTable = (nextRows: Array<Record<string, string>>) => {
                       onValueChange(f.key, JSON.stringify(nextRows));
                     };
+                    const hasSumCol = cols.some((c) => c.type === "number" && c.showSum);
                     return (
                       <div className="space-y-1.5">
                         <table className="w-full border-collapse text-[10.5px]">
@@ -350,7 +409,7 @@ export function GovernmentPaperForm({
                                       <div className="px-2 py-1 text-center text-slate-700 font-semibold">{rIdx + 1}</div>
                                     ) : (
                                       <input
-                                        type="text"
+                                        type={col.type === "number" ? "number" : col.type === "date" ? "date" : "text"}
                                         value={row[col.id] || ""}
                                         onChange={(e) => {
                                           const next = rows.map((r, i) =>
@@ -375,6 +434,29 @@ export function GovernmentPaperForm({
                                 </td>
                               </tr>
                             ))}
+                            {hasSumCol && (
+                              <tr className="bg-slate-50 font-bold">
+                                {cols.map((col, cIdx) => {
+                                  if (col.type === "number" && col.showSum) {
+                                    const total = rows.reduce(
+                                      (acc, r) => acc + (Number(normalizeDigits(r[col.id] || "0")) || 0),
+                                      0,
+                                    );
+                                    return (
+                                      <td key={col.id} className="border border-slate-800 px-2 py-1 text-right tabular-nums">
+                                        {total}
+                                      </td>
+                                    );
+                                  }
+                                  return (
+                                    <td key={col.id} className="border border-slate-800 px-2 py-1 text-center text-[10px]">
+                                      {cIdx === 0 ? (isBn ? "মোট" : "Total") : ""}
+                                    </td>
+                                  );
+                                })}
+                                <td className="border border-slate-800 print:hidden" />
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                         <button
@@ -398,6 +480,13 @@ export function GovernmentPaperForm({
                             type="text"
                             maxLength={1}
                             value={raw[bIdx] || ""}
+                            onPaste={(e) => {
+                              const pasted = normalizeDigits(e.clipboardData.getData("text")).replace(/\s+/g, "");
+                              if (pasted.length > 1) {
+                                e.preventDefault();
+                                onValueChange(f.key, pasted.slice(0, count));
+                              }
+                            }}
                             onChange={(e) => {
                               const ch = e.target.value.slice(-1);
                               const arr = Array.from({ length: count }).map((__, i) => raw[i] || "");
@@ -486,8 +575,9 @@ export function GovernmentPaperForm({
                 </div>
                 {err && <div className="text-[10px] font-bold text-red-600">{err}</div>}
               </div>
-            );
-          })}
+              );
+            });
+          })()}
         </div>
       </div>
 
@@ -666,6 +756,31 @@ export function GovernmentPaperForm({
           </div>
         )}
 
+        {paper.showCcBlock && (paper.ccItems || []).length > 0 && (
+          <div className="pt-2 border-t border-dotted border-slate-300 text-[10.5px] space-y-0.5">
+            <div className="font-bold text-slate-900">
+              {isBn ? paper.ccTitleBn || "অনুলিপি:" : paper.ccTitleEn || "Copy to (CC):"}
+            </div>
+            <ol className="list-decimal pl-5 space-y-0.5 text-slate-700">
+              {(paper.ccItems || []).map((item) => (
+                <li key={item.id}>{isBn ? item.textBn || item.textEn : item.textEn || item.textBn}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {paper.showQrBlock && (
+          <div className="flex justify-end pt-1">
+            <div className="inline-flex flex-col items-center gap-0.5 p-1.5 border border-slate-300 rounded bg-white">
+              <QrCodeDisplay value={`https://gov360.local/portal/apply?code=${service.code}`} size={58} />
+              <span className="text-[8.5px] font-bold text-slate-600 inline-flex items-center gap-0.5">
+                <QrCode className="size-2.5" />
+                {isBn ? paper.qrLabelBn || "যাচাই করতে স্ক্যান করুন" : paper.qrLabelEn || "Scan to verify"}
+              </span>
+            </div>
+          </div>
+        )}
+
         {(paper.footerNoteEn || paper.footerNoteBn) && (
           <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[9.5px] text-slate-500">
             {isBn ? paper.footerNoteBn : paper.footerNoteEn}
@@ -684,14 +799,34 @@ export function GovernmentPaperForm({
             (Base ৳{feeSummary.baseAmount} + VAT ৳{feeSummary.vatAmount})
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onSubmit}
-          className="h-10 px-6 rounded-lg bg-[#006A4E] hover:bg-[#00553e] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <CheckCircle2 className="size-4" />
-          {isBn ? "আবেদন দাখিল করুন" : "Submit Application"}
-        </button>
+        <div className="inline-flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                localStorage.setItem(
+                  `csp_draft_${service.id}`,
+                  JSON.stringify({ values, purpose, deliveryMethod, signature, savedAt: new Date().toISOString() }),
+                );
+                toast.success(isBn ? "খসড়া সংরক্ষিত হয়েছে!" : "Draft saved locally!");
+              } catch {
+                toast.error("Could not save draft.");
+              }
+            }}
+            className="h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Save className="size-3.5" />
+            {isBn ? "খসড়া সংরক্ষণ" : "Save Draft"}
+          </button>
+          <button
+            type="button"
+            onClick={onSubmit}
+            className="h-10 px-6 rounded-lg bg-[#006A4E] hover:bg-[#00553e] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <CheckCircle2 className="size-4" />
+            {isBn ? "আবেদন দাখিল করুন" : "Submit Application"}
+          </button>
+        </div>
       </div>
 
       <ViewModal
