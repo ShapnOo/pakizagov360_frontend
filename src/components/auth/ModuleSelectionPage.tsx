@@ -125,8 +125,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "অভিযোগ প্রতিকার ও নিষ্পত্তি",
     icon: MessageSquareWarning,
     iconBg: "bg-rose-500",
-    active: false,
-    entryPath: "/grievance-support",
+    active: true,
+    entryPath: "/grievance/dashboard",
   },
   {
     id: "mis-analytics",
