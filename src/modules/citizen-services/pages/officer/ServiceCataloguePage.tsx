@@ -442,7 +442,13 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
           </div>
           {selectedService && (
             <DynamicFormBuilder
+              serviceCode={selectedService.code}
+              serviceNameEn={selectedService.nameEn}
+              serviceNameBn={selectedService.nameBn}
+              slaWorkingDays={selectedService.slaWorkingDays}
               fields={selectedService.customFields}
+              layout={selectedService.formLayout}
+              checklist={selectedService.documentChecklist}
               language={isBn ? "bn" : "en"}
               readOnly={!canEdit}
               onChange={(nextFields) =>
@@ -450,6 +456,14 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                   ...curr,
                   services: curr.services.map((s) =>
                     s.id === selectedService.id ? { ...s, customFields: nextFields } : s,
+                  ),
+                }))
+              }
+              onLayoutChange={(nextLayout) =>
+                updateCspDb((curr) => ({
+                  ...curr,
+                  services: curr.services.map((s) =>
+                    s.id === selectedService.id ? { ...s, formLayout: nextLayout } : s,
                   ),
                 }))
               }
