@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Printer, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import {
@@ -10,6 +10,7 @@ import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
+import { DynamicFormRenderer } from "../../components/shared/DynamicFormRenderer";
 import { useCspDb } from "../../hooks/useCspDb";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { DynamicFieldDef, ServiceDefinition } from "../../types/cspTypes";
@@ -44,6 +45,9 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
   const canEdit = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
 
   const [selectedServiceId, setSelectedServiceId] = useState(db.services[0]?.id || "");
+  const [builderEditingId, setBuilderEditingId] = useState<string | null>(null);
+  const [previewFormSrv, setPreviewFormSrv] = useState<ServiceDefinition | null>(null);
+  const [previewFormValues, setPreviewFormValues] = useState<Record<string, string | number | boolean>>({});
   const [addFieldOpen, setAddFieldOpen] = useState(false);
   const [fieldLabelEn, setFieldLabelEn] = useState("");
   const [fieldLabelBn, setFieldLabelBn] = useState("");
@@ -308,7 +312,7 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
         primaryAction={
           mode === "CHARTER"
             ? { label: isBn ? "প্রিন্ট প্রতিশ্রুতি" : "Print Charter", icon: Printer, onClick: () => window.print() }
-            : mode === "FORM_BUILDER" && canEdit
+            : mode === "FORM_BUILDER" && builderEditingId && canEdit
               ? { label: isBn ? "নতুন ফিল্ড যোগ" : "Add Form Field", icon: Plus, onClick: () => setAddFieldOpen(true) }
               : mode === "SERVICES" && canEdit
                 ? { label: isBn ? "নতুন সেবা" : "Create Service", icon: Plus, onClick: () => setAddServiceOpen(true) }
@@ -384,14 +388,76 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
       )}
 
       {mode === "FORM_BUILDER" && (
+        !builderEditingId ? (
+          <DataTable
+            columns={[
+              { key: "code", label: "Code", accessor: (s) => s.code, render: (s) => <span className="font-bold text-primary tabular-nums">{s.code}</span> },
+              { key: "name", label: isBn ? "ফরম / সেবার নাম" : "Service Form Name", accessor: (s) => s.nameEn, render: (s) => <span className="font-bold text-foreground">{isBn ? s.nameBn : s.nameEn}</span> },
+              { key: "fields", label: isBn ? "মোট ফিল্ড" : "Total Fields", accessor: (s) => s.customFields.length, render: (s) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold tabular-nums">{s.customFields.length} fields</span> },
+              { key: "status", label: "Status", accessor: (s) => s.status, render: (s) => <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">{s.status}</span> },
+              {
+                key: "actions",
+                label: isBn ? "কার্যক্রম" : "Actions",
+                accessor: (s) => s.id,
+                render: (s) => (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPreviewFormSrv(s);
+                        setPreviewFormValues({});
+                      }}
+                      className="h-7 px-2.5 rounded-lg border border-border bg-card hover:bg-muted text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="size-3" />
+                      {isBn ? "ভিউ" : "View"}
+                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedServiceId(s.id);
+                          setBuilderEditingId(s.id);
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="size-3" />
+                        {isBn ? "এডিট" : "Edit"}
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+            data={db.services}
+            exportFilename="csp-service-forms"
+          />
+        ) : (
         <div className="space-y-4">
-          <div className="max-w-md">
-            <FormSelect
-              label={isBn ? "সেবা নির্বাচন করুন" : "Select Service to Configure"}
-              value={selectedServiceId}
-              onChange={(e) => setSelectedServiceId(e.target.value)}
-              options={db.services.map((s) => ({ value: s.id, label: isBn ? s.nameBn : s.nameEn }))}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setBuilderEditingId(null)}
+              className="h-8 px-3 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5" />
+              {isBn ? "ফর্ম তালিকায় ফিরুন" : "Back to Forms List"}
+            </button>
+            {selectedService && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewFormSrv(selectedService);
+                  setPreviewFormValues({});
+                }}
+                className="h-8 px-3 rounded-lg border border-primary/30 text-primary bg-primary/5 hover:bg-primary/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="size-3.5" />
+                {isBn ? "ফর্ম প্রিভিউ" : "Preview Form"}
+              </button>
+            )}
           </div>
           {selectedService && (
             <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-hidden">
@@ -456,7 +522,47 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
             </div>
           )}
         </div>
+        )
       )}
+
+      {/* Live Form Preview Modal (renders exactly like the citizen form) */}
+      <ViewModal
+        open={Boolean(previewFormSrv)}
+        onOpenChange={(open) => !open && setPreviewFormSrv(null)}
+        title={previewFormSrv ? (isBn ? previewFormSrv.nameBn : previewFormSrv.nameEn) : "Form Preview"}
+        subtitle={
+          previewFormSrv
+            ? `${previewFormSrv.code} • ${previewFormSrv.customFields.length} field(s) • Live Form Preview`
+            : undefined
+        }
+        size="xl"
+        footer={
+          <button
+            type="button"
+            onClick={() => setPreviewFormSrv(null)}
+            className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
+          >
+            {isBn ? "বন্ধ করুন" : "Close"}
+          </button>
+        }
+      >
+        {previewFormSrv && (
+          previewFormSrv.customFields.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
+              No custom fields configured for this service yet.
+            </div>
+          ) : (
+            <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs">
+              <DynamicFormRenderer
+                fields={previewFormSrv.customFields}
+                values={previewFormValues}
+                language={isBn ? "bn" : "en"}
+                onChange={(k, v) => setPreviewFormValues((prev) => ({ ...prev, [k]: v }))}
+              />
+            </div>
+          )
+        )}
+      </ViewModal>
 
       {mode === "CHECKLISTS" && (
         <DataTable
