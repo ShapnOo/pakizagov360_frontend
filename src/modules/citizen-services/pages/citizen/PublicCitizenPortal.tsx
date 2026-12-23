@@ -898,6 +898,38 @@ export function PublicCitizenPortal({
                 <div><strong>{isBn ? "দাখিলের তারিখ:" : "Submitted:"}</strong> {trackResult.submittedAt}</div>
                 <div><strong>{isBn ? "আবেদনকারী:" : "Applicant:"}</strong> {trackResult.applicantName}</div>
                 <div><strong>{isBn ? "এনআইডি:" : "NID:"}</strong> <MaskedValue value={trackResult.applicantNid} kind="NID" /></div>
+                {trackResult.approvalConditions && (
+                  <div className="col-span-2 text-amber-800 dark:text-amber-300 font-semibold">
+                    <strong>{isBn ? "অনুমোদনের শর্ত:" : "Approval Conditions:"}</strong> {trackResult.approvalConditions}
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailApp(db.applications.find((a) => a.id === trackResult.id) || trackResult)}
+                  className="h-8 px-3 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer"
+                >
+                  {isBn ? "বিস্তারিত দেখুন" : "View Full Details"}
+                </button>
+                {(trackResult.status === "PAYMENT_PENDING" || trackResult.status === "DEMAND_NOTE_ISSUED") && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("/portal/payments")}
+                    className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+                  >
+                    {isBn ? "ফি পরিশোধ করুন" : "Pay Fee"}
+                  </button>
+                )}
+                {trackResult.status === "CERTIFICATE_ISSUED" && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("/portal/my-certificates")}
+                    className="h-8 px-3 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {isBn ? "সনদ দেখুন" : "View Certificate"}
+                  </button>
+                )}
               </div>
               <div className="space-y-2">
                 <div className="font-extrabold text-muted-foreground uppercase text-[10.5px]">
@@ -1207,7 +1239,9 @@ export function PublicCitizenPortal({
             <p className="text-xs text-muted-foreground">No certificates issued to this profile yet.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {myCerts.map((c) => (
+              {myCerts.map((c) => {
+                const effSt = effectiveCertStatus(c);
+                return (
                 <div
                   key={c.id}
                   className="rounded-xl bg-card border border-border/80 p-4 shadow-xs flex items-center justify-between gap-3 text-xs"
@@ -1215,7 +1249,13 @@ export function PublicCitizenPortal({
                   <div className="space-y-1">
                     <div className="font-mono font-bold text-primary">{c.certificateNo}</div>
                     <div className="font-bold">{isBn ? c.serviceNameBn : c.serviceNameEn}</div>
-                    <div className="text-muted-foreground">Issued: {c.issueDateIso} • {c.status}</div>
+                    <div className="text-muted-foreground">
+                      Issued: {c.issueDateIso}
+                      {c.expiryDateIso ? ` • Expires: ${c.expiryDateIso}` : ""} •{" "}
+                      <strong className={effSt === "VALID" ? "text-success" : "text-destructive"}>
+                        {effSt}
+                      </strong>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1225,7 +1265,8 @@ export function PublicCitizenPortal({
                     View / Print
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1311,6 +1352,40 @@ export function PublicCitizenPortal({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Unknown Portal Route 404 Fallback */}
+      {![
+        "/portal",
+        "/portal/",
+        "/portal/services",
+        "/portal/apply",
+        "/portal/track",
+        "/portal/verify",
+        "/portal/my-applications",
+        "/portal/payments",
+        "/portal/my-certificates",
+        "/portal/help",
+        "/portal/profile",
+      ].includes(cleanPath) && (
+        <div className="max-w-lg mx-auto rounded-2xl bg-card border border-border/80 p-10 text-center space-y-4 shadow-xs my-10">
+          <div className="text-4xl font-black text-primary">404</div>
+          <h2 className="text-lg font-extrabold text-foreground">
+            {isBn ? "পৃষ্ঠাটি পাওয়া যায়নি" : "Page Not Found"}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {isBn
+              ? `আপনি যে ঠিকানায় (${cleanPath}) যেতে চাইছেন তা পাওয়া যায়নি।`
+              : `The portal page "${cleanPath}" does not exist.`}
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate("/portal")}
+            className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+          >
+            {isBn ? "প্রথম পাতায় ফিরুন" : "Back to Home"}
+          </button>
         </div>
       )}
 
