@@ -4,14 +4,12 @@ import {
   Calendar,
   CheckSquare,
   ChevronDownSquare,
-  ChevronLeft,
-  ChevronRight,
   Copy,
-  Eye,
+  FileText,
   GripVertical,
   Hash,
-  PencilRuler,
   Plus,
+  Printer,
   Sparkles,
   Trash2,
   Type,
@@ -19,14 +17,45 @@ import {
 import { toast } from "sonner";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
-import { DynamicFormRenderer } from "../shared/DynamicFormRenderer";
-import type { DynamicFieldDef } from "../../types/cspTypes";
+import { FormTextarea } from "@/components/shared/form/FormTextarea";
+import type {
+  DocChecklistItem,
+  DynamicFieldDef,
+  FormPaperLayout,
+} from "../../types/cspTypes";
+
+export const DEFAULT_FORM_LAYOUT: FormPaperLayout = {
+  govTitleEn: "Government of the People's Republic of Bangladesh",
+  govTitleBn: "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার",
+  officeNameEn: "Pakiza Gov360 • Citizen Services Portal",
+  officeNameBn: "পাকিজা গভ৩৬০ • নাগরিক সেবা পোর্টাল",
+  showLogo: true,
+  showPhotoBox: true,
+  showApplicantSection: true,
+  showDocumentsSection: true,
+  showDeclaration: true,
+  declarationEn:
+    "Declaration: I hereby declare that all information provided in this form and all attached documents are true and accurate to the best of my knowledge.",
+  declarationBn:
+    "ঘোষণা: আমি এতদ্বারা ঘোষণা করছি যে, এই ফরমে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র আমার জ্ঞান ও বিশ্বাসমতে সম্পূর্ণ সত্য ও সঠিক।",
+  leftSignLabelEn: "Date",
+  leftSignLabelBn: "তারিখ",
+  rightSignLabelEn: "Applicant's Signature",
+  rightSignLabelBn: "আবেদনকারীর স্বাক্ষর",
+};
 
 interface DynamicFormBuilderProps {
+  serviceCode: string;
+  serviceNameEn: string;
+  serviceNameBn: string;
+  slaWorkingDays: number;
   fields: DynamicFieldDef[];
+  layout?: FormPaperLayout;
+  checklist?: DocChecklistItem[];
   language?: "en" | "bn";
   readOnly?: boolean;
   onChange: (nextFields: DynamicFieldDef[]) => void;
+  onLayoutChange?: (nextLayout: FormPaperLayout) => void;
 }
 
 const PALETTE: Array<{
@@ -45,10 +74,10 @@ const PALETTE: Array<{
 ];
 
 const SPAN_CLASS: Record<number, string> = {
-  3: "md:col-span-3",
-  4: "md:col-span-4",
-  6: "md:col-span-6",
-  12: "md:col-span-12",
+  3: "sm:col-span-3",
+  4: "sm:col-span-4",
+  6: "sm:col-span-6",
+  12: "sm:col-span-12",
 };
 
 const SPAN_OPTIONS: Array<{ span: 3 | 4 | 6 | 12; label: string }> = [
@@ -58,23 +87,41 @@ const SPAN_OPTIONS: Array<{ span: 3 | 4 | 6 | 12; label: string }> = [
   { span: 12, label: "Full" },
 ];
 
+type SelectionTarget =
+  | { kind: "HEADER" }
+  | { kind: "FOOTER" }
+  | { kind: "FIELD"; id: string };
+
 export function DynamicFormBuilder({
+  serviceCode,
+  serviceNameEn,
+  serviceNameBn,
+  slaWorkingDays,
   fields,
+  layout,
+  checklist = [],
   language = "en",
   readOnly = false,
   onChange,
+  onLayoutChange,
 }: DynamicFormBuilderProps) {
   const isBn = language === "bn";
-  const [selectedId, setSelectedId] = useState<string | null>(fields[0]?.id || null);
-  const [canvasMode, setCanvasMode] = useState<"BUILD" | "PREVIEW">("BUILD");
-  const [liveValues, setLiveValues] = useState<Record<string, string | number | boolean>>({});
+  const paper: FormPaperLayout = { ...DEFAULT_FORM_LAYOUT, ...(layout || {}) };
+  const [selection, setSelection] = useState<SelectionTarget>({ kind: "HEADER" });
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const [dragPaletteType, setDragPaletteType] = useState<DynamicFieldDef["type"] | null>(null);
   const [newOptionText, setNewOptionText] = useState("");
 
-  const selectedField = fields.find((f) => f.id === selectedId) || null;
+  const selectedField =
+    selection.kind === "FIELD"
+      ? fields.find((f) => f.id === selection.id) || null
+      : null;
+
+  const patchLayout = (patch: Partial<FormPaperLayout>) => {
+    if (readOnly || !onLayoutChange) return;
+    onLayoutChange({ ...paper, ...patch });
+  };
 
   const createField = (type: DynamicFieldDef["type"]): DynamicFieldDef => {
     const meta = PALETTE.find((p) => p.type === type)!;
@@ -87,7 +134,7 @@ export function DynamicFormBuilder({
       type,
       required: false,
       colSpan: meta.defaultSpan,
-      placeholderEn: type === "textarea" ? "Enter details..." : type === "date" ? "" : `Enter ${meta.labelEn.toLowerCase()}...`,
+      placeholderEn: type === "textarea" || type === "date" ? "" : `Enter ${meta.labelEn.toLowerCase()}...`,
       options:
         type === "select"
           ? [
@@ -108,7 +155,7 @@ export function DynamicFormBuilder({
       next.splice(index, 0, item);
     }
     onChange(next);
-    setSelectedId(item.id);
+    setSelection({ kind: "FIELD", id: item.id });
     toast.success(`Added "${item.labelEn}"`);
   };
 
@@ -130,26 +177,15 @@ export function DynamicFormBuilder({
     const next = [...fields];
     next.splice(idx + 1, 0, copy);
     onChange(next);
-    setSelectedId(copy.id);
+    setSelection({ kind: "FIELD", id: copy.id });
   };
 
   const removeField = (id: string) => {
     if (readOnly) return;
     const next = fields.filter((f) => f.id !== id);
     onChange(next);
-    if (selectedId === id) setSelectedId(next[0]?.id || null);
+    setSelection(next[0] ? { kind: "FIELD", id: next[0].id } : { kind: "HEADER" });
     toast.success("Field removed.");
-  };
-
-  const moveField = (idx: number, dir: -1 | 1) => {
-    if (readOnly) return;
-    const target = idx + dir;
-    if (target < 0 || target >= fields.length) return;
-    const next = [...fields];
-    const [item] = next.splice(idx, 1);
-    next.splice(target, 0, item);
-    onChange(next);
-    setSelectedId(item.id);
   };
 
   const addQuickBlock = (kind: "CONTACT" | "ADDRESS") => {
@@ -162,16 +198,16 @@ export function DynamicFormBuilder({
             { id: `cf-q2-${ts}`, key: `contact_mob_${ts}`, labelEn: "Mobile Number", labelBn: "মোবাইল নম্বর", type: "text", required: true, colSpan: 6, placeholderEn: "01XXXXXXXXX" },
           ]
         : [
-            { id: `cf-q3-${ts}`, key: `addr_dist_${ts}`, labelEn: "District", labelBn: "জেলা", type: "text", required: true, colSpan: 6, placeholderEn: "e.g. Dhaka" },
-            { id: `cf-q4-${ts}`, key: `addr_ward_${ts}`, labelEn: "Ward / Union", labelBn: "ওয়ার্ড / ইউনিয়ন", type: "text", required: true, colSpan: 6, placeholderEn: "e.g. Ward-15" },
-            { id: `cf-q5-${ts}`, key: `addr_full_${ts}`, labelEn: "Full Street Address", labelBn: "পূর্ণ ঠিকানা", type: "textarea", required: true, colSpan: 12, placeholderEn: "House, Road, Area..." },
+            { id: `cf-q3-${ts}`, key: `addr_dist_${ts}`, labelEn: "District", labelBn: "জেলা", type: "text", required: true, colSpan: 6 },
+            { id: `cf-q4-${ts}`, key: `addr_ward_${ts}`, labelEn: "Ward / Union", labelBn: "ওয়ার্ড / ইউনিয়ন", type: "text", required: true, colSpan: 6 },
+            { id: `cf-q5-${ts}`, key: `addr_full_${ts}`, labelEn: "Full Address", labelBn: "পূর্ণ ঠিকানা", type: "textarea", required: true, colSpan: 12 },
           ];
     onChange([...fields, ...items]);
-    setSelectedId(items[0].id);
+    setSelection({ kind: "FIELD", id: items[0].id });
     toast.success(kind === "CONTACT" ? "Added NID + Mobile pair!" : "Added Address block!");
   };
 
-  const handleDropOnCard = (targetIdx: number) => {
+  const handleDropOnField = (targetIdx: number) => {
     if (readOnly) return;
     if (dragPaletteType) {
       addFieldAt(dragPaletteType, targetIdx);
@@ -180,398 +216,506 @@ export function DynamicFormBuilder({
       const [moved] = next.splice(dragIndex, 1);
       next.splice(targetIdx, 0, moved);
       onChange(next);
-      setSelectedId(moved.id);
+      setSelection({ kind: "FIELD", id: moved.id });
     }
     setDragIndex(null);
     setDragOverIndex(null);
-    setDragOverCanvas(false);
     setDragPaletteType(null);
   };
 
-  const handleDropOnCanvas = () => {
-    if (readOnly) return;
-    if (dragPaletteType) {
-      addFieldAt(dragPaletteType);
-    }
-    setDragIndex(null);
-    setDragOverIndex(null);
-    setDragOverCanvas(false);
-    setDragPaletteType(null);
-  };
+  const defaultFormTitle = isBn
+    ? `${serviceNameBn} — আবেদন ফরম`
+    : `${serviceNameEn} — Application Form`;
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start w-full max-w-full overflow-x-hidden">
-      {/* LEFT: Draggable Field Palette */}
-      <div className="xl:col-span-2 min-w-0 rounded-xl bg-card border border-border/80 p-3 shadow-xs space-y-2">
-        <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground px-1">
-          {isBn ? "ফিল্ড প্যালেট (ড্র্যাগ করুন)" : "Field Palette"}
-        </div>
-        <div className="grid grid-cols-2 xl:grid-cols-1 gap-1.5">
-          {PALETTE.map((p) => {
-            const Icon = p.icon;
-            return (
-              <button
-                key={p.type}
-                type="button"
-                disabled={readOnly}
-                draggable={!readOnly}
-                onDragStart={() => {
-                  setDragPaletteType(p.type);
-                  setDragIndex(null);
-                }}
-                onDragEnd={() => {
-                  setDragPaletteType(null);
-                  setDragOverIndex(null);
-                }}
-                onClick={() => addFieldAt(p.type)}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-border bg-background hover:border-primary/60 hover:bg-primary/5 hover:translate-x-0.5 active:scale-[0.97] text-xs font-semibold text-foreground cursor-grab active:cursor-grabbing disabled:opacity-50 transition-all duration-150"
-                title="Drag onto canvas or click to add"
-              >
-                <Icon className="size-3.5 text-primary shrink-0" />
-                <span className="truncate">{isBn ? p.labelBn : p.labelEn}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[10px] text-muted-foreground px-1 pt-1 leading-snug">
-          {isBn
-            ? "ফিল্ড ক্লিক বা ড্র্যাগ করে মাঝখানের ফর্মে ফেলুন, আর রিসাইজ/সাজান।"
-            : "Click or drag a field onto the canvas. Drag cards to reorder & pick width."}
-        </p>
-      </div>
-
-      {/* CENTER: Live 12-Column Drag & Drop Canvas */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (dragPaletteType) setDragOverCanvas(true);
-        }}
-        onDragLeave={() => setDragOverCanvas(false)}
-        onDrop={handleDropOnCanvas}
-        className={`xl:col-span-7 min-w-0 rounded-xl border-2 border-dashed p-4 min-h-[440px] space-y-3 transition-all duration-200 ${
-          dragOverCanvas
-            ? "border-primary bg-primary/8 scale-[1.005] shadow-md"
-            : "border-border bg-muted/25"
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-muted-foreground">
-          <div className="inline-flex items-center rounded-lg bg-card border border-border p-0.5 gap-0.5">
-            <button
-              type="button"
-              onClick={() => setCanvasMode("BUILD")}
-              className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1 cursor-pointer transition-all ${
-                canvasMode === "BUILD"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <PencilRuler className="size-3" />
-              {isBn ? "বিল্ড" : "Build"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCanvasMode("PREVIEW")}
-              className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1 cursor-pointer transition-all ${
-                canvasMode === "PREVIEW"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Eye className="size-3" />
-              {isBn ? "লাইভ প্রিভিউ" : "Live Preview"}
-            </button>
+      {/* LEFT: Field Palette & Quick Blocks */}
+      <div className="xl:col-span-2 min-w-0 rounded-xl bg-card border border-border/80 p-3 shadow-xs space-y-3 print:hidden">
+        <div className="space-y-1.5">
+          <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground px-1">
+            {isBn ? "ফিল্ড প্যালেট" : "Add Field"}
           </div>
-          {!readOnly && canvasMode === "BUILD" && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => addQuickBlock("CONTACT")}
-                className="h-6 px-2 rounded-md border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-              >
-                <Sparkles className="size-2.5" />
-                + NID/Mobile
-              </button>
-              <button
-                type="button"
-                onClick={() => addQuickBlock("ADDRESS")}
-                className="h-6 px-2 rounded-md border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-              >
-                <Sparkles className="size-2.5" />
-                + Address Block
-              </button>
-            </div>
-          )}
-        </div>
-
-        {fields.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-primary/30 bg-card/60 py-20 text-center text-xs text-muted-foreground">
-            {isBn
-              ? "বাম দিক থেকে ফিল্ড এখানে ড্র্যাগ করুন বা ক্লিক করে যোগ করুন।"
-              : "Drag a field here from the palette or click a field type to start building."}
-          </div>
-        ) : canvasMode === "PREVIEW" ? (
-          <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs space-y-3 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border/70 pb-2">
-              <span className="text-[11px] font-extrabold text-primary uppercase tracking-wider">
-                {isBn ? "রিয়েল-টাইম ইন্টারঅ্যাক্টিভ ফর্ম প্রিভিউ" : "Interactive Live Form Preview"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLiveValues({})}
-                className="text-[10.5px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                {isBn ? "রিসেট" : "Reset Inputs"}
-              </button>
-            </div>
-            <DynamicFormRenderer
-              fields={fields}
-              values={liveValues}
-              language={isBn ? "bn" : "en"}
-              onChange={(k, v) => setLiveValues((prev) => ({ ...prev, [k]: v }))}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            {fields.map((field, idx) => {
-              const span = field.colSpan || (field.type === "textarea" || field.type === "checkbox" ? 12 : 6);
-              const isSelected = field.id === selectedId;
-              const isDragOver = dragOverIndex === idx;
+          <div className="grid grid-cols-2 xl:grid-cols-1 gap-1.5">
+            {PALETTE.map((p) => {
+              const Icon = p.icon;
               return (
-                <div
-                  key={field.id}
+                <button
+                  key={p.type}
+                  type="button"
+                  disabled={readOnly}
                   draggable={!readOnly}
-                  onDragStart={(e) => {
-                    e.stopPropagation();
-                    setDragIndex(idx);
-                    setDragPaletteType(null);
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setDragOverIndex(idx);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverIndex === idx) setDragOverIndex(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleDropOnCard(idx);
+                  onDragStart={() => {
+                    setDragPaletteType(p.type);
+                    setDragIndex(null);
                   }}
                   onDragEnd={() => {
-                    setDragIndex(null);
+                    setDragPaletteType(null);
                     setDragOverIndex(null);
                   }}
-                  onClick={() => setSelectedId(field.id)}
-                  className={`${SPAN_CLASS[span]} group rounded-xl bg-card border-2 p-3 transition-all duration-300 ease-out cursor-pointer animate-in fade-in zoom-in-95 ${
-                    dragIndex === idx
-                      ? "opacity-45 scale-[0.96] border-primary/50"
-                      : isDragOver
-                        ? "border-primary ring-4 ring-primary/20 bg-primary/5 scale-[1.02]"
-                        : isSelected
-                          ? "border-primary shadow-md ring-2 ring-primary/10"
-                          : "border-border/80 hover:border-primary/40 hover:shadow-xs"
-                  }`}
+                  onClick={() => addFieldAt(p.type)}
+                  className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-border bg-background hover:border-primary/60 hover:bg-primary/5 hover:translate-x-0.5 active:scale-[0.97] text-xs font-semibold text-foreground cursor-grab active:cursor-grabbing disabled:opacity-50 transition-all duration-150"
                 >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="size-3.5 text-muted-foreground/60 cursor-grab shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-foreground truncate">
-                          {isBn ? field.labelBn : field.labelEn}
-                          {field.required && <span className="text-destructive ml-0.5">*</span>}
-                        </div>
-                        <div className="text-[9.5px] font-mono text-muted-foreground truncate">
-                          {field.type} • {field.key}
-                          {field.section ? ` • ${field.section}` : ""}
-                        </div>
-                      </div>
-                    </div>
-                    {!readOnly && (
-                      <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveField(idx, -1);
-                          }}
-                          className="size-6 rounded hover:bg-muted grid place-items-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-30"
-                          title="Move earlier"
-                        >
-                          <ChevronLeft className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === fields.length - 1}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveField(idx, 1);
-                          }}
-                          className="size-6 rounded hover:bg-muted grid place-items-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-30"
-                          title="Move later"
-                        >
-                          <ChevronRight className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            duplicateField(field);
-                          }}
-                          className="size-6 rounded hover:bg-muted grid place-items-center text-muted-foreground hover:text-foreground cursor-pointer"
-                          title="Duplicate"
-                        >
-                          <Copy className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeField(field.id);
-                          }}
-                          className="size-6 rounded hover:bg-destructive/10 grid place-items-center text-destructive cursor-pointer"
-                          title="Delete"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Mini Field Skeleton Preview */}
-                  {field.type === "textarea" ? (
-                    <div className="h-12 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1.5 text-[10px] text-muted-foreground">
-                      {field.placeholderEn || "Multi-line text..."}
-                    </div>
-                  ) : field.type === "checkbox" ? (
-                    <div className="flex items-center gap-2 text-[10.5px] text-muted-foreground py-1">
-                      <span className="size-3.5 rounded border border-border bg-white inline-block" />
-                      <span>{isBn ? field.labelBn : field.labelEn}</span>
-                    </div>
-                  ) : field.type === "select" ? (
-                    <div className="h-8 rounded-lg border border-border/70 bg-muted/20 px-2.5 flex items-center justify-between text-[10px] text-muted-foreground">
-                      <span className="truncate">
-                        {(field.options || []).map((o) => o.labelEn).join(", ") || "No options"}
-                      </span>
-                      <span>▾</span>
-                    </div>
-                  ) : (
-                    <div className="h-8 rounded-lg border border-border/70 bg-muted/20 px-2.5 flex items-center text-[10px] text-muted-foreground truncate">
-                      {field.type === "date" ? "YYYY-MM-DD" : field.placeholderEn || `Enter ${field.type}...`}
-                    </div>
-                  )}
-
-                  {/* Quick Width Toggle Pills */}
-                  {!readOnly && (
-                    <div className="flex items-center gap-1 mt-2 pt-2 border-t border-border/50">
-                      <span className="text-[9.5px] text-muted-foreground mr-1">Width:</span>
-                      {SPAN_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.span}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateField(field.id, { colSpan: opt.span });
-                          }}
-                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
-                            span === opt.span
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  <Icon className="size-3.5 text-primary shrink-0" />
+                  <span className="truncate">{isBn ? p.labelBn : p.labelEn}</span>
+                </button>
               );
             })}
           </div>
-        )}
-      </div>
-
-      {/* RIGHT: Live Field Properties Inspector */}
-      <div className="xl:col-span-3 min-w-0 rounded-xl bg-card border border-border/80 p-4 shadow-xs space-y-3.5 overflow-hidden">
-        <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary border-b border-border pb-2">
-          {isBn ? "ফিল্ড প্রপার্টিজ (লাইভ এডিট)" : "Field Properties Inspector"}
         </div>
 
-        {!selectedField ? (
-          <div className="py-12 text-center text-xs text-muted-foreground">
-            {isBn
-              ? "বিস্তারিত বদলাতে ক্যানভাসের যেকোনো ফিল্ডে ক্লিক করুন।"
-              : "Click any field on the canvas to edit its label, size, type, placeholder, options & required state."}
-          </div>
-        ) : (
-          <div
-            key={selectedField.id}
-            className="space-y-3 text-xs animate-in fade-in slide-in-from-right-2 duration-200"
-          >
-            <FormInput
-              label="Label (English)"
-              disabled={readOnly}
-              value={selectedField.labelEn}
-              onChange={(e) => updateField(selectedField.id, { labelEn: e.target.value })}
-            />
-            <FormInput
-              label="Label (Bangla)"
-              disabled={readOnly}
-              value={selectedField.labelBn}
-              onChange={(e) => updateField(selectedField.id, { labelBn: e.target.value })}
-            />
-            <div className="space-y-3">
-              <FormInput
-                label="Field Key"
-                disabled={readOnly}
-                value={selectedField.key}
-                onChange={(e) =>
-                  updateField(selectedField.id, {
-                    key: e.target.value.replace(/\s+/g, "_"),
-                  })
-                }
-              />
-              <FormSelect
-                label="Field Type"
-                disabled={readOnly}
-                value={selectedField.type}
-                onChange={(e) => {
-                  const nextType = e.target.value as DynamicFieldDef["type"];
-                  updateField(selectedField.id, {
-                    type: nextType,
-                    options:
-                      nextType === "select" && !selectedField.options?.length
-                        ? [
-                            { value: "OPTION_1", labelEn: "Option 1", labelBn: "বিকল্প ১" },
-                            { value: "OPTION_2", labelEn: "Option 2", labelBn: "বিকল্প ২" },
-                          ]
-                        : selectedField.options,
-                  });
-                }}
-                options={PALETTE.map((p) => ({ value: p.type, label: p.labelEn }))}
-              />
+        {!readOnly && (
+          <div className="pt-2 border-t border-border space-y-1.5">
+            <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground px-1">
+              Quick Blocks
             </div>
+            <button
+              type="button"
+              onClick={() => addQuickBlock("CONTACT")}
+              className="w-full h-8 px-2.5 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Sparkles className="size-3" />
+              + NID / Mobile
+            </button>
+            <button
+              type="button"
+              onClick={() => addQuickBlock("ADDRESS")}
+              className="w-full h-8 px-2.5 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Sparkles className="size-3" />
+              + Address Block
+            </button>
+          </div>
+        )}
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-foreground">
-                {isBn ? "ফিল্ডের সাইজ (গ্রিড প্রস্থ)" : "Field Size (Grid Width)"}
+        <div className="pt-2 border-t border-border space-y-1">
+          <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground px-1">
+            Form Sections
+          </div>
+          {(
+            [
+              ["HEADER", "Header & Logo"],
+              ["FOOTER", "Footer & Signature"],
+            ] as const
+          ).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setSelection({ kind: k })}
+              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                selection.kind === k
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <FileText className="size-3" />
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="w-full h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Printer className="size-3.5" />
+          Print A4 Form
+        </button>
+      </div>
+
+      {/* CENTER: WYSIWYG Printable Government of Bangladesh A4 Paper Canvas */}
+      <div
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={() => {
+          if (dragPaletteType) addFieldAt(dragPaletteType);
+          setDragPaletteType(null);
+          setDragIndex(null);
+          setDragOverIndex(null);
+        }}
+        className="xl:col-span-7 min-w-0 rounded-xl bg-slate-200/70 dark:bg-slate-900/60 p-3 sm:p-5 overflow-x-auto"
+      >
+        <div className="printable-a4 bg-white text-slate-900 border border-slate-300 shadow-lg rounded-sm p-5 sm:p-7 space-y-4 text-[11px] leading-snug">
+          {/* CLICKABLE HEADER */}
+          <div
+            onClick={() => setSelection({ kind: "HEADER" })}
+            className={`relative flex items-start justify-center min-h-[96px] p-2 rounded transition-all cursor-pointer border-2 ${
+              selection.kind === "HEADER"
+                ? "border-primary bg-primary/5"
+                : "border-transparent hover:border-dashed hover:border-primary/40"
+            }`}
+            title="Click to edit Header, Logo & Photo Box"
+          >
+            <div className="text-center space-y-0.5 px-20">
+              {paper.showLogo && (
+                <img
+                  src="/images/bangladesh-gov-logo.png"
+                  alt="Bangladesh Government"
+                  className="size-11 mx-auto object-contain mb-1"
+                />
+              )}
+              <div className="text-[13.5px] font-extrabold text-slate-900">
+                {isBn ? paper.govTitleBn : paper.govTitleEn}
+              </div>
+              <div className="text-[10.5px] font-semibold text-slate-700">
+                {isBn ? paper.officeNameBn : paper.officeNameEn}
+              </div>
+              <div className="text-[9.5px] text-slate-500">
+                Form Code: <strong className="font-mono text-slate-800">{serviceCode}</strong> • SLA: {slaWorkingDays} Working Days
+              </div>
+              <div className="text-[12px] font-extrabold uppercase tracking-wide text-slate-900 pt-1 underline underline-offset-4">
+                {(isBn ? paper.formTitleBn : paper.formTitleEn) || defaultFormTitle}
+              </div>
+            </div>
+            {paper.showPhotoBox && (
+              <div className="absolute right-2 top-2 w-[78px] h-[92px] border-[1.5px] border-slate-800 flex items-center justify-center text-center text-[9px] font-semibold text-slate-600 p-1 leading-tight bg-white">
+                {isBn ? "পাসপোর্ট ছবি সংযুক্ত করুন" : "Attach Photograph"}
+              </div>
+            )}
+          </div>
+
+          {/* SECTION 1: Applicant Information (Toggleable) */}
+          {paper.showApplicantSection && (
+            <div className="border-[1.5px] border-slate-800">
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[10.5px] uppercase tracking-wide">
+                {isBn ? "১. আবেদনকারীর সাধারণ তথ্য ও ঠিকানা" : "1. Applicant Information & Address"}
+              </div>
+              <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-[10.5px]">
+                {[
+                  isBn ? "পূর্ণ নাম" : "Applicant Name",
+                  isBn ? "জাতীয় পরিচয়পত্র (NID)" : "National ID (NID)",
+                  isBn ? "পিতার নাম" : "Father's Name",
+                  isBn ? "মাতার নাম" : "Mother's Name",
+                  isBn ? "জন্ম তারিখ" : "Date of Birth",
+                  isBn ? "মোবাইল নম্বর" : "Mobile Number",
+                  isBn ? "ই-মেইল" : "Email Address",
+                  isBn ? "বিভাগ / জেলা" : "Division / District",
+                ].map((lbl) => (
+                  <div key={lbl} className="flex items-end gap-1.5">
+                    <span className="font-semibold text-slate-800 shrink-0 min-w-[105px]">{lbl}</span>
+                    <span className="font-bold">:</span>
+                    <span className="flex-1 border-b border-dotted border-slate-600 h-3.5" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 2: DRAGGABLE, RESIZABLE SERVICE-SPECIFIC FIELDS */}
+          <div className="border-[1.5px] border-slate-800">
+            <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 flex items-center justify-between font-extrabold text-[10.5px] uppercase tracking-wide">
+              <span>{isBn ? "২. সেবা সংক্রান্ত নির্দিষ্ট তথ্য (ড্র্যাগ করে সাজান)" : "2. Service-Specific Details (Drag & Resize)"}</span>
+              <span className="text-[9.5px] font-semibold text-slate-500 normal-case print:hidden">
+                {fields.length} field(s)
+              </span>
+            </div>
+            {fields.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 italic text-xs">
+                Drag a field here from the left palette or click a field type to add.
+              </div>
+            ) : (
+              <div className="p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-x-3 gap-y-2.5">
+                {fields.map((f, idx) => {
+                  const defaultSpan = f.type === "textarea" || f.type === "checkbox" ? 12 : 6;
+                  const span = f.colSpan || defaultSpan;
+                  const isSelected = selection.kind === "FIELD" && selection.id === f.id;
+                  const isDragOver = dragOverIndex === idx;
+                  const label = isBn ? f.labelBn : f.labelEn;
+
+                  return (
+                    <div
+                      key={f.id}
+                      draggable={!readOnly}
+                      onDragStart={(e) => {
+                        e.stopPropagation();
+                        setDragIndex(idx);
+                        setDragPaletteType(null);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDragOverIndex(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverIndex === idx) setDragOverIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleDropOnField(idx);
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelection({ kind: "FIELD", id: f.id });
+                      }}
+                      className={`${SPAN_CLASS[span]} min-w-0 group relative rounded p-1.5 transition-all duration-200 cursor-pointer border ${
+                        dragIndex === idx
+                          ? "opacity-40 scale-[0.97] border-primary"
+                          : isDragOver
+                            ? "border-primary bg-primary/10 ring-2 ring-primary/25"
+                            : isSelected
+                              ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                              : "border-transparent hover:border-dashed hover:border-primary/50"
+                      }`}
+                    >
+                      {/* Floating Mini Actions on Hover / Selected (Hidden on Print) */}
+                      {!readOnly && (
+                        <div
+                          className={`print:hidden flex items-center justify-between gap-1 mb-1 ${
+                            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                          } transition-opacity`}
+                        >
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-primary">
+                            <GripVertical className="size-3 cursor-grab" />
+                            {SPAN_OPTIONS.map((o) => (
+                              <button
+                                key={o.span}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateField(f.id, { colSpan: o.span });
+                                }}
+                                className={`px-1 rounded text-[8.5px] cursor-pointer ${
+                                  span === o.span ? "bg-primary text-white" : "bg-slate-200 text-slate-700"
+                                }`}
+                              >
+                                {o.label}
+                              </button>
+                            ))}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                duplicateField(f);
+                              }}
+                              className="p-0.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+                              title="Duplicate"
+                            >
+                              <Copy className="size-2.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeField(f.id);
+                              }}
+                              className="p-0.5 rounded hover:bg-red-100 text-red-600 cursor-pointer"
+                              title="Delete"
+                            >
+                              <Trash2 className="size-2.5" />
+                            </button>
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Authentic Paper Field Rendering */}
+                      <div className={f.type === "textarea" ? "space-y-1" : "flex flex-wrap items-end gap-x-1.5 gap-y-1"}>
+                        <span className="font-semibold text-slate-800">
+                          {label}
+                          {f.required && <span className="text-red-600 ml-0.5">*</span>}
+                        </span>
+                        <span className="font-bold">:</span>
+                        {f.type === "select" ? (
+                          <span className="inline-flex flex-wrap items-center gap-2.5 pb-0.5">
+                            {(f.options || []).map((opt) => (
+                              <span key={opt.value} className="inline-flex items-center gap-1 text-[10.5px]">
+                                <span className="size-3 border-[1.5px] border-slate-800 inline-block bg-white" />
+                                <span>{isBn ? opt.labelBn : opt.labelEn}</span>
+                              </span>
+                            ))}
+                          </span>
+                        ) : f.type === "checkbox" ? (
+                          <span className="inline-flex items-center gap-3 pb-0.5 text-[10.5px]">
+                            <span className="inline-flex items-center gap-1">
+                              <span className="size-3 border-[1.5px] border-slate-800 inline-block bg-white" />
+                              {isBn ? "হ্যাঁ" : "Yes"}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <span className="size-3 border-[1.5px] border-slate-800 inline-block bg-white" />
+                              {isBn ? "না" : "No"}
+                            </span>
+                          </span>
+                        ) : f.type === "textarea" ? (
+                          <div className="space-y-2.5 pt-0.5">
+                            <div className="border-b border-dotted border-slate-600 h-2.5" />
+                            <div className="border-b border-dotted border-slate-600 h-2.5" />
+                          </div>
+                        ) : (
+                          <span className="flex-1 min-w-[70px] border-b border-dotted border-slate-600 h-3.5 text-[9.5px] text-slate-400">
+                            {f.type === "date" ? "DD/MM/YYYY" : f.placeholderEn || ""}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* SECTION 3: Documents Checklist Table (Toggleable) */}
+          {paper.showDocumentsSection && (
+            <div className="border-[1.5px] border-slate-800">
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[10.5px] uppercase tracking-wide">
+                {isBn ? "৩. সংযুক্ত প্রয়োজনীয় কাগজপত্র" : "3. Required Documents Checklist"}
+              </div>
+              <table className="w-full border-collapse text-[10px]">
+                <thead>
+                  <tr className="bg-slate-50">
+                    <th className="border border-slate-700 px-2 py-1 text-center w-8">SL</th>
+                    <th className="border border-slate-700 px-2 py-1 text-left">DOCUMENT NAME</th>
+                    <th className="border border-slate-700 px-2 py-1 text-center w-16">REQ.</th>
+                    <th className="border border-slate-700 px-2 py-1 text-center w-16">✓</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checklist.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="border border-slate-700 px-2 py-1.5 text-center text-slate-500">
+                        No checklist items configured.
+                      </td>
+                    </tr>
+                  ) : (
+                    checklist.map((doc, idx) => (
+                      <tr key={doc.id}>
+                        <td className="border border-slate-700 px-2 py-0.5 text-center">{idx + 1}</td>
+                        <td className="border border-slate-700 px-2 py-0.5">{isBn ? doc.nameBn : doc.nameEn}</td>
+                        <td className="border border-slate-700 px-2 py-0.5 text-center">{doc.required ? "Yes" : "Opt"}</td>
+                        <td className="border border-slate-700 px-2 py-0.5 text-center">
+                          <span className="size-3 border-[1.5px] border-slate-800 inline-block" />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* CLICKABLE FOOTER & SIGNATURE */}
+          <div
+            onClick={() => setSelection({ kind: "FOOTER" })}
+            className={`p-2 rounded transition-all cursor-pointer border-2 space-y-5 ${
+              selection.kind === "FOOTER"
+                ? "border-primary bg-primary/5"
+                : "border-transparent hover:border-dashed hover:border-primary/40"
+            }`}
+            title="Click to edit Declaration & Signature labels"
+          >
+            {paper.showDeclaration && (
+              <p className="text-[10px] text-slate-700 italic">
+                {isBn ? paper.declarationBn : paper.declarationEn}
+              </p>
+            )}
+            <div className="flex items-end justify-between gap-6 pt-3">
+              <div className="w-40 text-center">
+                <div className="border-t border-dotted border-slate-700 pt-1 text-[10px] font-semibold">
+                  {isBn ? paper.leftSignLabelBn : paper.leftSignLabelEn}
+                </div>
+              </div>
+              <div className="w-52 text-center">
+                <div className="border-t border-dotted border-slate-700 pt-1 text-[10px] font-semibold">
+                  {isBn ? paper.rightSignLabelBn : paper.rightSignLabelEn}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* RIGHT: Contextual Inspector (Header / Footer / Field) */}
+      <div className="xl:col-span-3 min-w-0 rounded-xl bg-card border border-border/80 p-4 shadow-xs space-y-3.5 overflow-hidden print:hidden">
+        <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary border-b border-border pb-2">
+          {selection.kind === "HEADER"
+            ? "Header & Paper Settings"
+            : selection.kind === "FOOTER"
+              ? "Footer & Signature Settings"
+              : "Field Properties"}
+        </div>
+
+        {selection.kind === "HEADER" && (
+          <div className="space-y-3 text-xs animate-in fade-in duration-150">
+            <FormInput label="Gov Title (EN)" disabled={readOnly} value={paper.govTitleEn} onChange={(e) => patchLayout({ govTitleEn: e.target.value })} />
+            <FormInput label="Gov Title (BN)" disabled={readOnly} value={paper.govTitleBn} onChange={(e) => patchLayout({ govTitleBn: e.target.value })} />
+            <FormInput label="Office / Portal (EN)" disabled={readOnly} value={paper.officeNameEn} onChange={(e) => patchLayout({ officeNameEn: e.target.value })} />
+            <FormInput label="Office / Portal (BN)" disabled={readOnly} value={paper.officeNameBn} onChange={(e) => patchLayout({ officeNameBn: e.target.value })} />
+            <FormInput label="Custom Form Title (EN)" disabled={readOnly} value={paper.formTitleEn || ""} placeholder={serviceNameEn} onChange={(e) => patchLayout({ formTitleEn: e.target.value })} />
+            <div className="space-y-1.5 pt-1 border-t border-border">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={paper.showLogo} onChange={(e) => patchLayout({ showLogo: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Government Logo</span>
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={paper.showPhotoBox} onChange={(e) => patchLayout({ showPhotoBox: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Attach Photograph Box</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={paper.showApplicantSection} onChange={(e) => patchLayout({ showApplicantSection: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Section 1 (Applicant Info)</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={paper.showDocumentsSection} onChange={(e) => patchLayout({ showDocumentsSection: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Section 3 (Documents Table)</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {selection.kind === "FOOTER" && (
+          <div className="space-y-3 text-xs animate-in fade-in duration-150">
+            <label className="flex items-center gap-2 font-semibold cursor-pointer">
+              <input type="checkbox" disabled={readOnly} checked={paper.showDeclaration} onChange={(e) => patchLayout({ showDeclaration: e.target.checked })} className="size-4 accent-primary" />
+              <span>Show Declaration Paragraph</span>
+            </label>
+            <FormTextarea label="Declaration (EN)" disabled={readOnly} value={paper.declarationEn} onChange={(e) => patchLayout({ declarationEn: e.target.value })} />
+            <FormTextarea label="Declaration (BN)" disabled={readOnly} value={paper.declarationBn} onChange={(e) => patchLayout({ declarationBn: e.target.value })} />
+            <FormInput label="Left Signature Label (EN)" disabled={readOnly} value={paper.leftSignLabelEn} onChange={(e) => patchLayout({ leftSignLabelEn: e.target.value })} />
+            <FormInput label="Right Signature Label (EN)" disabled={readOnly} value={paper.rightSignLabelEn} onChange={(e) => patchLayout({ rightSignLabelEn: e.target.value })} />
+          </div>
+        )}
+
+        {selection.kind === "FIELD" && selectedField && (
+          <div key={selectedField.id} className="space-y-3 text-xs animate-in fade-in slide-in-from-right-2 duration-150">
+            <FormInput label="Label (English)" disabled={readOnly} value={selectedField.labelEn} onChange={(e) => updateField(selectedField.id, { labelEn: e.target.value })} />
+            <FormInput label="Label (Bangla)" disabled={readOnly} value={selectedField.labelBn} onChange={(e) => updateField(selectedField.id, { labelBn: e.target.value })} />
+            <FormInput label="Field Key" disabled={readOnly} value={selectedField.key} onChange={(e) => updateField(selectedField.id, { key: e.target.value.replace(/\s+/g, "_") })} />
+            <FormSelect
+              label="Field Type"
+              disabled={readOnly}
+              value={selectedField.type}
+              onChange={(e) => {
+                const nextType = e.target.value as DynamicFieldDef["type"];
+                updateField(selectedField.id, {
+                  type: nextType,
+                  options:
+                    nextType === "select" && !selectedField.options?.length
+                      ? [
+                          { value: "OPTION_1", labelEn: "Option 1", labelBn: "বিকল্প ১" },
+                          { value: "OPTION_2", labelEn: "Option 2", labelBn: "বিকল্প ২" },
+                        ]
+                      : selectedField.options,
+                });
+              }}
+              options={PALETTE.map((p) => ({ value: p.type, label: p.labelEn }))}
+            />
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold">Field Width</label>
+              <div className="grid grid-cols-4 gap-1">
                 {SPAN_OPTIONS.map((opt) => {
-                  const active =
-                    (selectedField.colSpan ||
-                      (selectedField.type === "textarea" || selectedField.type === "checkbox" ? 12 : 6)) === opt.span;
+                  const active = (selectedField.colSpan || (selectedField.type === "textarea" || selectedField.type === "checkbox" ? 12 : 6)) === opt.span;
                   return (
                     <button
                       key={opt.span}
                       type="button"
                       disabled={readOnly}
                       onClick={() => updateField(selectedField.id, { colSpan: opt.span })}
-                      className={`h-8 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                        active
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                      className={`h-8 rounded-lg border text-[10.5px] font-bold cursor-pointer ${
+                        active ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border"
                       }`}
                     >
                       {opt.label}
@@ -580,30 +724,14 @@ export function DynamicFormBuilder({
                 })}
               </div>
             </div>
-
-            <div className="space-y-3">
-              <FormInput
-                label="Placeholder (EN)"
-                disabled={readOnly}
-                value={selectedField.placeholderEn || ""}
-                onChange={(e) => updateField(selectedField.id, { placeholderEn: e.target.value })}
-              />
-              <FormInput
-                label="Section (Optional)"
-                disabled={readOnly}
-                value={selectedField.section || ""}
-                onChange={(e) => updateField(selectedField.id, { section: e.target.value })}
-                placeholder="e.g. Business Info"
-              />
-            </div>
-
+            <FormInput label="Placeholder (EN)" disabled={readOnly} value={selectedField.placeholderEn || ""} onChange={(e) => updateField(selectedField.id, { placeholderEn: e.target.value })} />
             {selectedField.type === "select" && (
-              <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
-                <div className="text-[11px] font-bold text-foreground">Dropdown Options</div>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto">
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <div className="text-[11px] font-bold">Options</div>
+                <div className="space-y-1 max-h-32 overflow-y-auto">
                   {(selectedField.options || []).map((opt, idx) => (
                     <div key={`${opt.value}-${idx}`} className="flex items-center justify-between gap-2 text-[11px] bg-card px-2 py-1 rounded border border-border/70">
-                      <span className="truncate font-medium">{opt.labelEn}</span>
+                      <span className="truncate">{opt.labelEn}</span>
                       {!readOnly && (
                         <button
                           type="button"
@@ -613,7 +741,6 @@ export function DynamicFormBuilder({
                             })
                           }
                           className="text-destructive cursor-pointer"
-                          aria-label="Remove option"
                         >
                           <Trash2 className="size-3" />
                         </button>
@@ -622,30 +749,13 @@ export function DynamicFormBuilder({
                   ))}
                 </div>
                 {!readOnly && (
-                  <div className="flex items-center gap-1.5 pt-1">
+                  <div className="flex items-center gap-1">
                     <input
                       type="text"
                       value={newOptionText}
                       onChange={(e) => setNewOptionText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && newOptionText.trim()) {
-                          e.preventDefault();
-                          const val = newOptionText.trim();
-                          updateField(selectedField.id, {
-                            options: [
-                              ...(selectedField.options || []),
-                              {
-                                value: val.toUpperCase().replace(/\s+/g, "_"),
-                                labelEn: val,
-                                labelBn: val,
-                              },
-                            ],
-                          });
-                          setNewOptionText("");
-                        }
-                      }}
-                      placeholder="Add option & press Enter"
-                      className="flex-1 h-8 px-2.5 rounded-lg border border-border bg-card text-[11px]"
+                      placeholder="Add option..."
+                      className="flex-1 h-7 px-2 rounded border border-border bg-card text-[11px]"
                     />
                     <button
                       type="button"
@@ -655,25 +765,20 @@ export function DynamicFormBuilder({
                         updateField(selectedField.id, {
                           options: [
                             ...(selectedField.options || []),
-                            {
-                              value: val.toUpperCase().replace(/\s+/g, "_"),
-                              labelEn: val,
-                              labelBn: val,
-                            },
+                            { value: val.toUpperCase().replace(/\s+/g, "_"), labelEn: val, labelBn: val },
                           ],
                         });
                         setNewOptionText("");
                       }}
-                      className="h-8 px-2.5 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold cursor-pointer inline-flex items-center"
+                      className="h-7 px-2 rounded bg-primary text-primary-foreground cursor-pointer"
                     >
-                      <Plus className="size-3.5" />
+                      <Plus className="size-3" />
                     </button>
                   </div>
                 )}
               </div>
             )}
-
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-muted/20 font-semibold cursor-pointer">
+            <label className="flex items-center gap-2 p-2 rounded-lg border border-border bg-muted/20 font-semibold cursor-pointer">
               <input
                 type="checkbox"
                 disabled={readOnly}
@@ -681,7 +786,7 @@ export function DynamicFormBuilder({
                 onChange={(e) => updateField(selectedField.id, { required: e.target.checked })}
                 className="size-4 accent-primary"
               />
-              <span>{isBn ? "আবশ্যক ফিল্ড (Required)" : "Required field"}</span>
+              <span>Required field</span>
             </label>
           </div>
         )}
