@@ -62,6 +62,23 @@ export interface FormPaperLayout {
   leftSignLabelBn: string;
   rightSignLabelEn: string;
   rightSignLabelBn: string;
+  // Deep dynamic controls
+  photoBoxPosition?: "LEFT" | "RIGHT";
+  photoBoxLabelEn?: string;
+  photoBoxLabelBn?: string;
+  accentColor?: "slate" | "green" | "navy" | "blue";
+  borderStyle?: "bold" | "thin" | "soft";
+  fontDensity?: "compact" | "standard" | "spacious";
+  sec1TitleEn?: string;
+  sec1TitleBn?: string;
+  sec2TitleEn?: string;
+  sec2TitleBn?: string;
+  sec3TitleEn?: string;
+  sec3TitleBn?: string;
+  applicantFields?: Array<{ id: string; labelEn: string; labelBn: string }>;
+  footerNoteEn?: string;
+  footerNoteBn?: string;
+  watermarkText?: string;
 }
 
 export interface DocChecklistItem {
