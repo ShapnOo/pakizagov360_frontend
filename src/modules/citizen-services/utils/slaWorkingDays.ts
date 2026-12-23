@@ -6,6 +6,13 @@ export function isBdWeekend(date: Date): boolean {
   return day === 5 || day === 6; // Friday = 5, Saturday = 6
 }
 
+function formatLocalIsoDate(dt: Date): string {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export function addWorkingDays(startIso: string, workingDays: number): string {
   const dt = new Date(`${startIso.slice(0, 10)}T00:00:00`);
   let added = 0;
@@ -15,7 +22,7 @@ export function addWorkingDays(startIso: string, workingDays: number): string {
       added += 1;
     }
   }
-  return dt.toISOString().slice(0, 10);
+  return formatLocalIsoDate(dt);
 }
 
 export function workingDaysRemaining(dueDateIso: string, todayIso = new Date().toISOString().slice(0, 10)): number {
