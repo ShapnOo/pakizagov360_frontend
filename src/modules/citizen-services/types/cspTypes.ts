@@ -35,7 +35,19 @@ export interface DynamicFieldDef {
   key: string;
   labelEn: string;
   labelBn: string;
-  type: "text" | "number" | "date" | "select" | "textarea" | "checkbox" | "digit_boxes" | "table";
+  type:
+    | "text"
+    | "number"
+    | "date"
+    | "select"
+    | "textarea"
+    | "checkbox"
+    | "digit_boxes"
+    | "table"
+    | "section_heading"
+    | "note_block"
+    | "page_break"
+    | "calculated";
   required: boolean;
   placeholderEn?: string;
   placeholderBn?: string;
@@ -46,8 +58,29 @@ export interface DynamicFieldDef {
   inputStyle?: "dotted" | "boxes";
   boxCount?: number;
   /** Repeating table config when type === "table" */
-  tableColumns?: Array<{ id: string; labelEn: string; labelBn: string }>;
+  tableColumns?: Array<{
+    id: string;
+    labelEn: string;
+    labelBn: string;
+    type?: "text" | "number" | "date";
+    showSum?: boolean;
+  }>;
   tableRows?: number;
+  /** Conditional visibility rule */
+  conditionalOn?: {
+    fieldKey: string;
+    operator?: "equals" | "not_equals" | "contains" | "not_empty";
+    value?: string;
+  };
+  /** Validation rules for citizen input */
+  validation?: {
+    min?: number;
+    max?: number;
+    pattern?: string;
+    customError?: string;
+  };
+  /** Simple arithmetic formula using {fieldKey} when type === "calculated" */
+  formula?: string;
 }
 
 export interface FormPaperLayout {
@@ -109,6 +142,16 @@ export interface FormPaperLayout {
   recipientTitleBn?: string;
   recipientTextEn?: string;
   recipientTextBn?: string;
+  // Phase 2 deep dynamic additions
+  customLogoUrl?: string;
+  showFieldNumbers?: boolean;
+  showQrBlock?: boolean;
+  qrLabelEn?: string;
+  qrLabelBn?: string;
+  showCcBlock?: boolean;
+  ccTitleEn?: string;
+  ccTitleBn?: string;
+  ccItems?: Array<{ id: string; textEn: string; textBn: string }>;
 }
 
 export interface DocChecklistItem {
