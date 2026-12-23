@@ -70,8 +70,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "ইজারা রেজিস্টার ও নামজারি",
     icon: MapPin,
     iconBg: "bg-orange-500",
-    active: false,
-    entryPath: "/land-property",
+    active: true,
+    entryPath: "/land-property/dashboard",
   },
   {
     id: "licensing-permit",
