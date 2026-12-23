@@ -76,11 +76,12 @@ const GOV_MODULES: GovModuleItem[] = [
   },
   {
     id: "asset",
-    nameEn: "Assets",
-    nameBn: "সম্পদ ব্যবস্থাপনা",
+    nameEn: "Land & Property",
+    nameBn: "ভূমি ও সম্পত্তি",
     icon: Landmark,
-    gradient: "from-rose-500 to-red-600",
-    path: "/e-office/dashboard",
+    gradient: "from-orange-500 to-amber-600",
+    active: true,
+    path: "/land-property/dashboard",
   },
   {
     id: "audit",
