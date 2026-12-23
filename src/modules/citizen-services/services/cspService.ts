@@ -657,6 +657,69 @@ export function issueCspCertificate(params: {
   return { ok: true, certificate: cert };
 }
 
+export function updateCertificateDelivery(params: {
+  certificateId: string;
+  deliveryStatus: NonNullable<IssuedCertificate["deliveryStatus"]>;
+  receiverName?: string;
+  trackingRef?: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; error?: string } {
+  const db = getCspDb();
+  const cert = db.certificates.find((c) => c.id === params.certificateId);
+  if (!cert) return { ok: false, error: "Certificate not found." };
+  if (cert.status !== "VALID") {
+    return { ok: false, error: `Cannot update delivery on a ${cert.status} certificate.` };
+  }
+  if (params.deliveryStatus === "HANDOVER" && !params.receiverName?.trim()) {
+    return { ok: false, error: "Receiver name is required for handover." };
+  }
+  if (params.deliveryStatus === "DISPATCHED" && !params.trackingRef?.trim()) {
+    return { ok: false, error: "Postal / courier tracking reference is required for dispatch." };
+  }
+  const now = new Date().toISOString();
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        certificates: curr.certificates.map((c) =>
+          c.id === params.certificateId
+            ? {
+                ...c,
+                deliveryStatus: params.deliveryStatus,
+                deliveryReceiverName: params.receiverName?.trim() || c.deliveryReceiverName,
+                deliveryTrackingRef: params.trackingRef?.trim() || c.deliveryTrackingRef,
+                deliveredAt: params.deliveryStatus === "DELIVERED" ? now.slice(0, 10) : c.deliveredAt,
+              }
+            : c,
+        ),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: cert.trackingNo,
+            recipient: curr.applications.find((a) => a.id === cert.applicationId)?.applicantMobile || "CITIZEN",
+            channel: "SMS" as const,
+            event: `CERT_${params.deliveryStatus}`,
+            messagePreview: `Certificate ${cert.certificateNo} delivery status: ${params.deliveryStatus}${params.trackingRef ? ` (Ref: ${params.trackingRef.trim()})` : ""}.`,
+            status: "SENT" as const,
+          },
+          ...curr.commLogs,
+        ],
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: `CERT_DELIVERY_${params.deliveryStatus}`,
+        entityType: "CERTIFICATE",
+        entityRef: cert.certificateNo,
+        summary: `Updated delivery status to ${params.deliveryStatus}.`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
 export function revokeCspCertificate(params: {
   certificateId: string;
   reason: string;
