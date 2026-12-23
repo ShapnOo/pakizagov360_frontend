@@ -322,7 +322,15 @@ export function transitionApplication(params: {
                   recipient: target.applicantMobile,
                   channel: "SMS" as const,
                   event: params.toStatus,
-                  messagePreview: `Status update for ${target.trackingNo}: ${params.toStatus.replace(/_/g, " ")}. ${params.remark.slice(0, 60)}`,
+                  messagePreview: renderNotificationMessage(
+                    params.toStatus === "QUERY_SENT" ? "QUERY" : params.toStatus,
+                    {
+                      trackingNo: target.trackingNo,
+                      status: params.toStatus.replace(/_/g, " "),
+                      remark: params.remark.slice(0, 60),
+                    },
+                    `Status update for ${target.trackingNo}: ${params.toStatus.replace(/_/g, " ")}. ${params.remark.slice(0, 60)}`,
+                  ),
                   status: "SENT" as const,
                 },
                 ...curr.commLogs,
