@@ -37,9 +37,13 @@ export function submitCitizenApplication(params: {
   const db = getCspDb();
   const service = db.services.find((s) => s.id === params.serviceId);
   if (!service) return { ok: false, error: "Service not found." };
+  if (service.status !== "ACTIVE") {
+    return { ok: false, error: "This service is currently inactive and cannot accept applications." };
+  }
 
   const trackingNo = formatTrackingNo(db.settings.trackingPrefix, db.settings.nextTrackingSerial);
-  const submittedAt = new Date().toISOString().slice(0, 10);
+  const _nowDt = new Date();
+  const submittedAt = `${_nowDt.getFullYear()}-${String(_nowDt.getMonth() + 1).padStart(2, "0")}-${String(_nowDt.getDate()).padStart(2, "0")}`;
   const slaDueDate = addWorkingDays(submittedAt, service.slaWorkingDays);
   const fee = calculateServiceFee(service, params.formValues);
   const needsUpfrontPay = service.paymentTiming === "AT_APPLICATION" && fee.totalAmount > 0;
@@ -159,6 +163,9 @@ export function transitionApplication(params: {
   rejectionReasonCode?: string;
   rejectionReasonText?: string;
   approvalConditions?: string;
+  approvalDecisionType?: "STANDARD" | "CONDITIONAL";
+  approvalValidityFrom?: string;
+  approvalValidityTo?: string;
 }): { ok: boolean; error?: string } {
   const db = getCspDb();
   const target = db.applications.find((a) => a.id === params.applicationId);
@@ -188,7 +195,24 @@ export function transitionApplication(params: {
       error: "Override justification (min 10 chars) is required to forward a NOT_RECOMMENDED case.",
     };
   }
+  if (
+    params.toStatus === "AWAITING_APPROVAL" &&
+    target.documents.some((d) => d.verificationStatus === "DEFICIENT" || d.verificationStatus === "WRONG")
+  ) {
+    return {
+      ok: false,
+      error: "Cannot forward for approval while a document is marked Deficient or Wrong.",
+    };
+  }
   if (params.toStatus === "APPROVED") {
+    if (
+      target.documents.some((d) => d.verificationStatus === "DEFICIENT" || d.verificationStatus === "WRONG")
+    ) {
+      return {
+        ok: false,
+        error: "Cannot approve while a document is marked Deficient or Wrong.",
+      };
+    }
     if (service?.inspectionRequired && !target.inspectionReport) {
       return {
         ok: false,
@@ -247,6 +271,9 @@ export function transitionApplication(params: {
             rejectionReasonCode: params.rejectionReasonCode || a.rejectionReasonCode,
             rejectionReasonText: params.rejectionReasonText || a.rejectionReasonText,
             approvalConditions: params.approvalConditions || a.approvalConditions,
+            approvalDecisionType: params.approvalDecisionType || a.approvalDecisionType,
+            approvalValidityFrom: params.approvalValidityFrom || a.approvalValidityFrom,
+            approvalValidityTo: params.approvalValidityTo || a.approvalValidityTo,
             approvedByPostId:
               params.toStatus === "APPROVED" ? params.actorPostId || a.approvedByPostId : a.approvedByPostId,
             history: [
@@ -300,6 +327,8 @@ export function transitionApplication(params: {
 export function issueDemandNote(params: {
   applicationId: string;
   amount: number;
+  feeHead?: string;
+  dueDate?: string;
   actorName: string;
   actorRole: string;
 }): { ok: boolean; demandNoteNo?: string; error?: string } {
@@ -347,6 +376,8 @@ export function issueDemandNote(params: {
             vatAmount: vat,
             otherTaxAmount: 0,
             totalAmount: params.amount + vat,
+            feeHead: params.feeHead?.trim() || undefined,
+            dueDate: params.dueDate || undefined,
             status: "PENDING",
           },
           ...curr.payments,
@@ -356,6 +387,7 @@ export function issueDemandNote(params: {
             ? {
                 ...a,
                 status: "DEMAND_NOTE_ISSUED",
+                slaPaused: true,
                 history: [
                   ...a.history,
                   {
@@ -405,6 +437,9 @@ export function recordMockPayment(params: {
   if (!pay) return { ok: false, error: "Payment record not found." };
   if (pay.status === "PAID") {
     return { ok: false, error: "This payment record has already been paid." };
+  }
+  if (pay.status === "REFUNDED") {
+    return { ok: false, error: "Cannot collect payment on a refunded record." };
   }
   if (
     params.transactionRef &&
@@ -678,6 +713,9 @@ export function reissueCspCertificate(params: {
   const db = getCspDb();
   const oldCert = db.certificates.find((c) => c.id === params.oldCertificateId);
   if (!oldCert) return { ok: false, error: "Original certificate not found." };
+  if (oldCert.status === "REVOKED") {
+    return { ok: false, error: "Revoked certificates cannot be reissued; submit a new application instead." };
+  }
 
   const newCertNo = formatCertificateNo(
     db.settings.certificatePrefix,
@@ -876,6 +914,9 @@ export function withdrawCitizenApplication(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status) || app.status === "APPROVED") {
+    return { ok: false, error: `Cannot withdraw an application that is already ${app.status}.` };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -930,6 +971,9 @@ export function submitCitizenFeedback(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (!["APPROVED", "CERTIFICATE_ISSUED", "REJECTED", "CLOSED", "WITHDRAWN"].includes(app.status)) {
+    return { ok: false, error: "Feedback is available after an application decision or closure." };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -1183,6 +1227,9 @@ export function submitInspectionReport(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status) || app.status !== "INSPECTION_PENDING") {
+    return { ok: false, error: "Inspection report can only be submitted while status is INSPECTION_PENDING." };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -1293,11 +1340,18 @@ export function toggleParkApplication(params: {
   applicationId: string;
   park: boolean;
   reason?: string;
+  followUpDate?: string;
   actorName: string;
   actorRole: string;
 }): { ok: boolean; error?: string } {
   if (params.park && (!params.reason || params.reason.trim().length < 5)) {
     return { ok: false, error: "Park reason (min 5 chars) is required." };
+  }
+  if (params.park && params.followUpDate) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (params.followUpDate < today) {
+      return { ok: false, error: "Follow-up date cannot be in the past." };
+    }
   }
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
@@ -1318,6 +1372,7 @@ export function toggleParkApplication(params: {
                 isParked: params.park,
                 slaPaused: params.park,
                 parkReason: params.park ? params.reason?.trim() : undefined,
+                parkFollowUpDate: params.park ? params.followUpDate || undefined : undefined,
                 history: [
                   ...a.history,
                   {
