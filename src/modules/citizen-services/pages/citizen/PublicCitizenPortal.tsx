@@ -34,6 +34,7 @@ import { CSP_STATUS_META } from "../../constants/cspConstants";
 import {
   recordMockPayment,
   replyToQuery,
+  requestCitizenRefund,
   submitCitizenAppeal,
   submitCitizenApplication,
   submitCitizenFeedback,
@@ -1278,7 +1279,7 @@ export function PublicCitizenPortal({
                     <span className="text-sm font-extrabold tabular-nums">
                       ৳{p.totalAmount.toLocaleString()}
                     </span>
-                    {p.status === "PENDING" ? (
+                    {p.status === "PENDING" || p.status === "FAILED" ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -1289,17 +1290,47 @@ export function PublicCitizenPortal({
                         className="h-8 px-3.5 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <CreditCard className="size-3.5" />
-                        Pay Now
+                        {p.status === "FAILED" ? "Retry Payment" : "Pay Now"}
                       </button>
+                    ) : p.status === "PAID" ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReceiptTarget(p)}
+                          className="h-8 px-3 rounded-lg border border-border bg-card hover:bg-muted font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Printer className="size-3.5" />
+                          Receipt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const reason = window.prompt(
+                              isBn
+                                ? "রিফান্ডের কারণ লিখুন (কমপক্ষে ৫ অক্ষর):"
+                                : "Enter refund reason (min 5 characters):",
+                            );
+                            if (!reason) return;
+                            const res = requestCitizenRefund({
+                              paymentId: p.id,
+                              reason,
+                              citizenName: activeCitizen?.fullNameEn || "Citizen",
+                            });
+                            if (!res.ok) {
+                              toast.error(res.error || "Could not request refund.");
+                              return;
+                            }
+                            toast.success("Refund request submitted for officer review.");
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 font-bold cursor-pointer"
+                        >
+                          Refund
+                        </button>
+                      </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setReceiptTarget(p)}
-                        className="h-8 px-3 rounded-lg border border-border bg-card hover:bg-muted font-bold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Printer className="size-3.5" />
-                        Receipt
-                      </button>
+                      <span className="text-[10.5px] font-bold text-muted-foreground">
+                        {p.status === "REFUND_PENDING" ? "Under Review" : "Refunded"}
+                      </span>
                     )}
                   </div>
                 </div>
