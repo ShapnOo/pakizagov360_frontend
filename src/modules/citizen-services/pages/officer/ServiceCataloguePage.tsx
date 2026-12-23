@@ -567,14 +567,15 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                 <div className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3">
                   {previewFormSrv.customFields.map((f) => {
                     const label = isBn ? f.labelBn : f.labelEn;
-                    const defaultSpan = f.type === "textarea" || (f.type === "select" && (f.options?.length || 0) > 2) ? 12 : 6;
+                    // Match DynamicFormBuilder & DynamicFormRenderer 1:1
+                    const defaultSpan = f.type === "textarea" || f.type === "checkbox" ? 12 : 6;
                     const span = f.colSpan || defaultSpan;
                     const spanClass =
                       span === 3 ? "sm:col-span-3" : span === 4 ? "sm:col-span-4" : span === 12 ? "sm:col-span-12" : "sm:col-span-6";
                     return (
                       <div
                         key={f.id}
-                        className={`${spanClass} ${f.type === "textarea" ? "space-y-1.5" : "flex items-end gap-2"}`}
+                        className={`${spanClass} min-w-0 ${f.type === "textarea" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-2 gap-y-1"}`}
                       >
                         <div className={`font-semibold text-slate-800 ${f.type === "textarea" ? "" : "shrink-0 min-w-[135px] max-w-[175px]"}`}>
                           {label}
