@@ -41,6 +41,7 @@ export interface DynamicFieldDef {
   placeholderBn?: string;
   options?: { value: string; labelEn: string; labelBn: string }[];
   section?: string;
+  colSpan?: 3 | 4 | 6 | 12;
 }
 
 export interface DocChecklistItem {
