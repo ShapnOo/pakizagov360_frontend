@@ -128,6 +128,7 @@ export function App() {
       if (window.location.pathname !== "/") {
         window.history.pushState({}, "", "/");
       }
+      setCurrentPath("/");
       setStage("login");
       return;
     }
@@ -135,6 +136,7 @@ export function App() {
       if (window.location.pathname !== "/") {
         window.history.pushState({}, "", "/");
       }
+      setCurrentPath("/");
       setStage("modules");
       return;
     }
@@ -162,9 +164,7 @@ export function App() {
       <PublicCitizenPortal
         currentPath={cleanPath}
         onNavigate={(to) => {
-          if (to.startsWith("/citizen-services") || to.startsWith("/e-office")) {
-            setStage("workspace");
-          }
+          // Officer login must always route through /login — no direct workspace bypass
           handleNavigate(to);
         }}
       />
