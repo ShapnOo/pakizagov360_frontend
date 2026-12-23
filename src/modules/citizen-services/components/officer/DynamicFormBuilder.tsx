@@ -7,12 +7,14 @@ import {
   Copy,
   Download,
   FileText,
+  Grid3x3,
   GripVertical,
   Hash,
   Plus,
   Printer,
   RotateCcw,
   Sparkles,
+  Table2,
   Trash2,
   Type,
 } from "lucide-react";
@@ -69,6 +71,36 @@ export const DEFAULT_FORM_LAYOUT: FormPaperLayout = {
   footerNoteEn: "Official Government Form • Submit online or at the nearest UDC Service Counter",
   footerNoteBn: "সরকারি আবেদন ফরম • অনলাইন অথবা নিকটস্থ ইউডিসি কাউন্টারে দাখিল করুন",
   watermarkText: "",
+  websiteUrl: "",
+  numberFormat: "en",
+  showMemoBar: false,
+  memoLabelEn: "Memo No:",
+  memoLabelBn: "স্মারক নং-",
+  memoDefaultValue: "",
+  showSubjectLine: false,
+  subjectTextEn: "",
+  subjectTextBn: "",
+  showIntroParagraph: false,
+  introParagraphEn: "",
+  introParagraphBn: "",
+  clauses: [],
+  showSealBox: false,
+  sealLabelEn: "Official Seal",
+  sealLabelBn: "দাপ্তরিক সীলমোহর",
+  showOfficerSignBlock: false,
+  officerSignFields: [
+    { id: "os-1", labelEn: "Signature", labelBn: "স্বাক্ষর" },
+    { id: "os-2", labelEn: "Name", labelBn: "নাম" },
+    { id: "os-3", labelEn: "Designation", labelBn: "পদবি" },
+    { id: "os-4", labelEn: "Telephone", labelBn: "টেলিফোন নম্বর" },
+    { id: "os-5", labelEn: "Email", labelBn: "ই-মেইল" },
+    { id: "os-6", labelEn: "Website", labelBn: "ওয়েবসাইট" },
+  ],
+  showRecipientBlock: false,
+  recipientTitleEn: "To",
+  recipientTitleBn: "প্রাপক",
+  recipientTextEn: "",
+  recipientTextBn: "",
 };
 
 const ACCENT_STYLES: Record<string, { border: string; headerBg: string; text: string }> = {
@@ -118,6 +150,8 @@ const PALETTE: Array<{
   { type: "select", labelEn: "Dropdown", labelBn: "ড্রপডাউন", icon: ChevronDownSquare, defaultSpan: 6 },
   { type: "textarea", labelEn: "Long Text", labelBn: "বড় টেক্সট", icon: AlignLeft, defaultSpan: 12 },
   { type: "checkbox", labelEn: "Checkbox", labelBn: "চেকবক্স", icon: CheckSquare, defaultSpan: 12 },
+  { type: "digit_boxes", labelEn: "Digit Boxes", labelBn: "ঘরভিত্তিক ইনপুট", icon: Grid3x3, defaultSpan: 12 },
+  { type: "table", labelEn: "Table Block", labelBn: "টেবিল ব্লক", icon: Table2, defaultSpan: 12 },
 ];
 
 const SPAN_CLASS: Record<number, string> = {
@@ -165,6 +199,8 @@ export function DynamicFormBuilder({
   const [newDocEn, setNewDocEn] = useState("");
   const [newDocReq, setNewDocReq] = useState(true);
   const [newApplicantField, setNewApplicantField] = useState("");
+  const [newColText, setNewColText] = useState("");
+  const [newClauseText, setNewClauseText] = useState("");
 
   const accent = ACCENT_STYLES[paper.accentColor || "slate"] || ACCENT_STYLES.slate;
   const borderW = BORDER_WIDTH[paper.borderStyle || "bold"] || BORDER_WIDTH.bold;
@@ -219,6 +255,19 @@ export function DynamicFormBuilder({
               { value: "OPTION_2", labelEn: "Option 2", labelBn: "বিকল্প ২" },
             ]
           : undefined,
+      inputStyle: type === "digit_boxes" ? "boxes" : "dotted",
+      boxCount: type === "digit_boxes" ? 10 : undefined,
+      tableColumns:
+        type === "table"
+          ? [
+              { id: "col-1", labelEn: "SL", labelBn: "ক্রমিক নং" },
+              { id: "col-2", labelEn: "Name", labelBn: "নাম" },
+              { id: "col-3", labelEn: "Relation", labelBn: "সম্পর্ক" },
+              { id: "col-4", labelEn: "Date of Birth", labelBn: "জন্ম তারিখ" },
+              { id: "col-5", labelEn: "NID / Birth Reg No", labelBn: "জাতীয় পরিচয়পত্র/জন্ম নিবন্ধন নম্বর" },
+            ]
+          : undefined,
+      tableRows: type === "table" ? 2 : undefined,
     };
   };
 
@@ -265,23 +314,56 @@ export function DynamicFormBuilder({
     toast.success("Field removed.");
   };
 
-  const addQuickBlock = (kind: "CONTACT" | "ADDRESS") => {
+  const addQuickBlock = (kind: "CONTACT" | "ADDRESS" | "NID_BOX" | "FAMILY_TABLE") => {
     if (readOnly) return;
     const ts = Date.now().toString().slice(-4);
     const items: DynamicFieldDef[] =
       kind === "CONTACT"
         ? [
-            { id: `cf-q1-${ts}`, key: `contact_nid_${ts}`, labelEn: "National ID (NID)", labelBn: "জাতীয় পরিচয়পত্র", type: "text", required: true, colSpan: 6, placeholderEn: "10 / 13 / 17 digits" },
-            { id: `cf-q2-${ts}`, key: `contact_mob_${ts}`, labelEn: "Mobile Number", labelBn: "মোবাইল নম্বর", type: "text", required: true, colSpan: 6, placeholderEn: "01XXXXXXXXX" },
+            { id: `cf-q1-${ts}`, key: `contact_nid_${ts}`, labelEn: "National ID (NID)", labelBn: "জাতীয় পরিচয়পত্র", type: "text", required: true, colSpan: 6 },
+            { id: `cf-q2-${ts}`, key: `contact_mob_${ts}`, labelEn: "Mobile Number", labelBn: "মোবাইল নম্বর", type: "text", required: true, colSpan: 6 },
           ]
-        : [
-            { id: `cf-q3-${ts}`, key: `addr_dist_${ts}`, labelEn: "District", labelBn: "জেলা", type: "text", required: true, colSpan: 6 },
-            { id: `cf-q4-${ts}`, key: `addr_ward_${ts}`, labelEn: "Ward / Union", labelBn: "ওয়ার্ড / ইউনিয়ন", type: "text", required: true, colSpan: 6 },
-            { id: `cf-q5-${ts}`, key: `addr_full_${ts}`, labelEn: "Full Address", labelBn: "পূর্ণ ঠিকানা", type: "textarea", required: true, colSpan: 12 },
-          ];
+        : kind === "NID_BOX"
+          ? [
+              { id: `cf-q6-${ts}`, key: `nid_boxes_${ts}`, labelEn: "National ID (NID)", labelBn: "জাতীয় পরিচয়পত্র", type: "digit_boxes", required: true, colSpan: 12, inputStyle: "boxes", boxCount: 17 },
+              { id: `cf-q7-${ts}`, key: `ret_date_${ts}`, labelEn: "Date (DDMMYYYY)", labelBn: "তারিখ (দিন/মাস/বছর)", type: "digit_boxes", required: false, colSpan: 12, inputStyle: "boxes", boxCount: 8 },
+            ]
+          : kind === "FAMILY_TABLE"
+            ? [
+                {
+                  id: `cf-q8-${ts}`,
+                  key: `family_members_${ts}`,
+                  labelEn: "Family Members Details",
+                  labelBn: "আবেদনকারীর পরিবারবর্গের বিবরণ",
+                  type: "table",
+                  required: false,
+                  colSpan: 12,
+                  tableRows: 2,
+                  tableColumns: [
+                    { id: "col-1", labelEn: "SL", labelBn: "ক্রমিক নং" },
+                    { id: "col-2", labelEn: "Name", labelBn: "নাম" },
+                    { id: "col-3", labelEn: "Relation", labelBn: "সম্পর্ক" },
+                    { id: "col-4", labelEn: "Date of Birth", labelBn: "জন্ম তারিখ" },
+                    { id: "col-5", labelEn: "NID / Birth Reg No", labelBn: "এনআইডি / জন্ম নিবন্ধন" },
+                  ],
+                },
+              ]
+            : [
+                { id: `cf-q3-${ts}`, key: `addr_dist_${ts}`, labelEn: "District", labelBn: "জেলা", type: "text", required: true, colSpan: 6 },
+                { id: `cf-q4-${ts}`, key: `addr_ward_${ts}`, labelEn: "Ward / Union", labelBn: "ওয়ার্ড / ইউনিয়ন", type: "text", required: true, colSpan: 6 },
+                { id: `cf-q5-${ts}`, key: `addr_full_${ts}`, labelEn: "Full Address", labelBn: "পূর্ণ ঠিকানা", type: "textarea", required: true, colSpan: 12 },
+              ];
     onChange([...fields, ...items]);
     setSelection({ kind: "FIELD", id: items[0].id });
-    toast.success(kind === "CONTACT" ? "Added NID + Mobile pair!" : "Added Address block!");
+    toast.success(
+      kind === "CONTACT"
+        ? "Added NID + Mobile pair!"
+        : kind === "NID_BOX"
+          ? "Added 17-box NID + 8-box Date!"
+          : kind === "FAMILY_TABLE"
+            ? "Added repeating table block!"
+            : "Added Address block!",
+    );
   };
 
   const handleDropOnField = (targetIdx: number) => {
@@ -360,6 +442,22 @@ export function DynamicFormBuilder({
             >
               <Sparkles className="size-3" />
               + Address Block
+            </button>
+            <button
+              type="button"
+              onClick={() => addQuickBlock("NID_BOX")}
+              className="w-full h-8 px-2.5 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Grid3x3 className="size-3" />
+              + 17-Box NID / Date
+            </button>
+            <button
+              type="button"
+              onClick={() => addQuickBlock("FAMILY_TABLE")}
+              className="w-full h-8 px-2.5 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Table2 className="size-3" />
+              + Repeating Table
             </button>
           </div>
         )}
@@ -468,6 +566,11 @@ export function DynamicFormBuilder({
               <div className="text-[10.5px] font-semibold text-slate-700">
                 {isBn ? paper.officeNameBn : paper.officeNameEn}
               </div>
+              {paper.websiteUrl && (
+                <div className="text-[9.5px] font-medium text-slate-700">
+                  {isBn ? "ওয়েবসাইট:" : "Website:"} {paper.websiteUrl}
+                </div>
+              )}
               <div className="text-[9.5px] text-slate-500">
                 Form Code: <strong className="font-mono text-slate-800">{serviceCode}</strong> • SLA: {slaWorkingDays} Working Days
               </div>
@@ -485,6 +588,47 @@ export function DynamicFormBuilder({
               </div>
             )}
           </div>
+
+          {/* OFFICIAL MEMO NO & BOXED DATE BAR */}
+          {paper.showMemoBar && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[10.5px] px-1">
+              <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span>{isBn ? paper.memoLabelBn || "স্মারক নং-" : paper.memoLabelEn || "Memo No:"}</span>
+                <span className="inline-block min-w-[140px] border-b border-dotted border-slate-700 h-4 px-1 font-mono text-[10px]">
+                  {paper.memoDefaultValue || ""}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span>{isBn ? "তারিখ :" : "Date:"}</span>
+                <span className="inline-flex items-center gap-0.5">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <span key={i} className="size-4 border border-slate-800 inline-block bg-white" />
+                  ))}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* SUBJECT LINE & INTRO PARAGRAPH */}
+          {(paper.showSubjectLine || paper.showIntroParagraph) && (
+            <div className="space-y-2 px-1 text-[10.5px]">
+              {paper.showSubjectLine && (
+                <div className="font-bold text-slate-900">
+                  <span className="underline">{isBn ? "বিষয়:" : "Subject:"}</span>{" "}
+                  {(isBn ? paper.subjectTextBn : paper.subjectTextEn) ||
+                    (isBn ? "অনাপত্তি সনদ / সেবা প্রদানের আবেদন।" : "Application subject line...")}
+                </div>
+              )}
+              {paper.showIntroParagraph && (
+                <p className="text-slate-800 leading-relaxed text-justify indent-6">
+                  {(isBn ? paper.introParagraphBn : paper.introParagraphEn) ||
+                    (isBn
+                      ? "এখানে দাপ্তরিক বিবরণ বা প্রারম্ভিক অনুচ্ছেদ লিখুন..."
+                      : "Write the official narrative / introduction paragraph here...")}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* SECTION 1: CLICKABLE Applicant Information (Toggleable & Dynamic Rows) */}
           {paper.showApplicantSection && (
@@ -530,7 +674,10 @@ export function DynamicFormBuilder({
             ) : (
               <div className="p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-x-3 gap-y-2.5">
                 {fields.map((f, idx) => {
-                  const defaultSpan = f.type === "textarea" || f.type === "checkbox" ? 12 : 6;
+                  const defaultSpan =
+                    f.type === "textarea" || f.type === "checkbox" || f.type === "table" || f.type === "digit_boxes"
+                      ? 12
+                      : 6;
                   const span = f.colSpan || defaultSpan;
                   const isSelected = selection.kind === "FIELD" && selection.id === f.id;
                   const isDragOver = dragOverIndex === idx;
@@ -629,13 +776,42 @@ export function DynamicFormBuilder({
                       )}
 
                       {/* Authentic Paper Field Rendering */}
-                      <div className={f.type === "textarea" ? "space-y-1" : "flex flex-wrap items-end gap-x-1.5 gap-y-1"}>
+                      <div className={f.type === "textarea" || f.type === "table" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-1.5 gap-y-1"}>
                         <span className="font-semibold text-slate-800">
                           {label}
                           {f.required && <span className="text-red-600 ml-0.5">*</span>}
                         </span>
-                        <span className="font-bold">:</span>
-                        {f.type === "select" ? (
+                        {f.type !== "table" && <span className="font-bold">:</span>}
+                        {f.type === "table" ? (
+                          <table className="w-full border-collapse text-[9.5px]">
+                            <thead>
+                              <tr className="bg-slate-50">
+                                {(f.tableColumns || []).map((col) => (
+                                  <th key={col.id} className="border border-slate-800 px-1.5 py-1 text-center font-bold">
+                                    {isBn ? col.labelBn : col.labelEn}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Array.from({ length: f.tableRows || 2 }).map((_, rIdx) => (
+                                <tr key={rIdx}>
+                                  {(f.tableColumns || []).map((col, cIdx) => (
+                                    <td key={col.id} className="border border-slate-800 px-1.5 py-2 text-center text-slate-400">
+                                      {cIdx === 0 && col.labelEn.toLowerCase().includes("sl") ? rIdx + 1 : ""}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        ) : f.type === "digit_boxes" || f.inputStyle === "boxes" ? (
+                          <span className="inline-flex flex-wrap items-center gap-[2px]">
+                            {Array.from({ length: Math.min(20, Math.max(2, f.boxCount || 10)) }).map((_, bIdx) => (
+                              <span key={bIdx} className="size-4 border border-slate-800 inline-block bg-white" />
+                            ))}
+                          </span>
+                        ) : f.type === "select" ? (
                           <span className="inline-flex flex-wrap items-center gap-2.5 pb-0.5">
                             {(f.options || []).map((opt) => (
                               <span key={opt.value} className="inline-flex items-center gap-1 text-[10.5px]">
@@ -721,7 +897,23 @@ export function DynamicFormBuilder({
             </div>
           )}
 
-          {/* CLICKABLE FOOTER & SIGNATURE */}
+          {/* NUMBERED OFFICIAL CLAUSES (e.g. 06. Applicant is a citizen...) */}
+          {(paper.clauses || []).length > 0 && (
+            <div className="px-1 space-y-1 text-[10.5px] text-slate-800">
+              {(paper.clauses || []).map((c, idx) => (
+                <div key={c.id} className="flex items-start gap-2">
+                  <span className="font-bold shrink-0">
+                    {paper.numberFormat === "bn"
+                      ? `${String(idx + 1).padStart(2, "0").replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])}।`
+                      : `${String(idx + 1).padStart(2, "0")}.`}
+                  </span>
+                  <span>{isBn ? c.textBn : c.textEn}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* CLICKABLE FOOTER, OFFICIAL SEAL, OFFICER SIGN BLOCK & RECIPIENT */}
           <div
             onClick={() => setSelection({ kind: "FOOTER" })}
             className={`p-2 rounded transition-all cursor-pointer border-2 space-y-5 ${
@@ -729,13 +921,37 @@ export function DynamicFormBuilder({
                 ? "border-primary bg-primary/5"
                 : "border-transparent hover:border-dashed hover:border-primary/40"
             }`}
-            title="Click to edit Declaration & Signature labels"
+            title="Click to edit Declaration, Seal, Authority & Recipient blocks"
           >
             {paper.showDeclaration && (
               <p className="text-[10px] text-slate-700 italic">
                 {isBn ? paper.declarationBn : paper.declarationEn}
               </p>
             )}
+
+            {(paper.showSealBox || paper.showOfficerSignBlock) && (
+              <div className="flex flex-wrap items-center justify-between gap-6 pt-2">
+                {paper.showSealBox ? (
+                  <div className="size-24 rounded-full border-2 border-dashed border-slate-700 flex items-center justify-center text-center text-[9px] font-bold text-slate-600 p-2 leading-tight">
+                    {isBn ? paper.sealLabelBn || "দাপ্তরিক সীলমোহর" : paper.sealLabelEn || "Official Seal"}
+                  </div>
+                ) : (
+                  <div />
+                )}
+                {paper.showOfficerSignBlock && (
+                  <div className="border-l-2 border-slate-700 pl-3 space-y-1 text-[10px] min-w-[240px]">
+                    {(paper.officerSignFields || DEFAULT_FORM_LAYOUT.officerSignFields!).map((sf) => (
+                      <div key={sf.id} className="flex items-end gap-1.5">
+                        <span className="font-semibold w-20 shrink-0">{isBn ? sf.labelBn : sf.labelEn}</span>
+                        <span className="font-bold">:</span>
+                        <span className="flex-1 border-b border-dotted border-slate-600 h-3" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex items-end justify-between gap-6 pt-3">
               <div className="w-40 text-center">
                 <div className="border-t border-dotted border-slate-700 pt-1 text-[10px] font-semibold">
@@ -748,6 +964,19 @@ export function DynamicFormBuilder({
                 </div>
               </div>
             </div>
+
+            {paper.showRecipientBlock && (
+              <div className="pt-2 border-t border-dotted border-slate-300 text-[10px] space-y-0.5">
+                <div className="font-bold text-slate-900">
+                  {isBn ? paper.recipientTitleBn || "প্রাপক" : paper.recipientTitleEn || "To"}
+                </div>
+                <div className="whitespace-pre-line text-slate-700">
+                  {(isBn ? paper.recipientTextBn : paper.recipientTextEn) ||
+                    (isBn ? "বিভাগীয় পাসপোর্ট ও ভিসা অফিস / সংশ্লিষ্ট কর্তৃপক্ষ" : "Concerned Authority / Recipient Address")}
+                </div>
+              </div>
+            )}
+
             {(paper.footerNoteEn || paper.footerNoteBn) && (
               <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[9.5px] text-slate-500">
                 {isBn ? paper.footerNoteBn : paper.footerNoteEn}
@@ -930,7 +1159,31 @@ export function DynamicFormBuilder({
             <FormInput label="Gov Title (EN)" disabled={readOnly} value={paper.govTitleEn} onChange={(e) => patchLayout({ govTitleEn: e.target.value })} />
             <FormInput label="Gov Title (BN)" disabled={readOnly} value={paper.govTitleBn} onChange={(e) => patchLayout({ govTitleBn: e.target.value })} />
             <FormInput label="Office / Portal (EN)" disabled={readOnly} value={paper.officeNameEn} onChange={(e) => patchLayout({ officeNameEn: e.target.value })} />
+            <FormInput label="Website URL (Optional)" disabled={readOnly} value={paper.websiteUrl || ""} placeholder="e.g. www.gov.bd" onChange={(e) => patchLayout({ websiteUrl: e.target.value })} />
             <FormInput label="Custom Form Title (EN)" disabled={readOnly} value={paper.formTitleEn || ""} placeholder={serviceNameEn} onChange={(e) => patchLayout({ formTitleEn: e.target.value })} />
+            <div className="space-y-1.5 pt-1 border-t border-border">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showMemoBar)} onChange={(e) => patchLayout({ showMemoBar: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Memo No &amp; Boxed Date Bar</span>
+              </label>
+              {paper.showMemoBar && (
+                <FormInput label="Memo Prefix / Default" disabled={readOnly} value={paper.memoDefaultValue || ""} onChange={(e) => patchLayout({ memoDefaultValue: e.target.value })} />
+              )}
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showSubjectLine)} onChange={(e) => patchLayout({ showSubjectLine: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Subject Line (বিষয়)</span>
+              </label>
+              {paper.showSubjectLine && (
+                <FormInput label="Subject Text" disabled={readOnly} value={paper.subjectTextEn || ""} onChange={(e) => patchLayout({ subjectTextEn: e.target.value, subjectTextBn: e.target.value })} />
+              )}
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showIntroParagraph)} onChange={(e) => patchLayout({ showIntroParagraph: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Intro Narrative Paragraph</span>
+              </label>
+              {paper.showIntroParagraph && (
+                <FormTextarea label="Intro Paragraph" disabled={readOnly} value={paper.introParagraphEn || ""} onChange={(e) => patchLayout({ introParagraphEn: e.target.value, introParagraphBn: e.target.value })} />
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border">
               <FormSelect
                 label="Accent Theme"
@@ -1004,6 +1257,82 @@ export function DynamicFormBuilder({
 
         {selection.kind === "FOOTER" && (
           <div className="space-y-3 text-xs animate-in fade-in duration-150">
+            <div className="space-y-1.5 pb-2 border-b border-border">
+              <div className="text-[11px] font-bold">Numbered Clauses (০৬, ০৭...)</div>
+              {(paper.clauses || []).map((c, idx) => (
+                <div key={c.id} className="flex items-start justify-between gap-1.5 rounded border border-border bg-background px-2 py-1">
+                  <span className="text-[10.5px] leading-snug">{idx + 1}. {isBn ? c.textBn : c.textEn}</span>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => patchLayout({ clauses: (paper.clauses || []).filter((x) => x.id !== c.id) })}
+                      className="text-destructive cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!readOnly && (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={newClauseText}
+                    onChange={(e) => setNewClauseText(e.target.value)}
+                    placeholder="Add clause line..."
+                    className="flex-1 h-7 px-2 rounded border border-border bg-card text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newClauseText.trim()) return;
+                      const txt = newClauseText.trim();
+                      patchLayout({
+                        clauses: [...(paper.clauses || []), { id: `cl-${Date.now()}`, textEn: txt, textBn: txt }],
+                      });
+                      setNewClauseText("");
+                    }}
+                    className="h-7 px-2 rounded bg-primary text-primary-foreground cursor-pointer"
+                  >
+                    <Plus className="size-3" />
+                  </button>
+                </div>
+              )}
+              <FormSelect
+                label="Clause Numbering"
+                disabled={readOnly}
+                value={paper.numberFormat || "en"}
+                onChange={(e) => patchLayout({ numberFormat: e.target.value as "en" | "bn" })}
+                options={[
+                  { value: "en", label: "01. 02. (English)" },
+                  { value: "bn", label: "০১। ০২। (Bangla)" },
+                ]}
+              />
+            </div>
+
+            <div className="space-y-1.5 pb-2 border-b border-border">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showSealBox)} onChange={(e) => patchLayout({ showSealBox: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Round Official Seal</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showOfficerSignBlock)} onChange={(e) => patchLayout({ showOfficerSignBlock: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Issuing Authority Block</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showRecipientBlock)} onChange={(e) => patchLayout({ showRecipientBlock: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Recipient Block (প্রাপক)</span>
+              </label>
+              {paper.showRecipientBlock && (
+                <FormTextarea
+                  label="Recipient Address (প্রাপক)"
+                  disabled={readOnly}
+                  value={paper.recipientTextEn || ""}
+                  onChange={(e) => patchLayout({ recipientTextEn: e.target.value, recipientTextBn: e.target.value })}
+                />
+              )}
+            </div>
+
             <label className="flex items-center gap-2 font-semibold cursor-pointer">
               <input type="checkbox" disabled={readOnly} checked={paper.showDeclaration} onChange={(e) => patchLayout({ showDeclaration: e.target.checked })} className="size-4 accent-primary" />
               <span>Show Declaration Paragraph</span>
@@ -1061,6 +1390,102 @@ export function DynamicFormBuilder({
               </div>
             </div>
             <FormInput label="Placeholder (EN)" disabled={readOnly} value={selectedField.placeholderEn || ""} onChange={(e) => updateField(selectedField.id, { placeholderEn: e.target.value })} />
+            {(selectedField.type === "text" || selectedField.type === "number" || selectedField.type === "date" || selectedField.type === "digit_boxes") && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <FormSelect
+                  label="Input Style"
+                  disabled={readOnly}
+                  value={selectedField.type === "digit_boxes" ? "boxes" : selectedField.inputStyle || "dotted"}
+                  onChange={(e) =>
+                    updateField(selectedField.id, {
+                      inputStyle: e.target.value as "dotted" | "boxes",
+                      boxCount: e.target.value === "boxes" ? selectedField.boxCount || 10 : selectedField.boxCount,
+                    })
+                  }
+                  options={[
+                    { value: "dotted", label: "Dotted Line (.........)" },
+                    { value: "boxes", label: "Digit Boxes ([][][])" },
+                  ]}
+                />
+                {(selectedField.type === "digit_boxes" || selectedField.inputStyle === "boxes") && (
+                  <FormInput
+                    label="Number of Boxes (2–20)"
+                    type="number"
+                    disabled={readOnly}
+                    value={String(selectedField.boxCount || 10)}
+                    onChange={(e) =>
+                      updateField(selectedField.id, {
+                        boxCount: Math.min(20, Math.max(2, Number(e.target.value) || 10)),
+                      })
+                    }
+                  />
+                )}
+              </div>
+            )}
+            {selectedField.type === "table" && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <FormInput
+                  label="Blank Rows Count"
+                  type="number"
+                  disabled={readOnly}
+                  value={String(selectedField.tableRows || 2)}
+                  onChange={(e) =>
+                    updateField(selectedField.id, {
+                      tableRows: Math.min(10, Math.max(1, Number(e.target.value) || 2)),
+                    })
+                  }
+                />
+                <div className="text-[11px] font-bold">Table Columns</div>
+                <div className="space-y-1 max-h-32 overflow-y-auto">
+                  {(selectedField.tableColumns || []).map((col, idx) => (
+                    <div key={col.id} className="flex items-center justify-between gap-2 text-[11px] bg-card px-2 py-1 rounded border border-border/70">
+                      <span className="truncate">{idx + 1}. {col.labelEn}</span>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateField(selectedField.id, {
+                              tableColumns: (selectedField.tableColumns || []).filter((c) => c.id !== col.id),
+                            })
+                          }
+                          className="text-destructive cursor-pointer"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {!readOnly && (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={newColText}
+                      onChange={(e) => setNewColText(e.target.value)}
+                      placeholder="Add column..."
+                      className="flex-1 h-7 px-2 rounded border border-border bg-card text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newColText.trim()) return;
+                        const lbl = newColText.trim();
+                        updateField(selectedField.id, {
+                          tableColumns: [
+                            ...(selectedField.tableColumns || []),
+                            { id: `col-${Date.now()}`, labelEn: lbl, labelBn: lbl },
+                          ],
+                        });
+                        setNewColText("");
+                      }}
+                      className="h-7 px-2 rounded bg-primary text-primary-foreground cursor-pointer"
+                    >
+                      <Plus className="size-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             {selectedField.type === "select" && (
               <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
                 <div className="text-[11px] font-bold">Options</div>
