@@ -81,8 +81,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "ট্রেড লাইসেন্স ও ডিজিটাল পারমিট",
     icon: FileBadge2,
     iconBg: "bg-purple-600",
-    active: false,
-    entryPath: "/licensing-permit",
+    active: true,
+    entryPath: "/licensing-permit/dashboard",
   },
   {
     id: "procurement-asset",
