@@ -6,6 +6,7 @@ import {
   FileText,
   FolderArchive,
   Landmark,
+  MessageSquareWarning,
   Package,
   ShieldCheck,
   ShoppingCart,
@@ -82,6 +83,15 @@ const GOV_MODULES: GovModuleItem[] = [
     gradient: "from-orange-500 to-amber-600",
     active: true,
     path: "/land-property/dashboard",
+  },
+  {
+    id: "grievance",
+    nameEn: "Grievance",
+    nameBn: "অভিযোগ ও সহায়তা",
+    icon: MessageSquareWarning,
+    gradient: "from-rose-500 to-pink-600",
+    active: true,
+    path: "/grievance/dashboard",
   },
   {
     id: "audit",
