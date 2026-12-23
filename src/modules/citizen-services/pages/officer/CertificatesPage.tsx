@@ -29,6 +29,7 @@ import {
   issueCspCertificate,
   reissueCspCertificate,
   revokeCspCertificate,
+  updateCertificateDelivery,
 } from "../../services/cspService";
 import { QrCodeDisplay } from "../../components/shared/QrCodeDisplay";
 import { MaskedValue } from "../../components/shared/MaskedValue";
@@ -102,6 +103,12 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     null,
   );
   const [revokeReason, setRevokeReason] = useState("");
+
+  // Delivery lifecycle modal state
+  const [deliveryTarget, setDeliveryTarget] = useState<IssuedCertificate | null>(null);
+  const [deliveryNextStatus, setDeliveryNextStatus] = useState<NonNullable<IssuedCertificate["deliveryStatus"]>>("READY");
+  const [deliveryReceiver, setDeliveryReceiver] = useState("");
+  const [deliveryRef, setDeliveryRef] = useState("");
 
   // Verify mode state
   const [verifyQuery, setVerifyQuery] = useState("");
@@ -333,6 +340,16 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
       ),
     },
     {
+      key: "delivery",
+      label: isBn ? "বিতরণ" : "Delivery",
+      accessor: (c) => c.deliveryStatus || "READY",
+      render: (c) => (
+        <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">
+          {c.deliveryStatus || "READY"}
+        </span>
+      ),
+    },
+    {
       key: "status",
       label: isBn ? "অবস্থা" : "Status",
       accessor: (c) => effectiveCertStatus(c),
@@ -365,6 +382,19 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
           </button>
           {st === "VALID" && canIssue && (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeliveryTarget(c);
+                  setDeliveryNextStatus(c.deliveryStatus || "READY");
+                  setDeliveryReceiver(c.deliveryReceiverName || "");
+                  setDeliveryRef(c.deliveryTrackingRef || "");
+                }}
+                className="h-7 px-2 rounded-lg border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 text-[10.5px] font-bold cursor-pointer"
+                title="Update delivery status"
+              >
+                Deliver
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -977,6 +1007,79 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
             onChange={(e) => setRevokeReason(e.target.value)}
             placeholder="e.g. Issued with incorrect holder address; re-issuance requested."
           />
+        </div>
+      </ViewModal>
+
+      {/* --- Delivery Lifecycle Modal --- */}
+      <ViewModal
+        open={Boolean(deliveryTarget)}
+        onOpenChange={(open) => !open && setDeliveryTarget(null)}
+        title="Update Certificate Delivery"
+        subtitle={deliveryTarget ? `${deliveryTarget.certificateNo} • ${deliveryTarget.deliveryMethod}` : undefined}
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeliveryTarget(null)}
+              className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!deliveryTarget) return;
+                const res = updateCertificateDelivery({
+                  certificateId: deliveryTarget.id,
+                  deliveryStatus: deliveryNextStatus,
+                  receiverName: deliveryReceiver,
+                  trackingRef: deliveryRef,
+                  actorName: profile.nameEn,
+                  actorRole: activeRole,
+                });
+                if (!res.ok) {
+                  toast.error(res.error || "Could not update delivery.");
+                  return;
+                }
+                toast.success(`Delivery updated to ${deliveryNextStatus}.`);
+                setDeliveryTarget(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Status
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <FormSelect
+            label="Delivery Stage"
+            value={deliveryNextStatus}
+            onChange={(e) => setDeliveryNextStatus(e.target.value as NonNullable<IssuedCertificate["deliveryStatus"]>)}
+            options={[
+              { value: "READY", label: "Ready for Pickup / Download" },
+              { value: "HANDOVER", label: "Counter Handover" },
+              { value: "DISPATCHED", label: "Postal / Courier Dispatched" },
+              { value: "DELIVERED", label: "Delivered to Citizen" },
+            ]}
+          />
+          {deliveryNextStatus === "HANDOVER" && (
+            <FormInput
+              label="Receiver Name"
+              required
+              value={deliveryReceiver}
+              onChange={(e) => setDeliveryReceiver(e.target.value)}
+            />
+          )}
+          {deliveryNextStatus === "DISPATCHED" && (
+            <FormInput
+              label="Postal / Courier Tracking Ref"
+              required
+              value={deliveryRef}
+              onChange={(e) => setDeliveryRef(e.target.value)}
+            />
+          )}
         </div>
       </ViewModal>
     </div>
