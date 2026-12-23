@@ -282,7 +282,65 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
     { key: "recipient", label: "Type", accessor: (s) => s.recipientTypes.join(", "), render: (s) => <span className="text-[10.5px] font-bold">{s.recipientTypes.join(" / ")}</span> },
     { key: "sla", label: "SLA", accessor: (s) => s.slaWorkingDays, render: (s) => <span className="tabular-nums">{s.slaWorkingDays}d</span> },
     { key: "fee", label: "Base Fee", accessor: (s) => s.baseFee, render: (s) => <span className="tabular-nums font-semibold">৳ {s.baseFee.toLocaleString()}</span> },
-    { key: "status", label: "Status", accessor: (s) => s.status, render: (s) => <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">{s.status}</span> },
+    {
+      key: "status",
+      label: "Status",
+      accessor: (s) => s.status,
+      render: (s) => (
+        <span
+          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            s.status === "ACTIVE"
+              ? "bg-success/15 text-success"
+              : "bg-muted text-muted-foreground"
+          }`}
+        >
+          {s.status}
+        </span>
+      ),
+    },
+    ...(canEdit
+      ? [
+          {
+            key: "toggle",
+            label: isBn ? "নিয়ন্ত্রণ" : "Control",
+            accessor: (s: ServiceDefinition) => s.id,
+            render: (s: ServiceDefinition) => (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = s.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+                  updateCspDb((curr) =>
+                    appendCspAuditLog(
+                      {
+                        ...curr,
+                        services: curr.services.map((x) =>
+                          x.id === s.id ? { ...x, status: next } : x,
+                        ),
+                      },
+                      {
+                        actorName: activeRole,
+                        actorRole: activeRole,
+                        action: "SERVICE_STATUS_CHANGED",
+                        entityType: "SERVICE",
+                        entityRef: s.code,
+                        summary: `Changed ${s.code} status to ${next}.`,
+                      },
+                    ),
+                  );
+                  toast.success(`${s.code} is now ${next}.`);
+                }}
+                className={`h-7 px-2.5 rounded-lg border text-[10.5px] font-bold cursor-pointer ${
+                  s.status === "ACTIVE"
+                    ? "border-destructive/30 text-destructive hover:bg-destructive/10"
+                    : "border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10"
+                }`}
+              >
+                {s.status === "ACTIVE" ? "Deactivate" : "Activate"}
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
