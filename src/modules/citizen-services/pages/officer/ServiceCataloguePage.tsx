@@ -10,7 +10,6 @@ import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
-import { DynamicFormRenderer } from "../../components/shared/DynamicFormRenderer";
 import { useCspDb } from "../../hooks/useCspDb";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { DynamicFieldDef, ServiceDefinition } from "../../types/cspTypes";
@@ -47,7 +46,6 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
   const [selectedServiceId, setSelectedServiceId] = useState(db.services[0]?.id || "");
   const [builderEditingId, setBuilderEditingId] = useState<string | null>(null);
   const [previewFormSrv, setPreviewFormSrv] = useState<ServiceDefinition | null>(null);
-  const [previewFormValues, setPreviewFormValues] = useState<Record<string, string | number | boolean>>({});
   const [addFieldOpen, setAddFieldOpen] = useState(false);
   const [fieldLabelEn, setFieldLabelEn] = useState("");
   const [fieldLabelBn, setFieldLabelBn] = useState("");
@@ -406,7 +404,6 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                       onClick={(e) => {
                         e.stopPropagation();
                         setPreviewFormSrv(s);
-                        setPreviewFormValues({});
                       }}
                       className="h-7 px-2.5 rounded-lg border border-border bg-card hover:bg-muted text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
@@ -450,7 +447,6 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                 type="button"
                 onClick={() => {
                   setPreviewFormSrv(selectedService);
-                  setPreviewFormValues({});
                 }}
                 className="h-8 px-3 rounded-lg border border-primary/30 text-primary bg-primary/5 hover:bg-primary/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -525,42 +521,221 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
         )
       )}
 
-      {/* Live Form Preview Modal (renders exactly like the citizen form) */}
+      {/* Authentic Government of Bangladesh Printable A4 Form Preview */}
       <ViewModal
         open={Boolean(previewFormSrv)}
         onOpenChange={(open) => !open && setPreviewFormSrv(null)}
         title={previewFormSrv ? (isBn ? previewFormSrv.nameBn : previewFormSrv.nameEn) : "Form Preview"}
         subtitle={
           previewFormSrv
-            ? `${previewFormSrv.code} • ${previewFormSrv.customFields.length} field(s) • Live Form Preview`
+            ? `${previewFormSrv.code} • ${previewFormSrv.customFields.length} field(s) • Official Printable Application Form`
             : undefined
         }
         size="xl"
         footer={
-          <button
-            type="button"
-            onClick={() => setPreviewFormSrv(null)}
-            className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
-          >
-            {isBn ? "বন্ধ করুন" : "Close"}
-          </button>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="size-3.5" />
+              {isBn ? "ফর্ম প্রিন্ট করুন" : "Print Form"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewFormSrv(null)}
+              className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
+            >
+              {isBn ? "বন্ধ করুন" : "Close"}
+            </button>
+          </div>
         }
       >
         {previewFormSrv && (
-          previewFormSrv.customFields.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
-              No custom fields configured for this service yet.
+          <div className="printable-a4 bg-white text-slate-900 border border-slate-300 shadow-sm rounded-sm p-6 sm:p-8 max-w-4xl mx-auto space-y-5 text-[11.5px] leading-snug">
+            {/* Official Government Header + Attach Photograph Box */}
+            <div className="relative flex items-start justify-center min-h-[100px]">
+              <div className="text-center space-y-0.5 px-24">
+                <img
+                  src="/images/bangladesh-gov-logo.png"
+                  alt="Government of Bangladesh"
+                  className="size-12 mx-auto object-contain mb-1"
+                />
+                <div className="text-[14px] font-extrabold tracking-tight text-slate-900">
+                  {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-700">
+                  {isBn ? "পাকিজা গভ৩৬০ • নাগরিক সেবা পোর্টাল" : "Pakiza Gov360 • Citizen Services Portal"}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  Form Code: <span className="font-mono font-bold text-slate-800">{previewFormSrv.code}</span> • SLA: {previewFormSrv.slaWorkingDays} Working Days
+                </div>
+                <div className="text-[12.5px] font-extrabold uppercase tracking-wide text-slate-900 pt-1 underline underline-offset-4">
+                  {isBn ? `${previewFormSrv.nameBn} — আবেদন ফরম` : `${previewFormSrv.nameEn} — Application Form`}
+                </div>
+              </div>
+              <div className="absolute right-0 top-0 w-[86px] h-[102px] border-[1.5px] border-slate-800 flex items-center justify-center text-center text-[9.5px] font-semibold text-slate-600 p-1.5 leading-tight">
+                {isBn ? "পাসপোর্ট সাইজের ছবি সংযুক্ত করুন" : "Attach Photograph"}
+              </div>
             </div>
-          ) : (
-            <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs">
-              <DynamicFormRenderer
-                fields={previewFormSrv.customFields}
-                values={previewFormValues}
-                language={isBn ? "bn" : "en"}
-                onChange={(k, v) => setPreviewFormValues((prev) => ({ ...prev, [k]: v }))}
-              />
+
+            {/* Section 1: Applicant & Address Information */}
+            <div className="border-[1.5px] border-slate-800">
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[11px] uppercase tracking-wide">
+                {isBn ? "১. আবেদনকারীর সাধারণ তথ্য ও ঠিকানা" : "1. Applicant Information & Address"}
+              </div>
+              <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                {[
+                  [isBn ? "পূর্ণ নাম" : "Applicant Name", ""],
+                  [isBn ? "জাতীয় পরিচয়পত্র (NID)" : "National ID (NID)", ""],
+                  [isBn ? "পিতার নাম" : "Father's Name", ""],
+                  [isBn ? "মাতার নাম" : "Mother's Name", ""],
+                  [isBn ? "জন্ম তারিখ" : "Date of Birth", ""],
+                  [isBn ? "মোবাইল নম্বর" : "Mobile Number", ""],
+                  [isBn ? "ই-মেইল" : "Email Address", ""],
+                  [isBn ? "বিভাগ / জেলা" : "Division / District", ""],
+                  [isBn ? "থানা / উপজেলা" : "Thana / Upazila", ""],
+                  [isBn ? "ওয়ার্ড / ইউনিয়ন" : "Ward / Union", ""],
+                ].map(([label]) => (
+                  <div key={label} className="flex items-end gap-2">
+                    <span className="font-semibold text-slate-800 shrink-0 min-w-[115px]">
+                      {label}
+                    </span>
+                    <span className="font-bold">:</span>
+                    <span className="flex-1 border-b border-dotted border-slate-600 h-4" />
+                  </div>
+                ))}
+                <div className="sm:col-span-2 flex items-end gap-2 pt-0.5">
+                  <span className="font-semibold text-slate-800 shrink-0 min-w-[115px]">
+                    {isBn ? "পূর্ণ ঠিকানা" : "Full Address"}
+                  </span>
+                  <span className="font-bold">:</span>
+                  <span className="flex-1 border-b border-dotted border-slate-600 h-4" />
+                </div>
+              </div>
             </div>
-          )
+
+            {/* Section 2: Service-Specific Information (dynamic from Form Builder) */}
+            <div className="border-[1.5px] border-slate-800">
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[11px] uppercase tracking-wide">
+                {isBn ? "২. সেবা সংক্রান্ত নির্দিষ্ট তথ্য" : "2. Service-Specific Details"}
+              </div>
+              {previewFormSrv.customFields.length === 0 ? (
+                <div className="p-4 text-center text-slate-500 italic">
+                  {isBn ? "কোনো অতিরিক্ত ফিল্ড যোগ করা হয়নি।" : "No service-specific fields configured yet."}
+                </div>
+              ) : (
+                <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                  {previewFormSrv.customFields.map((f) => {
+                    const label = isBn ? f.labelBn : f.labelEn;
+                    const isWide = f.type === "textarea" || (f.type === "select" && (f.options?.length || 0) > 2);
+                    return (
+                      <div
+                        key={f.id}
+                        className={`${isWide ? "sm:col-span-2" : ""} ${f.type === "textarea" ? "space-y-1.5" : "flex items-end gap-2"}`}
+                      >
+                        <div className={`font-semibold text-slate-800 ${f.type === "textarea" ? "" : "shrink-0 min-w-[135px] max-w-[175px]"}`}>
+                          {label}
+                          {f.required && <span className="text-red-600 ml-0.5">*</span>}
+                          {f.type === "textarea" && <span className="font-bold ml-1">:</span>}
+                        </div>
+                        {f.type !== "textarea" && <span className="font-bold">:</span>}
+                        {f.type === "select" ? (
+                          <div className="flex flex-wrap items-center gap-3 pb-0.5">
+                            {(f.options || []).map((opt) => (
+                              <span key={opt.value} className="inline-flex items-center gap-1.5 text-[11px]">
+                                <span className="size-3.5 border-[1.5px] border-slate-800 inline-block bg-white" />
+                                <span>{isBn ? opt.labelBn : opt.labelEn}</span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : f.type === "checkbox" ? (
+                          <div className="flex items-center gap-4 pb-0.5">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="size-3.5 border-[1.5px] border-slate-800 inline-block bg-white" />
+                              {isBn ? "হ্যাঁ" : "Yes"}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="size-3.5 border-[1.5px] border-slate-800 inline-block bg-white" />
+                              {isBn ? "না" : "No"}
+                            </span>
+                          </div>
+                        ) : f.type === "textarea" ? (
+                          <div className="space-y-3 pt-1">
+                            <div className="border-b border-dotted border-slate-600 h-3" />
+                            <div className="border-b border-dotted border-slate-600 h-3" />
+                          </div>
+                        ) : (
+                          <span className="flex-1 border-b border-dotted border-slate-600 h-4 text-[10px] text-slate-400">
+                            {f.type === "date" ? "DD / MM / YYYY" : f.placeholderEn || ""}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Section 3: Required Documents Table */}
+            <div className="border-[1.5px] border-slate-800">
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[11px] uppercase tracking-wide">
+                {isBn ? "৩. সংযুক্ত প্রয়োজনীয় কাগজপত্রের তালিকা" : "3. Required Documents Checklist"}
+              </div>
+              <table className="w-full border-collapse text-[10.5px]">
+                <thead>
+                  <tr className="bg-slate-50">
+                    <th className="border border-slate-700 px-2 py-1 text-center w-10">SL</th>
+                    <th className="border border-slate-700 px-2 py-1 text-left">{isBn ? "কাগজপত্রের নাম" : "DOCUMENT NAME"}</th>
+                    <th className="border border-slate-700 px-2 py-1 text-center w-24">{isBn ? "বাধ্যতামূলক" : "REQUIRED"}</th>
+                    <th className="border border-slate-700 px-2 py-1 text-center w-20">{isBn ? "সংযুক্ত" : "ATTACHED"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewFormSrv.documentChecklist.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="border border-slate-700 px-2 py-2 text-center text-slate-500">
+                        No documents listed.
+                      </td>
+                    </tr>
+                  ) : (
+                    previewFormSrv.documentChecklist.map((doc, idx) => (
+                      <tr key={doc.id}>
+                        <td className="border border-slate-700 px-2 py-1 text-center">{idx + 1}</td>
+                        <td className="border border-slate-700 px-2 py-1">{isBn ? doc.nameBn : doc.nameEn}</td>
+                        <td className="border border-slate-700 px-2 py-1 text-center">{doc.required ? (isBn ? "হ্যাঁ" : "Yes") : (isBn ? "ঐচ্ছিক" : "Optional")}</td>
+                        <td className="border border-slate-700 px-2 py-1 text-center">
+                          <span className="size-3.5 border-[1.5px] border-slate-800 inline-block" />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Section 4: Declaration & Signature */}
+            <div className="pt-2 space-y-5">
+              <p className="text-[10.5px] text-slate-700 italic">
+                {isBn
+                  ? "ঘোষণা: আমি এতদ্বারা ঘোষণা করছি যে, এই ফরমে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র আমার জ্ঞান ও বিশ্বাসমতে সম্পূর্ণ সত্য ও সঠিক।"
+                  : "Declaration: I hereby declare that all information provided in this form and all attached documents are true and accurate to the best of my knowledge."}
+              </p>
+              <div className="flex items-end justify-between gap-8 pt-4">
+                <div className="w-44 text-center">
+                  <div className="border-t border-dotted border-slate-700 pt-1 text-[10.5px] font-semibold">
+                    {isBn ? "তারিখ" : "Date"}
+                  </div>
+                </div>
+                <div className="w-56 text-center">
+                  <div className="border-t border-dotted border-slate-700 pt-1 text-[10.5px] font-semibold">
+                    {isBn ? "আবেদনকারীর স্বাক্ষর" : "Applicant's Signature"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
       </ViewModal>
 
