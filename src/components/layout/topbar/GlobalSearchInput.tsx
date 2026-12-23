@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Award,
   BookOpen,
   Calendar,
   CornerDownLeft,
+  CreditCard,
   FileText,
   FolderOpen,
   Lock,
@@ -10,9 +12,11 @@ import {
   MessageSquare,
   Search,
   Send,
+  UserCheck,
 } from "lucide-react";
 import { getFlattenedMenuItems } from "@/config/menu/menuRegistry";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
+import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
 import { isDakMaskedForUser, isNothiMaskedForUser } from "@/modules/e-office/utils/delegation";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -21,7 +25,7 @@ interface GlobalSearchInputProps {
   onNavigate: (to: string) => void;
 }
 
-type SearchResultKind = "MENU" | "DAK" | "NOTHI" | "POTRO" | "UO" | "MEETING" | "LIBRARY";
+type SearchResultKind = "MENU" | "DAK" | "NOTHI" | "POTRO" | "UO" | "MEETING" | "LIBRARY" | "CSP_APP" | "CSP_CERT" | "CSP_PAY";
 
 interface SearchResultItem {
   id: string;
@@ -78,6 +82,24 @@ const KIND_META: Record<
     icon: BookOpen,
     tone: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
   },
+  CSP_APP: {
+    labelEn: "Citizen Applications",
+    labelBn: "নাগরিক আবেদন",
+    icon: UserCheck,
+    tone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
+  },
+  CSP_CERT: {
+    labelEn: "Citizen Certificates",
+    labelBn: "নাগরিক সনদ",
+    icon: Award,
+    tone: "bg-primary/12 text-primary",
+  },
+  CSP_PAY: {
+    labelEn: "Citizen Payments",
+    labelBn: "নাগরিক পেমেন্ট",
+    icon: CreditCard,
+    tone: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
+  },
 };
 
 export function GlobalSearchInput({
@@ -88,6 +110,7 @@ export function GlobalSearchInput({
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
+  const { db: cspDb } = useCspDb();
 
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -274,11 +297,60 @@ export function GlobalSearchInput({
         to: "/e-office/nothi/guard-file",
       }));
 
-    return [...menus, ...daks, ...nothis, ...potros, ...uoNotes, ...meetings, ...guardFiles];
-  }, [allMenus, db.daks, db.nothis, db.potros, db.uoNotes, db.meetings, db.guardFiles, query, isBn, profile.postId, activeRole]);
+    const cspApps: SearchResultItem[] = cspDb.applications
+      .filter(
+        (a) =>
+          a.trackingNo.toLowerCase().includes(q) ||
+          a.applicantName.toLowerCase().includes(q) ||
+          a.purpose.toLowerCase().includes(q),
+      )
+      .slice(0, 4)
+      .map((a) => ({
+        id: `csp-app-${a.id}`,
+        kind: "CSP_APP",
+        title: `${a.trackingNo} — ${a.applicantName}`,
+        subtitle: `${a.status.replace(/_/g, " ")} • ${a.purpose.slice(0, 50)}`,
+        to: "/citizen-services/applications/all",
+      }));
+
+    const cspCerts: SearchResultItem[] = cspDb.certificates
+      .filter(
+        (c) =>
+          c.certificateNo.toLowerCase().includes(q) ||
+          c.holderName.toLowerCase().includes(q) ||
+          c.trackingNo.toLowerCase().includes(q),
+      )
+      .slice(0, 3)
+      .map((c) => ({
+        id: `csp-cert-${c.id}`,
+        kind: "CSP_CERT",
+        title: `${c.certificateNo} — ${c.holderName}`,
+        subtitle: `${c.serviceNameEn} • ${c.status}`,
+        to: "/citizen-services/certificates/issued",
+      }));
+
+    const cspPays: SearchResultItem[] = cspDb.payments
+      .filter(
+        (p) =>
+          p.receiptNo.toLowerCase().includes(q) ||
+          p.trackingNo.toLowerCase().includes(q) ||
+          (p.demandNoteNo?.toLowerCase().includes(q) ?? false) ||
+          (p.transactionRef?.toLowerCase().includes(q) ?? false),
+      )
+      .slice(0, 3)
+      .map((p) => ({
+        id: `csp-pay-${p.id}`,
+        kind: "CSP_PAY",
+        title: `${p.receiptNo} — ৳${p.totalAmount.toLocaleString()}`,
+        subtitle: `${p.trackingNo} • ${p.status}`,
+        to: "/citizen-services/payments/register",
+      }));
+
+    return [...menus, ...daks, ...nothis, ...potros, ...uoNotes, ...meetings, ...guardFiles, ...cspApps, ...cspCerts, ...cspPays];
+  }, [allMenus, db.daks, db.nothis, db.potros, db.uoNotes, db.meetings, db.guardFiles, cspDb.applications, cspDb.certificates, cspDb.payments, query, isBn, profile.postId, activeRole]);
 
   const grouped = useMemo(() => {
-    const order: SearchResultKind[] = ["MENU", "DAK", "NOTHI", "POTRO", "UO", "MEETING", "LIBRARY"];
+    const order: SearchResultKind[] = ["MENU", "CSP_APP", "CSP_CERT", "CSP_PAY", "DAK", "NOTHI", "POTRO", "UO", "MEETING", "LIBRARY"];
     return order
       .map((kind) => ({
         kind,
