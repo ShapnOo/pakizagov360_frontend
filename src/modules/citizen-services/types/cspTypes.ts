@@ -44,6 +44,26 @@ export interface DynamicFieldDef {
   colSpan?: 3 | 4 | 6 | 12;
 }
 
+export interface FormPaperLayout {
+  govTitleEn: string;
+  govTitleBn: string;
+  officeNameEn: string;
+  officeNameBn: string;
+  formTitleEn?: string;
+  formTitleBn?: string;
+  showLogo: boolean;
+  showPhotoBox: boolean;
+  showApplicantSection: boolean;
+  showDocumentsSection: boolean;
+  showDeclaration: boolean;
+  declarationEn: string;
+  declarationBn: string;
+  leftSignLabelEn: string;
+  leftSignLabelBn: string;
+  rightSignLabelEn: string;
+  rightSignLabelBn: string;
+}
+
 export interface DocChecklistItem {
   id: string;
   nameEn: string;
@@ -104,6 +124,7 @@ export interface ServiceDefinition {
   inspectionRequired: boolean;
   validityMonths?: number;
   customFields: DynamicFieldDef[];
+  formLayout?: FormPaperLayout;
   documentChecklist: DocChecklistItem[];
   charter: CitizenCharterEntry;
   status: "DRAFT" | "ACTIVE" | "INACTIVE";
