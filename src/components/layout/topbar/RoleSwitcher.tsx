@@ -22,6 +22,11 @@ const ROLE_GROUPS: Array<{
     titleBn: "ভূমি ও সম্পত্তি",
     roles: ["RK", "SURV", "LEGAL", "FIN", "FIELD"],
   },
+  {
+    titleEn: "Grievance & Support",
+    titleBn: "অভিযোগ ও সহায়তা",
+    roles: ["GRO", "CO", "INV", "APP_AUTH"],
+  },
 ];
 
 export function RoleSwitcher() {
