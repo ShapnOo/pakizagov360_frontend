@@ -2,11 +2,13 @@ import type { SidebarSectionGroup } from "@/config/menu/types";
 import { eOfficeMenuGroups } from "@/modules/e-office/menu";
 import { citizenServicesMenuGroups } from "@/modules/citizen-services/menu";
 import { landPropertyMenuGroups } from "@/modules/land-property/menu";
+import { licensingPermitMenuGroups } from "@/modules/licensing-permit/menu";
 
 export const moduleMenus: Record<string, SidebarSectionGroup[]> = {
   "e-office": eOfficeMenuGroups,
   "citizen-services": citizenServicesMenuGroups,
   "land-property": landPropertyMenuGroups,
+  "licensing-permit": licensingPermitMenuGroups,
 };
 
 export interface FlattenedMenuItem {
