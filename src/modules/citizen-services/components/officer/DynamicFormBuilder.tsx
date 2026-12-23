@@ -200,9 +200,9 @@ export function DynamicFormBuilder({
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start w-full max-w-full overflow-x-hidden">
       {/* LEFT: Draggable Field Palette */}
-      <div className="xl:col-span-2 rounded-xl bg-card border border-border/80 p-3 shadow-xs space-y-2">
+      <div className="xl:col-span-2 min-w-0 rounded-xl bg-card border border-border/80 p-3 shadow-xs space-y-2">
         <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground px-1">
           {isBn ? "ফিল্ড প্যালেট (ড্র্যাগ করুন)" : "Field Palette"}
         </div>
@@ -248,7 +248,7 @@ export function DynamicFormBuilder({
         }}
         onDragLeave={() => setDragOverCanvas(false)}
         onDrop={handleDropOnCanvas}
-        className={`xl:col-span-6 rounded-xl border-2 border-dashed p-4 min-h-[440px] space-y-3 transition-all duration-200 ${
+        className={`xl:col-span-7 min-w-0 rounded-xl border-2 border-dashed p-4 min-h-[440px] space-y-3 transition-all duration-200 ${
           dragOverCanvas
             ? "border-primary bg-primary/8 scale-[1.005] shadow-md"
             : "border-border bg-muted/25"
@@ -493,7 +493,7 @@ export function DynamicFormBuilder({
       </div>
 
       {/* RIGHT: Live Field Properties Inspector */}
-      <div className="xl:col-span-4 rounded-xl bg-card border border-border/80 p-4 shadow-xs space-y-3.5">
+      <div className="xl:col-span-3 min-w-0 rounded-xl bg-card border border-border/80 p-4 shadow-xs space-y-3.5 overflow-hidden">
         <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary border-b border-border pb-2">
           {isBn ? "ফিল্ড প্রপার্টিজ (লাইভ এডিট)" : "Field Properties Inspector"}
         </div>
@@ -521,7 +521,7 @@ export function DynamicFormBuilder({
               value={selectedField.labelBn}
               onChange={(e) => updateField(selectedField.id, { labelBn: e.target.value })}
             />
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-3">
               <FormInput
                 label="Field Key"
                 disabled={readOnly}
@@ -581,7 +581,7 @@ export function DynamicFormBuilder({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-3">
               <FormInput
                 label="Placeholder (EN)"
                 disabled={readOnly}
