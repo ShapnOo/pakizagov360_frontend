@@ -412,10 +412,16 @@ export function ApplicationViewModal({
                     const res = issueDemandNote({
                       applicationId: liveApp.id,
                       amount: amt,
+                      feeHead: demandHead.trim() || undefined,
+                      dueDate: demandDueDate || undefined,
                       actorName: profile.nameEn,
                       actorRole: activeRole,
                     });
-                    if (res.ok) toast.success(`Demand Note issued: ${res.demandNoteNo}`);
+                    if (!res.ok) {
+                      toast.error(res.error || "Could not issue Demand Note.");
+                      return;
+                    }
+                    toast.success(`Demand Note issued: ${res.demandNoteNo}`);
                     resetAction();
                     return;
                   }
@@ -430,6 +436,7 @@ export function ApplicationViewModal({
                   if (actionMode === "QUERY") {
                     handleTransition("QUERY_SENT", `Query sent: ${noteText.trim()}`, {
                       queryText: noteText.trim(),
+                      queryDeadline: queryDeadline || undefined,
                     });
                   } else if (actionMode === "REJECT") {
                     handleTransition("REJECTED", `Rejected: ${noteText.trim()}`, {
@@ -439,6 +446,9 @@ export function ApplicationViewModal({
                   } else {
                     handleTransition("APPROVED", noteText.trim() || "Approved as per rules.", {
                       approvalConditions: noteText.trim() || undefined,
+                      approvalDecisionType: approvalType,
+                      approvalValidityFrom: validFrom || undefined,
+                      approvalValidityTo: validTo || undefined,
                     });
                   }
                 }}
@@ -498,6 +508,21 @@ export function ApplicationViewModal({
           };
           return (
             <div className="space-y-4">
+              {(liveApp.approvalConditions || liveApp.approvalValidityTo) && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-1">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Approval Decision ({liveApp.approvalDecisionType || "STANDARD"})
+                  </div>
+                  {liveApp.approvalConditions && (
+                    <div className="font-semibold text-foreground">{liveApp.approvalConditions}</div>
+                  )}
+                  {(liveApp.approvalValidityFrom || liveApp.approvalValidityTo) && (
+                    <div className="text-[11px] text-muted-foreground">
+                      Validity: <strong>{liveApp.approvalValidityFrom || "—"}</strong> → <strong>{liveApp.approvalValidityTo || "—"}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-lg bg-card border border-border/80 p-4 space-y-2">
                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
@@ -627,6 +652,7 @@ export function ApplicationViewModal({
                           reason: parkReason
                             ? `${parkReason} (Follow-up: ${parkFollowUpDate})`
                             : parkReason,
+                          followUpDate: parkFollowUpDate || undefined,
                           actorName: profile.nameEn,
                           actorRole: activeRole,
                         });
