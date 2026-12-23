@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlignLeft,
+  Calculator,
   Calendar,
   CheckSquare,
   ChevronDownSquare,
@@ -10,18 +11,29 @@ import {
   Grid3x3,
   GripVertical,
   Hash,
+  Heading2,
+  Info,
+  Monitor,
   Plus,
   Printer,
+  QrCode,
+  Redo2,
   RotateCcw,
+  Scissors,
+  Smartphone,
   Sparkles,
   Table2,
   Trash2,
   Type,
+  Undo2,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
+import { QrCodeDisplay } from "../shared/QrCodeDisplay";
+import { formatFieldNumber } from "../../utils/formLogic";
 import type {
   DocChecklistItem,
   DynamicFieldDef,
@@ -101,6 +113,15 @@ export const DEFAULT_FORM_LAYOUT: FormPaperLayout = {
   recipientTitleBn: "প্রাপক",
   recipientTextEn: "",
   recipientTextBn: "",
+  customLogoUrl: "",
+  showFieldNumbers: false,
+  showQrBlock: false,
+  qrLabelEn: "Scan to verify",
+  qrLabelBn: "যাচাই করতে স্ক্যান করুন",
+  showCcBlock: false,
+  ccTitleEn: "Copy to (CC)",
+  ccTitleBn: "অনুলিপি (সদয় অবগতি ও প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য)",
+  ccItems: [],
 };
 
 const ACCENT_STYLES: Record<string, { border: string; headerBg: string; text: string }> = {
@@ -152,6 +173,10 @@ const PALETTE: Array<{
   { type: "checkbox", labelEn: "Checkbox", labelBn: "চেকবক্স", icon: CheckSquare, defaultSpan: 12 },
   { type: "digit_boxes", labelEn: "Digit Boxes", labelBn: "ঘরভিত্তিক ইনপুট", icon: Grid3x3, defaultSpan: 12 },
   { type: "table", labelEn: "Table Block", labelBn: "টেবিল ব্লক", icon: Table2, defaultSpan: 12 },
+  { type: "section_heading", labelEn: "Sub-Heading", labelBn: "উপ-শিরোনাম", icon: Heading2, defaultSpan: 12 },
+  { type: "note_block", labelEn: "Note / Hint", labelBn: "নির্দেশনা নোট", icon: Info, defaultSpan: 12 },
+  { type: "calculated", labelEn: "Calculated", labelBn: "স্বয়ংক্রিয় হিসাব", icon: Calculator, defaultSpan: 6 },
+  { type: "page_break", labelEn: "Page Break", labelBn: "পেজ ব্রেক", icon: Scissors, defaultSpan: 12 },
 ];
 
 const SPAN_CLASS: Record<number, string> = {
@@ -201,6 +226,113 @@ export function DynamicFormBuilder({
   const [newApplicantField, setNewApplicantField] = useState("");
   const [newColText, setNewColText] = useState("");
   const [newClauseText, setNewClauseText] = useState("");
+  const [newCcText, setNewCcText] = useState("");
+  const [viewMode, setViewMode] = useState<"paper" | "mobile">("paper");
+  const [past, setPast] = useState<DynamicFieldDef[][]>([]);
+  const [future, setFuture] = useState<DynamicFieldDef[][]>([]);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const commitFields = (next: DynamicFieldDef[]) => {
+    setPast((p) => [...p.slice(-19), fields]);
+    setFuture([]);
+    onChange(next);
+  };
+
+  const handleUndo = () => {
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [fields, ...f.slice(0, 19)]);
+    onChange(prev);
+  };
+
+  const handleRedo = () => {
+    if (future.length === 0) return;
+    const next = future[0];
+    setFuture((f) => f.slice(1));
+    setPast((p) => [...p.slice(-19), fields]);
+    onChange(next);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (readOnly) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const applyPreset = (preset: "NOC" | "TRADE" | "CERT") => {
+    if (readOnly || !onLayoutChange) return;
+    if (preset === "NOC") {
+      onLayoutChange({
+        ...paper,
+        govTitleBn: "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার",
+        formTitleEn: "NO OBJECTION CERTIFICATE (NOC)",
+        formTitleBn: "অনাপত্তি সনদ (NOC)",
+        showLogo: true,
+        showPhotoBox: false,
+        showMemoBar: true,
+        showSubjectLine: true,
+        subjectTextEn: "No Objection Certificate (NOC) for Passport / Official Purpose",
+        subjectTextBn: "পাসপোর্ট / দাপ্তরিক প্রয়োজনে অনাপত্তি সনদ (NOC) প্রদান",
+        showIntroParagraph: true,
+        introParagraphEn: "This is to certify that the applicant is permanently employed at this office and there is no adverse record against him/her.",
+        introParagraphBn: "প্রত্যয়ন করা যাচ্ছে যে, আবেদনকারী অত্র কার্যালয়ে স্থায়ী ভিত্তিতে নিযুক্ত আছেন এবং তাঁর বিরুদ্ধে বিরূপ কোনো তথ্য নেই।",
+        showFieldNumbers: true,
+        numberFormat: "bn",
+        showSealBox: true,
+        showOfficerSignBlock: true,
+        showRecipientBlock: true,
+        showCcBlock: true,
+        showQrBlock: true,
+        clauses: [
+          { id: "cl-1", textEn: "The applicant is a citizen of Bangladesh.", textBn: "আবেদনকারী বাংলাদেশের নাগরিক। তাঁকে পাসপোর্ট প্রদানে আপত্তি নাই।" },
+          { id: "cl-2", textEn: "This NOC is valid for 06 (six) months from issue date.", textBn: "অনাপত্তি সনদ (NOC) একবার ব্যবহারযোগ্য এবং ইস্যুর তারিখ হতে ০৬ (ছয়) মাস পর্যন্ত কার্যকর থাকবে।" },
+        ],
+      });
+      toast.success("Applied BD Govt NOC preset!");
+    } else if (preset === "TRADE") {
+      onLayoutChange({
+        ...paper,
+        accentColor: "green",
+        showPhotoBox: true,
+        showMemoBar: false,
+        showSubjectLine: false,
+        showIntroParagraph: false,
+        showSealBox: true,
+        showQrBlock: true,
+        showRecipientBlock: false,
+        showCcBlock: false,
+        showFieldNumbers: true,
+        numberFormat: "en",
+      });
+      toast.success("Applied Trade Licence preset!");
+    } else {
+      onLayoutChange({
+        ...paper,
+        accentColor: "navy",
+        showPhotoBox: true,
+        showMemoBar: true,
+        showSealBox: true,
+        showOfficerSignBlock: true,
+        showQrBlock: true,
+        showCcBlock: false,
+        showFieldNumbers: false,
+      });
+      toast.success("Applied Citizen Certificate preset!");
+    }
+  };
 
   const accent = ACCENT_STYLES[paper.accentColor || "slate"] || ACCENT_STYLES.slate;
   const borderW = BORDER_WIDTH[paper.borderStyle || "bold"] || BORDER_WIDTH.bold;
@@ -257,14 +389,15 @@ export function DynamicFormBuilder({
           : undefined,
       inputStyle: type === "digit_boxes" ? "boxes" : "dotted",
       boxCount: type === "digit_boxes" ? 10 : undefined,
+      formula: type === "calculated" ? "" : undefined,
       tableColumns:
         type === "table"
           ? [
-              { id: "col-1", labelEn: "SL", labelBn: "ক্রমিক নং" },
-              { id: "col-2", labelEn: "Name", labelBn: "নাম" },
-              { id: "col-3", labelEn: "Relation", labelBn: "সম্পর্ক" },
-              { id: "col-4", labelEn: "Date of Birth", labelBn: "জন্ম তারিখ" },
-              { id: "col-5", labelEn: "NID / Birth Reg No", labelBn: "জাতীয় পরিচয়পত্র/জন্ম নিবন্ধন নম্বর" },
+              { id: "col-1", labelEn: "SL", labelBn: "ক্রমিক নং", type: "text" },
+              { id: "col-2", labelEn: "Name", labelBn: "নাম", type: "text" },
+              { id: "col-3", labelEn: "Relation", labelBn: "সম্পর্ক", type: "text" },
+              { id: "col-4", labelEn: "Date of Birth", labelBn: "জন্ম তারিখ", type: "date" },
+              { id: "col-5", labelEn: "NID / Birth Reg No", labelBn: "জাতীয় পরিচয়পত্র/জন্ম নিবন্ধন নম্বর", type: "text" },
             ]
           : undefined,
       tableRows: type === "table" ? 2 : undefined,
@@ -280,14 +413,14 @@ export function DynamicFormBuilder({
     } else {
       next.splice(index, 0, item);
     }
-    onChange(next);
+    commitFields(next);
     setSelection({ kind: "FIELD", id: item.id });
     toast.success(`Added "${item.labelEn}"`);
   };
 
   const updateField = (id: string, patch: Partial<DynamicFieldDef>) => {
     if (readOnly) return;
-    onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+    commitFields(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   };
 
   const duplicateField = (field: DynamicFieldDef) => {
@@ -302,14 +435,14 @@ export function DynamicFormBuilder({
     };
     const next = [...fields];
     next.splice(idx + 1, 0, copy);
-    onChange(next);
+    commitFields(next);
     setSelection({ kind: "FIELD", id: copy.id });
   };
 
   const removeField = (id: string) => {
     if (readOnly) return;
     const next = fields.filter((f) => f.id !== id);
-    onChange(next);
+    commitFields(next);
     setSelection(next[0] ? { kind: "FIELD", id: next[0].id } : { kind: "HEADER" });
     toast.success("Field removed.");
   };
@@ -532,9 +665,70 @@ export function DynamicFormBuilder({
           setDragIndex(null);
           setDragOverIndex(null);
         }}
-        className="xl:col-span-7 min-w-0 rounded-xl bg-slate-200/70 dark:bg-slate-900/60 p-3 sm:p-5 overflow-x-auto"
+        className="xl:col-span-7 min-w-0 rounded-xl bg-slate-200/70 dark:bg-slate-900/60 p-3 sm:p-5 overflow-x-auto space-y-2.5"
       >
-        <div className={`printable-a4 relative overflow-hidden bg-white text-slate-900 border border-slate-300 shadow-lg rounded-sm p-5 sm:p-7 space-y-4 ${density}`}>
+        {/* Canvas Toolbar: Undo/Redo, Paper/Mobile toggle, Presets */}
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 bg-card/90 border border-border/80 rounded-lg px-2.5 py-1.5 shadow-2xs">
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={readOnly || past.length === 0}
+              onClick={handleUndo}
+              className="h-7 px-2 rounded border border-border bg-background hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="size-3" /> Undo
+            </button>
+            <button
+              type="button"
+              disabled={readOnly || future.length === 0}
+              onClick={handleRedo}
+              className="h-7 px-2 rounded border border-border bg-background hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              title="Redo (Ctrl+Y)"
+            >
+              <Redo2 className="size-3" /> Redo
+            </button>
+          </div>
+
+          {!readOnly && (
+            <div className="inline-flex items-center gap-1">
+              <span className="text-[10px] font-bold text-muted-foreground mr-0.5">Presets:</span>
+              {(["NOC", "TRADE", "CERT"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="h-6 px-2 rounded bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-bold cursor-pointer"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="inline-flex items-center rounded-md border border-border overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setViewMode("paper")}
+              className={`h-7 px-2 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                viewMode === "paper" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground"
+              }`}
+            >
+              <Monitor className="size-3" /> A4
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("mobile")}
+              className={`h-7 px-2 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                viewMode === "mobile" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground"
+              }`}
+            >
+              <Smartphone className="size-3" /> Mobile
+            </button>
+          </div>
+        </div>
+
+        <div className={`printable-a4 relative overflow-hidden bg-white text-slate-900 border border-slate-300 shadow-lg rounded-sm p-5 sm:p-7 space-y-4 transition-all duration-200 ${density} ${viewMode === "mobile" ? "max-w-[390px] mx-auto" : ""}`}>
           {paper.watermarkText && (
             <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
               <span className="text-4xl sm:text-5xl font-black uppercase tracking-[0.25em] text-slate-900/[0.06] -rotate-24 whitespace-nowrap">
@@ -555,8 +749,8 @@ export function DynamicFormBuilder({
             <div className="text-center space-y-0.5 px-20">
               {paper.showLogo && (
                 <img
-                  src="/images/bangladesh-gov-logo.png"
-                  alt="Bangladesh Government"
+                  src={paper.customLogoUrl || "/images/bangladesh-gov-logo.png"}
+                  alt="Government Logo"
                   className="size-11 mx-auto object-contain mb-1"
                 />
               )}
@@ -675,10 +869,28 @@ export function DynamicFormBuilder({
               <div className="p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-x-3 gap-y-2.5">
                 {fields.map((f, idx) => {
                   const defaultSpan =
-                    f.type === "textarea" || f.type === "checkbox" || f.type === "table" || f.type === "digit_boxes"
+                    f.type === "textarea" ||
+                    f.type === "checkbox" ||
+                    f.type === "table" ||
+                    f.type === "digit_boxes" ||
+                    f.type === "section_heading" ||
+                    f.type === "note_block" ||
+                    f.type === "page_break"
                       ? 12
                       : 6;
                   const span = f.colSpan || defaultSpan;
+                  const isLayoutBlock =
+                    f.type === "section_heading" || f.type === "note_block" || f.type === "page_break";
+                  const seqNum = !isLayoutBlock
+                    ? fields
+                        .slice(0, idx + 1)
+                        .filter(
+                          (x) =>
+                            x.type !== "section_heading" &&
+                            x.type !== "note_block" &&
+                            x.type !== "page_break",
+                        ).length
+                    : 0;
                   const isSelected = selection.kind === "FIELD" && selection.id === f.id;
                   const isDragOver = dragOverIndex === idx;
                   const label = isBn ? f.labelBn : f.labelEn;
@@ -776,13 +988,42 @@ export function DynamicFormBuilder({
                       )}
 
                       {/* Authentic Paper Field Rendering */}
+                      {f.type === "section_heading" ? (
+                        <div className={`border-b ${accent.border} pb-0.5 text-[11px] font-extrabold uppercase tracking-wide ${accent.text}`}>
+                          {label}
+                        </div>
+                      ) : f.type === "note_block" ? (
+                        <div className="rounded border border-dashed border-slate-400 bg-slate-50 px-2.5 py-1.5 text-[10px] italic text-slate-700">
+                          {label}
+                        </div>
+                      ) : f.type === "page_break" ? (
+                        <div className="flex items-center gap-2 py-1 text-[9.5px] font-bold uppercase tracking-widest text-primary">
+                          <span className="flex-1 border-t-2 border-dashed border-primary/50" />
+                          <span className="inline-flex items-center gap-1">
+                            <Scissors className="size-3" /> Page Break (Print)
+                          </span>
+                          <span className="flex-1 border-t-2 border-dashed border-primary/50" />
+                        </div>
+                      ) : (
                       <div className={f.type === "textarea" || f.type === "table" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-1.5 gap-y-1"}>
                         <span className="font-semibold text-slate-800">
+                          {paper.showFieldNumbers && seqNum > 0 && (
+                            <span className="mr-1 font-bold">{formatFieldNumber(seqNum, paper.numberFormat || "en")}</span>
+                          )}
                           {label}
                           {f.required && <span className="text-red-600 ml-0.5">*</span>}
+                          {f.conditionalOn?.fieldKey && (
+                            <span className="print:hidden ml-1 text-[8.5px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                              IF {f.conditionalOn.fieldKey}
+                            </span>
+                          )}
                         </span>
                         {f.type !== "table" && <span className="font-bold">:</span>}
-                        {f.type === "table" ? (
+                        {f.type === "calculated" ? (
+                          <span className="flex-1 min-w-[80px] border-b border-dotted border-slate-600 px-1 text-[10px] font-mono text-emerald-700">
+                            = {f.formula || "{field1} + {field2}"}
+                          </span>
+                        ) : f.type === "table" ? (
                           <table className="w-full border-collapse text-[9.5px]">
                             <thead>
                               <tr className="bg-slate-50">
@@ -840,6 +1081,7 @@ export function DynamicFormBuilder({
                           <span className="flex-1 min-w-[70px] border-b border-dotted border-slate-600 h-3.5" />
                         )}
                       </div>
+                      )}
                     </div>
                   );
                 })}
@@ -977,6 +1219,31 @@ export function DynamicFormBuilder({
               </div>
             )}
 
+            {paper.showCcBlock && (paper.ccItems || []).length > 0 && (
+              <div className="pt-2 border-t border-dotted border-slate-300 text-[10px] space-y-0.5">
+                <div className="font-bold text-slate-900">
+                  {isBn ? paper.ccTitleBn || "অনুলিপি:" : paper.ccTitleEn || "Copy to (CC):"}
+                </div>
+                <ol className="list-decimal pl-5 space-y-0.5 text-slate-700">
+                  {(paper.ccItems || []).map((item) => (
+                    <li key={item.id}>{isBn ? item.textBn : item.textEn}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {paper.showQrBlock && (
+              <div className="flex justify-end pt-1">
+                <div className="inline-flex flex-col items-center gap-0.5 p-1.5 border border-slate-300 rounded bg-white">
+                  <QrCodeDisplay value={`https://gov360.local/portal/apply?code=${serviceCode}`} size={54} />
+                  <span className="text-[8.5px] font-bold text-slate-600 inline-flex items-center gap-0.5">
+                    <QrCode className="size-2.5" />
+                    {isBn ? paper.qrLabelBn || "যাচাই করতে স্ক্যান করুন" : paper.qrLabelEn || "Scan to verify"}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {(paper.footerNoteEn || paper.footerNoteBn) && (
               <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[9.5px] text-slate-500">
                 {isBn ? paper.footerNoteBn : paper.footerNoteEn}
@@ -1103,10 +1370,25 @@ export function DynamicFormBuilder({
             />
             <div className="space-y-1.5 max-h-56 overflow-y-auto">
               {applicantRows.map((row, idx) => (
-                <div key={row.id} className="flex items-center justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
-                  <span className="truncate font-medium">
-                    {idx + 1}. {isBn ? row.labelBn : row.labelEn}
-                  </span>
+                <div key={row.id} className="flex items-center gap-1.5 rounded border border-border bg-background px-2 py-1">
+                  <span className="text-[10px] font-bold text-muted-foreground shrink-0">{idx + 1}.</span>
+                  <input
+                    type="text"
+                    disabled={readOnly}
+                    value={isBn ? row.labelBn : row.labelEn}
+                    onChange={(e) =>
+                      patchLayout({
+                        applicantFields: applicantRows.map((r) =>
+                          r.id === row.id
+                            ? isBn
+                              ? { ...r, labelBn: e.target.value }
+                              : { ...r, labelEn: e.target.value }
+                            : r,
+                        ),
+                      })
+                    }
+                    className="flex-1 min-w-0 bg-transparent outline-none text-[11px] font-medium"
+                  />
                   {!readOnly && (
                     <button
                       type="button"
@@ -1235,9 +1517,58 @@ export function DynamicFormBuilder({
             <FormInput label="Watermark Text (Optional)" disabled={readOnly} value={paper.watermarkText || ""} placeholder="e.g. DRAFT / OFFICIAL" onChange={(e) => patchLayout({ watermarkText: e.target.value })} />
             <FormInput label="Footer Note (EN)" disabled={readOnly} value={paper.footerNoteEn || ""} onChange={(e) => patchLayout({ footerNoteEn: e.target.value })} />
             <div className="space-y-1.5 pt-1 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold">Custom Logo Image</span>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        patchLayout({ customLogoUrl: reader.result, showLogo: true });
+                        toast.success("Custom logo uploaded!");
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="h-6 px-2 rounded border border-border bg-background hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Upload className="size-3" /> Upload
+                  </button>
+                  {paper.customLogoUrl && !readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => patchLayout({ customLogoUrl: "" })}
+                      className="h-6 px-1.5 rounded border border-destructive/30 text-destructive text-[10px] font-bold cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
               <label className="flex items-center gap-2 font-semibold cursor-pointer">
                 <input type="checkbox" disabled={readOnly} checked={paper.showLogo} onChange={(e) => patchLayout({ showLogo: e.target.checked })} className="size-4 accent-primary" />
                 <span>Show Government Logo</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showFieldNumbers)} onChange={(e) => patchLayout({ showFieldNumbers: e.target.checked })} className="size-4 accent-primary" />
+                <span>Number Section 2 Fields (০১।, ০২।)</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showQrBlock)} onChange={(e) => patchLayout({ showQrBlock: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Verification QR Code Block</span>
               </label>
               <label className="flex items-center gap-2 font-semibold cursor-pointer">
                 <input type="checkbox" disabled={readOnly} checked={paper.showPhotoBox} onChange={(e) => patchLayout({ showPhotoBox: e.target.checked })} className="size-4 accent-primary" />
@@ -1330,6 +1661,64 @@ export function DynamicFormBuilder({
                   value={paper.recipientTextEn || ""}
                   onChange={(e) => patchLayout({ recipientTextEn: e.target.value, recipientTextBn: e.target.value })}
                 />
+              )}
+              <label className="flex items-center gap-2 font-semibold cursor-pointer pt-1">
+                <input type="checkbox" disabled={readOnly} checked={Boolean(paper.showCcBlock)} onChange={(e) => patchLayout({ showCcBlock: e.target.checked })} className="size-4 accent-primary" />
+                <span>Show Copy To / অনুলিপি (CC)</span>
+              </label>
+              {paper.showCcBlock && (
+                <div className="space-y-1.5 pl-1">
+                  {(paper.ccItems || []).map((item, idx) => (
+                    <div key={item.id} className="flex items-center gap-1 rounded border border-border bg-background px-2 py-1">
+                      <span className="text-[10px] font-bold text-muted-foreground">{idx + 1}.</span>
+                      <input
+                        type="text"
+                        disabled={readOnly}
+                        value={isBn ? item.textBn : item.textEn}
+                        onChange={(e) =>
+                          patchLayout({
+                            ccItems: (paper.ccItems || []).map((x) =>
+                              x.id === item.id ? { ...x, textEn: e.target.value, textBn: e.target.value } : x,
+                            ),
+                          })
+                        }
+                        className="flex-1 min-w-0 bg-transparent outline-none text-[10.5px]"
+                      />
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => patchLayout({ ccItems: (paper.ccItems || []).filter((x) => x.id !== item.id) })}
+                          className="text-destructive cursor-pointer"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {!readOnly && (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={newCcText}
+                        onChange={(e) => setNewCcText(e.target.value)}
+                        placeholder="Add CC office..."
+                        className="flex-1 h-7 px-2 rounded border border-border bg-card text-[10.5px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newCcText.trim()) return;
+                          const txt = newCcText.trim();
+                          patchLayout({ ccItems: [...(paper.ccItems || []), { id: `cc-${Date.now()}`, textEn: txt, textBn: txt }] });
+                          setNewCcText("");
+                        }}
+                        className="h-7 px-2 rounded bg-primary text-primary-foreground cursor-pointer"
+                      >
+                        <Plus className="size-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
@@ -1436,23 +1825,79 @@ export function DynamicFormBuilder({
                   }
                 />
                 <div className="text-[11px] font-bold">Table Columns</div>
-                <div className="space-y-1 max-h-32 overflow-y-auto">
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
                   {(selectedField.tableColumns || []).map((col, idx) => (
-                    <div key={col.id} className="flex items-center justify-between gap-2 text-[11px] bg-card px-2 py-1 rounded border border-border/70">
-                      <span className="truncate">{idx + 1}. {col.labelEn}</span>
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() =>
+                    <div key={col.id} className="rounded border border-border/70 bg-card p-1.5 space-y-1">
+                      <div className="flex items-center gap-1 text-[11px]">
+                        <span className="text-[10px] font-bold text-muted-foreground">{idx + 1}.</span>
+                        <input
+                          type="text"
+                          disabled={readOnly}
+                          value={isBn ? col.labelBn : col.labelEn}
+                          onChange={(e) =>
                             updateField(selectedField.id, {
-                              tableColumns: (selectedField.tableColumns || []).filter((c) => c.id !== col.id),
+                              tableColumns: (selectedField.tableColumns || []).map((c) =>
+                                c.id === col.id ? { ...c, labelEn: e.target.value, labelBn: e.target.value } : c,
+                              ),
                             })
                           }
-                          className="text-destructive cursor-pointer"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      )}
+                          className="flex-1 min-w-0 bg-transparent outline-none font-medium"
+                        />
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateField(selectedField.id, {
+                                tableColumns: (selectedField.tableColumns || []).filter((c) => c.id !== col.id),
+                              })
+                            }
+                            className="text-destructive cursor-pointer"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <div className="inline-flex items-center gap-1">
+                          {(["text", "number", "date"] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              disabled={readOnly}
+                              onClick={() =>
+                                updateField(selectedField.id, {
+                                  tableColumns: (selectedField.tableColumns || []).map((c) =>
+                                    c.id === col.id ? { ...c, type: t } : c,
+                                  ),
+                                })
+                              }
+                              className={`px-1.5 py-0.5 rounded capitalize cursor-pointer ${
+                                (col.type || "text") === t ? "bg-primary text-primary-foreground font-bold" : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                        {col.type === "number" && (
+                          <label className="inline-flex items-center gap-1 font-semibold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={readOnly}
+                              checked={Boolean(col.showSum)}
+                              onChange={(e) =>
+                                updateField(selectedField.id, {
+                                  tableColumns: (selectedField.tableColumns || []).map((c) =>
+                                    c.id === col.id ? { ...c, showSum: e.target.checked } : c,
+                                  ),
+                                })
+                              }
+                              className="size-3 accent-primary"
+                            />
+                            Sum
+                          </label>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1549,6 +1994,180 @@ export function DynamicFormBuilder({
               />
               <span>Required field</span>
             </label>
+
+            {selectedField.type === "calculated" && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-1.5">
+                <FormInput
+                  label="Formula Expression"
+                  disabled={readOnly}
+                  value={selectedField.formula || ""}
+                  placeholder="e.g. {shopSizeSqft} * 10"
+                  onChange={(e) => updateField(selectedField.id, { formula: e.target.value })}
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Use <code>{"{fieldKey}"}</code> placeholders with <code>+ - * /</code>.
+                </p>
+              </div>
+            )}
+
+            {/* Conditional Visibility (Show If) */}
+            {selectedField.type !== "page_break" && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  Conditional Logic (Show If)
+                </div>
+                <FormSelect
+                  label="Depends On Field"
+                  disabled={readOnly}
+                  value={selectedField.conditionalOn?.fieldKey || ""}
+                  onChange={(e) =>
+                    updateField(selectedField.id, {
+                      conditionalOn: e.target.value
+                        ? {
+                            fieldKey: e.target.value,
+                            operator: selectedField.conditionalOn?.operator || "equals",
+                            value: selectedField.conditionalOn?.value || "",
+                          }
+                        : undefined,
+                    })
+                  }
+                  options={[
+                    { value: "", label: "Always show" },
+                    ...fields
+                      .filter(
+                        (x) =>
+                          x.id !== selectedField.id &&
+                          x.type !== "section_heading" &&
+                          x.type !== "note_block" &&
+                          x.type !== "page_break",
+                      )
+                      .map((x) => ({ value: x.key, label: x.labelEn })),
+                  ]}
+                />
+                {selectedField.conditionalOn?.fieldKey && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <FormSelect
+                      label="Rule"
+                      disabled={readOnly}
+                      value={selectedField.conditionalOn.operator || "equals"}
+                      onChange={(e) =>
+                        updateField(selectedField.id, {
+                          conditionalOn: {
+                            ...selectedField.conditionalOn!,
+                            operator: e.target.value as "equals" | "not_equals" | "contains" | "not_empty",
+                          },
+                        })
+                      }
+                      options={[
+                        { value: "equals", label: "Equals" },
+                        { value: "not_equals", label: "Not Equals" },
+                        { value: "contains", label: "Contains" },
+                        { value: "not_empty", label: "Not Empty" },
+                      ]}
+                    />
+                    {selectedField.conditionalOn.operator !== "not_empty" && (
+                      <FormInput
+                        label="Value"
+                        disabled={readOnly}
+                        value={selectedField.conditionalOn.value || ""}
+                        onChange={(e) =>
+                          updateField(selectedField.id, {
+                            conditionalOn: { ...selectedField.conditionalOn!, value: e.target.value },
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Validation Rules */}
+            {(selectedField.type === "text" ||
+              selectedField.type === "number" ||
+              selectedField.type === "textarea" ||
+              selectedField.type === "digit_boxes") && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  Validation Rules
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <FormInput
+                    label={selectedField.type === "number" ? "Min Value" : "Min Length"}
+                    type="number"
+                    disabled={readOnly}
+                    value={selectedField.validation?.min !== undefined ? String(selectedField.validation.min) : ""}
+                    onChange={(e) =>
+                      updateField(selectedField.id, {
+                        validation: {
+                          ...selectedField.validation,
+                          min: e.target.value === "" ? undefined : Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                  <FormInput
+                    label={selectedField.type === "number" ? "Max Value" : "Max Length"}
+                    type="number"
+                    disabled={readOnly}
+                    value={selectedField.validation?.max !== undefined ? String(selectedField.validation.max) : ""}
+                    onChange={(e) =>
+                      updateField(selectedField.id, {
+                        validation: {
+                          ...selectedField.validation,
+                          max: e.target.value === "" ? undefined : Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <FormInput
+                  label="Regex Pattern"
+                  disabled={readOnly}
+                  value={selectedField.validation?.pattern || ""}
+                  placeholder="e.g. ^01[3-9]\d{8}$"
+                  onChange={(e) =>
+                    updateField(selectedField.id, {
+                      validation: { ...selectedField.validation, pattern: e.target.value },
+                    })
+                  }
+                />
+                {!readOnly && (
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ["BD Mobile", "^01[3-9]\\d{8}$"],
+                        ["NID 10/17", "^(\\d{10}|\\d{13}|\\d{17})$"],
+                        ["e-TIN 12", "^\\d{12}$"],
+                      ] as const
+                    ).map(([lbl, pat]) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() =>
+                          updateField(selectedField.id, {
+                            validation: { ...selectedField.validation, pattern: pat },
+                          })
+                        }
+                        className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[9.5px] font-bold cursor-pointer"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <FormInput
+                  label="Custom Error Message"
+                  disabled={readOnly}
+                  value={selectedField.validation?.customError || ""}
+                  onChange={(e) =>
+                    updateField(selectedField.id, {
+                      validation: { ...selectedField.validation, customError: e.target.value },
+                    })
+                  }
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
