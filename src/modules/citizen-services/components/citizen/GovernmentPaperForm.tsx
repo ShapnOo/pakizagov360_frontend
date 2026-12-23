@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, Eye, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Eye, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import type {
@@ -159,6 +159,11 @@ export function GovernmentPaperForm({
           <div className="text-[11px] font-semibold text-slate-700">
             {isBn ? paper.officeNameBn : paper.officeNameEn}
           </div>
+          {paper.websiteUrl && (
+            <div className="text-[10px] font-medium text-slate-700">
+              {isBn ? "ওয়েবসাইট:" : "Website:"} {paper.websiteUrl}
+            </div>
+          )}
           <div className="text-[10px] text-slate-500">
             Form Code: <strong className="font-mono text-slate-800">{service.code}</strong> • SLA: {service.slaWorkingDays} Working Days
           </div>
@@ -176,6 +181,50 @@ export function GovernmentPaperForm({
           </div>
         )}
       </div>
+
+      {/* Official Memo No & Boxed Date Bar */}
+      {paper.showMemoBar && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] px-1">
+          <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+            <span>{isBn ? paper.memoLabelBn || "স্মারক নং-" : paper.memoLabelEn || "Memo No:"}</span>
+            <span className="inline-block min-w-[140px] border-b border-dotted border-slate-700 px-1 font-mono text-[10.5px]">
+              {paper.memoDefaultValue || " "}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+            <span>{isBn ? "তারিখ :" : "Date:"}</span>
+            <span className="inline-flex items-center gap-[2px]">
+              {new Date()
+                .toLocaleDateString("en-GB")
+                .replace(/\//g, "")
+                .slice(0, 8)
+                .split("")
+                .map((ch, i) => (
+                  <span key={i} className="size-4 border border-slate-800 inline-grid place-items-center bg-white text-[10px] font-bold">
+                    {ch}
+                  </span>
+                ))}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Subject Line & Intro Narrative Paragraph */}
+      {(paper.showSubjectLine || paper.showIntroParagraph) && (
+        <div className="space-y-2 px-1 text-[11px]">
+          {paper.showSubjectLine && (
+            <div className="font-bold text-slate-900">
+              <span className="underline">{isBn ? "বিষয়:" : "Subject:"}</span>{" "}
+              {isBn ? paper.subjectTextBn || paper.subjectTextEn : paper.subjectTextEn || paper.subjectTextBn}
+            </div>
+          )}
+          {paper.showIntroParagraph && (
+            <p className="text-slate-800 leading-relaxed text-justify indent-6">
+              {isBn ? paper.introParagraphBn || paper.introParagraphEn : paper.introParagraphEn || paper.introParagraphBn}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Section 1: Applicant Info + Purpose & Delivery */}
       {paper.showApplicantSection && (
@@ -246,7 +295,10 @@ export function GovernmentPaperForm({
         </div>
         <div className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3">
           {service.customFields.map((f) => {
-            const defaultSpan = f.type === "textarea" || f.type === "checkbox" ? 12 : 6;
+            const defaultSpan =
+              f.type === "textarea" || f.type === "checkbox" || f.type === "table" || f.type === "digit_boxes"
+                ? 12
+                : 6;
             const span = f.colSpan || defaultSpan;
             const label = isBn ? f.labelBn : f.labelEn;
             const val = values[f.key];
@@ -254,14 +306,120 @@ export function GovernmentPaperForm({
 
             return (
               <div key={f.id} className={`${SPAN_CLASS[span]} min-w-0 space-y-0.5`}>
-                <div className={f.type === "textarea" ? "space-y-1" : "flex flex-wrap items-end gap-x-2 gap-y-1"}>
+                <div className={f.type === "textarea" || f.type === "table" ? "space-y-1.5" : "flex flex-wrap items-end gap-x-2 gap-y-1"}>
                   <span className="font-semibold text-slate-800 shrink-0">
                     {label}
                     {f.required && <span className="text-red-600 ml-0.5">*</span>}
                   </span>
-                  <span className="font-bold">:</span>
+                  {f.type !== "table" && <span className="font-bold">:</span>}
 
-                  {f.type === "select" ? (
+                  {f.type === "table" ? (() => {
+                    const cols = f.tableColumns || [];
+                    let rows: Array<Record<string, string>> = [];
+                    try {
+                      const parsed = val ? JSON.parse(String(val)) : null;
+                      if (Array.isArray(parsed)) rows = parsed;
+                    } catch {
+                      rows = [];
+                    }
+                    if (rows.length === 0) {
+                      rows = Array.from({ length: f.tableRows || 2 }).map(() => ({}));
+                    }
+                    const updateTable = (nextRows: Array<Record<string, string>>) => {
+                      onValueChange(f.key, JSON.stringify(nextRows));
+                    };
+                    return (
+                      <div className="space-y-1.5">
+                        <table className="w-full border-collapse text-[10.5px]">
+                          <thead>
+                            <tr className="bg-slate-50">
+                              {cols.map((col) => (
+                                <th key={col.id} className="border border-slate-800 px-2 py-1 text-center font-bold">
+                                  {isBn ? col.labelBn : col.labelEn}
+                                </th>
+                              ))}
+                              <th className="border border-slate-800 px-1 py-1 w-8 print:hidden" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map((row, rIdx) => (
+                              <tr key={rIdx}>
+                                {cols.map((col, cIdx) => (
+                                  <td key={col.id} className="border border-slate-800 p-0">
+                                    {cIdx === 0 && col.labelEn.toLowerCase().includes("sl") ? (
+                                      <div className="px-2 py-1 text-center text-slate-700 font-semibold">{rIdx + 1}</div>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        value={row[col.id] || ""}
+                                        onChange={(e) => {
+                                          const next = rows.map((r, i) =>
+                                            i === rIdx ? { ...r, [col.id]: e.target.value } : r,
+                                          );
+                                          updateTable(next);
+                                        }}
+                                        className="w-full px-1.5 py-1 bg-transparent outline-none focus:bg-primary/5 text-[10.5px]"
+                                      />
+                                    )}
+                                  </td>
+                                ))}
+                                <td className="border border-slate-800 text-center print:hidden">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTable(rows.filter((_, i) => i !== rIdx))}
+                                    className="text-red-600 p-1 cursor-pointer"
+                                    title="Remove row"
+                                  >
+                                    <Trash2 className="size-3" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <button
+                          type="button"
+                          onClick={() => updateTable([...rows, {}])}
+                          className="print:hidden h-6 px-2.5 rounded border border-slate-400 hover:bg-slate-100 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="size-3" />
+                          {isBn ? "নতুন সারি যোগ করুন" : "Add Row"}
+                        </button>
+                      </div>
+                    );
+                  })() : f.type === "digit_boxes" || f.inputStyle === "boxes" ? (() => {
+                    const count = Math.min(20, Math.max(2, f.boxCount || 10));
+                    const raw = String(val ?? "");
+                    return (
+                      <span className="inline-flex flex-wrap items-center gap-[2px]">
+                        {Array.from({ length: count }).map((_, bIdx) => (
+                          <input
+                            key={bIdx}
+                            type="text"
+                            maxLength={1}
+                            value={raw[bIdx] || ""}
+                            onChange={(e) => {
+                              const ch = e.target.value.slice(-1);
+                              const arr = Array.from({ length: count }).map((__, i) => raw[i] || "");
+                              arr[bIdx] = ch;
+                              onValueChange(f.key, arr.join("").trimEnd());
+                              if (ch) {
+                                const next = e.currentTarget.nextElementSibling as HTMLInputElement | null;
+                                next?.focus();
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !raw[bIdx]) {
+                                const prev = e.currentTarget.previousElementSibling as HTMLInputElement | null;
+                                prev?.focus();
+                              }
+                            }}
+                            className="size-5 border border-slate-800 bg-white text-center text-[11px] font-bold outline-none focus:border-2 focus:border-primary"
+                          />
+                        ))}
+                      </span>
+                    );
+                  })() : f.type === "select" ? (
                     <span className="inline-flex flex-wrap items-center gap-3 pb-0.5">
                       {(f.options || []).map((opt) => {
                         const checked = String(val ?? "") === opt.value;
@@ -424,7 +582,23 @@ export function GovernmentPaperForm({
         </div>
       )}
 
-      {/* Declaration, Signature & Fee Summary */}
+      {/* Numbered Official Clauses */}
+      {(paper.clauses || []).length > 0 && (
+        <div className="px-1 space-y-1 text-[11px] text-slate-800">
+          {(paper.clauses || []).map((c, idx) => (
+            <div key={c.id} className="flex items-start gap-2">
+              <span className="font-bold shrink-0">
+                {paper.numberFormat === "bn"
+                  ? `${String(idx + 1).padStart(2, "0").replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])}।`
+                  : `${String(idx + 1).padStart(2, "0")}.`}
+              </span>
+              <span>{isBn ? c.textBn || c.textEn : c.textEn || c.textBn}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Declaration, Seal, Officer Block, Signature, Recipient & Fee Summary */}
       <div className="space-y-4 pt-1">
         {paper.showDeclaration && (
           <label className="flex items-start gap-2.5 text-[11px] text-slate-800 italic cursor-pointer">
@@ -436,6 +610,29 @@ export function GovernmentPaperForm({
             />
             <span>{isBn ? paper.declarationBn : paper.declarationEn}</span>
           </label>
+        )}
+
+        {(paper.showSealBox || paper.showOfficerSignBlock) && (
+          <div className="flex flex-wrap items-center justify-between gap-6 pt-2">
+            {paper.showSealBox ? (
+              <div className="size-24 rounded-full border-2 border-dashed border-slate-700 flex items-center justify-center text-center text-[9.5px] font-bold text-slate-600 p-2 leading-tight">
+                {isBn ? paper.sealLabelBn || "দাপ্তরিক সীলমোহর" : paper.sealLabelEn || "Official Seal"}
+              </div>
+            ) : (
+              <div />
+            )}
+            {paper.showOfficerSignBlock && (
+              <div className="border-l-2 border-slate-700 pl-3 space-y-1 text-[10.5px] min-w-[240px]">
+                {(paper.officerSignFields || DEFAULT_FORM_LAYOUT.officerSignFields!).map((sf) => (
+                  <div key={sf.id} className="flex items-end gap-1.5">
+                    <span className="font-semibold w-24 shrink-0">{isBn ? sf.labelBn : sf.labelEn}</span>
+                    <span className="font-bold">:</span>
+                    <span className="flex-1 border-b border-dotted border-slate-600 h-3.5" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         <div className="flex flex-wrap items-end justify-between gap-6 pt-3">
@@ -457,6 +654,17 @@ export function GovernmentPaperForm({
             </div>
           </div>
         </div>
+
+        {paper.showRecipientBlock && (
+          <div className="pt-2 border-t border-dotted border-slate-300 text-[10.5px] space-y-0.5">
+            <div className="font-bold text-slate-900">
+              {isBn ? paper.recipientTitleBn || "প্রাপক" : paper.recipientTitleEn || "To"}
+            </div>
+            <div className="whitespace-pre-line text-slate-700">
+              {isBn ? paper.recipientTextBn || paper.recipientTextEn : paper.recipientTextEn || paper.recipientTextBn}
+            </div>
+          </div>
+        )}
 
         {(paper.footerNoteEn || paper.footerNoteBn) && (
           <div className="pt-2 border-t border-dotted border-slate-300 text-center text-[9.5px] text-slate-500">
