@@ -20,24 +20,26 @@ import { DEFAULT_FORM_LAYOUT } from "../officer/DynamicFormBuilder";
 
 interface GovernmentPaperFormProps {
   service: ServiceDefinition;
-  citizen: CitizenProfile;
-  values: Record<string, string | number | boolean>;
+  citizen?: CitizenProfile;
+  values?: Record<string, string | number | boolean>;
   errors?: Record<string, string>;
-  purpose: string;
-  deliveryMethod: ServiceApplication["deliveryMethod"];
-  uploadedDocs: UploadedDocItem[];
-  declared: boolean;
-  signature: string;
-  feeSummary: { baseAmount: number; vatAmount: number; totalAmount: number };
+  purpose?: string;
+  deliveryMethod?: ServiceApplication["deliveryMethod"];
+  uploadedDocs?: UploadedDocItem[];
+  declared?: boolean;
+  signature?: string;
+  feeSummary?: { baseAmount: number; vatAmount: number; totalAmount: number };
   language?: "en" | "bn";
-  onValueChange: (key: string, value: string | number | boolean) => void;
-  onPurposeChange: (val: string) => void;
-  onDeliveryChange: (val: ServiceApplication["deliveryMethod"]) => void;
-  onUploadDoc: (doc: UploadedDocItem) => void;
-  onRemoveDoc: (checklistItemId: string) => void;
-  onDeclaredChange: (val: boolean) => void;
-  onSignatureChange: (val: string) => void;
-  onSubmit: () => void;
+  /** Render as a clean blank printable form preview (hides Save/Submit action bar). */
+  previewOnly?: boolean;
+  onValueChange?: (key: string, value: string | number | boolean) => void;
+  onPurposeChange?: (val: string) => void;
+  onDeliveryChange?: (val: ServiceApplication["deliveryMethod"]) => void;
+  onUploadDoc?: (doc: UploadedDocItem) => void;
+  onRemoveDoc?: (checklistItemId: string) => void;
+  onDeclaredChange?: (val: boolean) => void;
+  onSignatureChange?: (val: string) => void;
+  onSubmit?: () => void;
 }
 
 const ACCENT_STYLES: Record<string, { border: string; headerBg: string; text: string }> = {
@@ -73,23 +75,24 @@ const SPAN_CLASS: Record<number, string> = {
 export function GovernmentPaperForm({
   service,
   citizen,
-  values,
+  values = {},
   errors = {},
-  purpose,
-  deliveryMethod,
-  uploadedDocs,
-  declared,
-  signature,
-  feeSummary,
+  purpose = "",
+  deliveryMethod = "ONLINE",
+  uploadedDocs = [],
+  declared = false,
+  signature = "",
+  feeSummary = { baseAmount: 0, vatAmount: 0, totalAmount: 0 },
   language = "bn",
-  onValueChange,
-  onPurposeChange,
-  onDeliveryChange,
-  onUploadDoc,
-  onRemoveDoc,
-  onDeclaredChange,
-  onSignatureChange,
-  onSubmit,
+  previewOnly = false,
+  onValueChange = () => {},
+  onPurposeChange = () => {},
+  onDeliveryChange = () => {},
+  onUploadDoc = () => {},
+  onRemoveDoc = () => {},
+  onDeclaredChange = () => {},
+  onSignatureChange = () => {},
+  onSubmit = () => {},
 }: GovernmentPaperFormProps) {
   const isBn = language === "bn";
   const paper = { ...DEFAULT_FORM_LAYOUT, ...(service.formLayout || {}) };
@@ -105,6 +108,7 @@ export function GovernmentPaperForm({
     : `${service.nameEn} — Application Form`;
 
   const prefillApplicantValue = (labelEn: string): string => {
+    if (!citizen) return "";
     const k = labelEn.toLowerCase();
     if (k.includes("applicant name") || k === "name") return isBn ? citizen.fullNameBn : citizen.fullNameEn;
     if (k.includes("nid")) return citizen.nidNumber;
@@ -297,11 +301,13 @@ export function GovernmentPaperForm({
       )}
 
       {/* Section 2: Fillable Dynamic Fields Right Inside the Paper Form */}
-      <div className={`${borderW} ${accent.border}`}>
-        <div className={`border-b ${accent.border} ${accent.headerBg} ${accent.text} px-3 py-1 font-extrabold text-[11px] uppercase tracking-wide`}>
-          {isBn ? paper.sec2TitleBn : paper.sec2TitleEn}
-        </div>
-        <div className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3">
+      <div className={paper.showMemoBar && !paper.showApplicantSection ? "" : `${borderW} ${accent.border}`}>
+        {!(paper.showMemoBar && !paper.showApplicantSection) && (
+          <div className={`border-b ${accent.border} ${accent.headerBg} ${accent.text} px-3 py-1 font-extrabold text-[11px] uppercase tracking-wide`}>
+            {isBn ? paper.sec2TitleBn : paper.sec2TitleEn}
+          </div>
+        )}
+        <div className={`${paper.showMemoBar && !paper.showApplicantSection ? "px-1 py-1" : "p-3"} grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3`}>
           {(() => {
             let visibleSeq = 0;
             return service.customFields.map((f) => {
@@ -788,7 +794,8 @@ export function GovernmentPaperForm({
         )}
       </div>
 
-      {/* Action Bar (hidden when printing) */}
+      {/* Action Bar (hidden when printing or in preview mode) */}
+      {!previewOnly && (
       <div className="print:hidden pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-slate-700">
           {isBn ? "মোট প্রদেয় ফি:" : "Total Payable:"}{" "}
@@ -828,6 +835,7 @@ export function GovernmentPaperForm({
           </button>
         </div>
       </div>
+      )}
 
       <ViewModal
         open={Boolean(previewDoc)}
