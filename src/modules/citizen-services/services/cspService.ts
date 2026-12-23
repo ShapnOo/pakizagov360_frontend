@@ -1545,3 +1545,138 @@ export function closeApplication(params: {
   );
   return { ok: true };
 }
+
+/**
+ * Renders a notification message using editable Settings -> Notification Templates.
+ */
+export function renderNotificationMessage(
+  event: string,
+  vars: Record<string, string>,
+  fallback: string,
+): string {
+  const db = getCspDb();
+  const tpl = db.notificationTemplates?.find(
+    (t) => t.active && t.event.toUpperCase() === event.toUpperCase(),
+  );
+  if (!tpl) return fallback;
+  let body = tpl.body || fallback;
+  for (const [k, v] of Object.entries(vars)) {
+    body = body.replace(new RegExp(`\\{\\{?${k}\\}?\\}`, "g"), v);
+  }
+  return body;
+}
+
+/**
+ * Citizen refund request for a PAID payment record.
+ */
+export function requestCitizenRefund(params: {
+  paymentId: string;
+  reason: string;
+  citizenName: string;
+}): { ok: boolean; error?: string } {
+  if (params.reason.trim().length < 5) {
+    return { ok: false, error: "Refund reason must be at least 5 characters." };
+  }
+  const db = getCspDb();
+  const pay = db.payments.find((p) => p.id === params.paymentId);
+  if (!pay) return { ok: false, error: "Payment record not found." };
+  if (pay.status !== "PAID") {
+    return { ok: false, error: "Only PAID payments are eligible for a refund request." };
+  }
+  const now = new Date().toISOString();
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        payments: curr.payments.map((p) =>
+          p.id === params.paymentId
+            ? { ...p, status: "REFUND_PENDING" as const, refundReason: params.reason.trim() }
+            : p,
+        ),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: pay.trackingNo,
+            recipient: pay.payerMobile || "CITIZEN",
+            channel: "PORTAL" as const,
+            event: "REFUND_REQUESTED",
+            messagePreview: renderNotificationMessage(
+              "REFUND_REQUESTED",
+              { trackingNo: pay.trackingNo, receiptNo: pay.receiptNo },
+              `Refund request logged for ${pay.receiptNo} (${pay.trackingNo}).`,
+            ),
+            status: "DELIVERED" as const,
+          },
+          ...curr.commLogs,
+        ],
+      },
+      {
+        actorName: params.citizenName,
+        actorRole: "CITIZEN",
+        action: "REFUND_REQUESTED",
+        entityType: "PAYMENT",
+        entityRef: pay.receiptNo,
+        summary: `Refund requested: ${params.reason.trim()}`,
+      },
+    ),
+  );
+  return { ok: true };
+}
+
+/**
+ * Safely bulk-assigns selected non-terminal applications to an officer post.
+ */
+export function bulkAssignApplications(params: {
+  applicationIds: string[];
+  officerPostId: string;
+  officerName: string;
+  actorName: string;
+  actorRole: string;
+}): { ok: boolean; assignedCount: number; skippedCount: number } {
+  const now = new Date().toISOString();
+  let assignedCount = 0;
+  let skippedCount = 0;
+  const idSet = new Set(params.applicationIds);
+
+  updateCspDb((curr) =>
+    appendCspAuditLog(
+      {
+        ...curr,
+        applications: curr.applications.map((a) => {
+          if (!idSet.has(a.id)) return a;
+          if (isTerminalStatus(a.status)) {
+            skippedCount += 1;
+            return a;
+          }
+          assignedCount += 1;
+          return {
+            ...a,
+            assignedOfficerPostId: params.officerPostId,
+            status: a.status === "SUBMITTED" ? "UNDER_VERIFICATION" : a.status,
+            history: [
+              ...a.history,
+              {
+                id: `h-${Date.now()}-${assignedCount}`,
+                timestamp: now,
+                actorName: params.actorName,
+                actorRole: params.actorRole,
+                action: "OFFICER_ASSIGNED",
+                remark: `Bulk-assigned to ${params.officerName}.`,
+              },
+            ],
+          };
+        }),
+      },
+      {
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        action: "BULK_ASSIGN",
+        entityType: "APPLICATION",
+        entityRef: `${params.applicationIds.length} apps`,
+        summary: `Bulk-assigned to ${params.officerName} (${params.officerPostId}).`,
+      },
+    ),
+  );
+  return { ok: true, assignedCount, skippedCount };
+}
