@@ -10,7 +10,7 @@ import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
-import { DynamicFormBuilder } from "../../components/officer/DynamicFormBuilder";
+import { DEFAULT_FORM_LAYOUT, DynamicFormBuilder } from "../../components/officer/DynamicFormBuilder";
 import { useCspDb } from "../../hooks/useCspDb";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { DynamicFieldDef, ServiceDefinition } from "../../types/cspTypes";
@@ -512,32 +512,38 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
           </div>
         }
       >
-        {previewFormSrv && (
+        {previewFormSrv && (() => {
+          const lay = { ...DEFAULT_FORM_LAYOUT, ...(previewFormSrv.formLayout || {}) };
+          return (
           <div className="printable-a4 bg-white text-slate-900 border border-slate-300 shadow-sm rounded-sm p-6 sm:p-8 max-w-4xl mx-auto space-y-5 text-[11.5px] leading-snug">
             {/* Official Government Header + Attach Photograph Box */}
             <div className="relative flex items-start justify-center min-h-[100px]">
               <div className="text-center space-y-0.5 px-24">
-                <img
-                  src="/images/bangladesh-gov-logo.png"
-                  alt="Government of Bangladesh"
-                  className="size-12 mx-auto object-contain mb-1"
-                />
+                {lay.showLogo && (
+                  <img
+                    src="/images/bangladesh-gov-logo.png"
+                    alt="Government of Bangladesh"
+                    className="size-12 mx-auto object-contain mb-1"
+                  />
+                )}
                 <div className="text-[14px] font-extrabold tracking-tight text-slate-900">
-                  {isBn ? "গণপ্রজাতন্ত্রী বাংলাদেশ সরকার" : "Government of the People's Republic of Bangladesh"}
+                  {isBn ? lay.govTitleBn : lay.govTitleEn}
                 </div>
                 <div className="text-[11px] font-semibold text-slate-700">
-                  {isBn ? "পাকিজা গভ৩৬০ • নাগরিক সেবা পোর্টাল" : "Pakiza Gov360 • Citizen Services Portal"}
+                  {isBn ? lay.officeNameBn : lay.officeNameEn}
                 </div>
                 <div className="text-[10px] text-slate-500">
                   Form Code: <span className="font-mono font-bold text-slate-800">{previewFormSrv.code}</span> • SLA: {previewFormSrv.slaWorkingDays} Working Days
                 </div>
                 <div className="text-[12.5px] font-extrabold uppercase tracking-wide text-slate-900 pt-1 underline underline-offset-4">
-                  {isBn ? `${previewFormSrv.nameBn} — আবেদন ফরম` : `${previewFormSrv.nameEn} — Application Form`}
+                  {(isBn ? lay.formTitleBn : lay.formTitleEn) || (isBn ? `${previewFormSrv.nameBn} — আবেদন ফরম` : `${previewFormSrv.nameEn} — Application Form`)}
                 </div>
               </div>
-              <div className="absolute right-0 top-0 w-[86px] h-[102px] border-[1.5px] border-slate-800 flex items-center justify-center text-center text-[9.5px] font-semibold text-slate-600 p-1.5 leading-tight">
-                {isBn ? "পাসপোর্ট সাইজের ছবি সংযুক্ত করুন" : "Attach Photograph"}
-              </div>
+              {lay.showPhotoBox && (
+                <div className="absolute right-0 top-0 w-[86px] h-[102px] border-[1.5px] border-slate-800 flex items-center justify-center text-center text-[9.5px] font-semibold text-slate-600 p-1.5 leading-tight">
+                  {isBn ? "পাসপোর্ট সাইজের ছবি সংযুক্ত করুন" : "Attach Photograph"}
+                </div>
+              )}
             </div>
 
             {/* Section 1: Applicant & Address Information */}
@@ -681,26 +687,27 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
 
             {/* Section 4: Declaration & Signature */}
             <div className="pt-2 space-y-5">
-              <p className="text-[10.5px] text-slate-700 italic">
-                {isBn
-                  ? "ঘোষণা: আমি এতদ্বারা ঘোষণা করছি যে, এই ফরমে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র আমার জ্ঞান ও বিশ্বাসমতে সম্পূর্ণ সত্য ও সঠিক।"
-                  : "Declaration: I hereby declare that all information provided in this form and all attached documents are true and accurate to the best of my knowledge."}
-              </p>
+              {lay.showDeclaration && (
+                <p className="text-[10.5px] text-slate-700 italic">
+                  {isBn ? lay.declarationBn : lay.declarationEn}
+                </p>
+              )}
               <div className="flex items-end justify-between gap-8 pt-4">
                 <div className="w-44 text-center">
                   <div className="border-t border-dotted border-slate-700 pt-1 text-[10.5px] font-semibold">
-                    {isBn ? "তারিখ" : "Date"}
+                    {isBn ? lay.leftSignLabelBn : lay.leftSignLabelEn}
                   </div>
                 </div>
                 <div className="w-56 text-center">
                   <div className="border-t border-dotted border-slate-700 pt-1 text-[10.5px] font-semibold">
-                    {isBn ? "আবেদনকারীর স্বাক্ষর" : "Applicant's Signature"}
+                    {isBn ? lay.rightSignLabelBn : lay.rightSignLabelEn}
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </ViewModal>
 
       {mode === "CHECKLISTS" && (
