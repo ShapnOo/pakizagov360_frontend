@@ -41,6 +41,7 @@ import {
 } from "../../services/cspService";
 import { getCspDb, updateCspDb } from "../../services/mockCspDb";
 import { calculateServiceFee } from "../../utils/feeCalculator";
+import { isFieldVisible, validateDynamicField } from "../../utils/formLogic";
 import { bdtAmountInWords } from "../../utils/amountInWords";
 import { maskPhone } from "../../utils/maskPii";
 import { CitizenPortalShell } from "../../components/citizen/CitizenPortalShell";
@@ -338,18 +339,18 @@ export function PublicCitizenPortal({
       toast.error(isBn ? "ট্র্যাকিং নম্বর দিন।" : "Enter a Tracking Number.");
       return;
     }
-    if (mob.length < 4) {
+    if (mob.length < 10) {
       toast.error(
         isBn
-          ? "গোপনীয়তার জন্য নিবন্ধিত মোবাইলের শেষ ৪ সংখ্যা বা পূর্ণ নম্বর দিন।"
-          : "Enter last 4 digits or full registered mobile number.",
+          ? "গোপনীয়তার জন্য নিবন্ধিত পূর্ণ মোবাইল নম্বর দিন (১১ সংখ্যা)।"
+          : "Enter the full registered mobile number (11 digits) for privacy verification.",
       );
       return;
     }
     const found = db.applications.find((a) => {
       if (a.trackingNo.toLowerCase() !== q) return false;
       const appMob = a.applicantMobile.replace(/\D/g, "");
-      return appMob === mob || appMob.endsWith(mob.slice(-4));
+      return appMob === mob;
     });
     setTrackResult(found || "NOT_FOUND");
   };
@@ -390,6 +391,26 @@ export function PublicCitizenPortal({
       );
       return;
     }
+    // Conditional & rule-based validation: skip hidden required fields, block invalid visible ones
+    for (const f of applyService.customFields) {
+      if (!isFieldVisible(f, formValues)) continue;
+      const err = validateDynamicField(f, formValues[f.key], isBn);
+      if (err) {
+        toast.error(`${isBn ? f.labelBn : f.labelEn}: ${err}`);
+        return;
+      }
+    }
+    const missingReqDocs = applyService.documentChecklist.filter(
+      (d) => d.required && !uploadedDocs.some((u) => u.checklistItemId === d.id),
+    );
+    if (missingReqDocs.length > 0) {
+      toast.error(
+        isBn
+          ? `আবশ্যিক কাগজপত্র সংযুক্ত করুন: ${missingReqDocs[0].nameBn}`
+          : `Please attach required document: ${missingReqDocs[0].nameEn}`,
+      );
+      return;
+    }
     const res = submitCitizenApplication({
       serviceId: applyService.id,
       citizenId: activeCitizen.id,
@@ -411,6 +432,11 @@ export function PublicCitizenPortal({
     if (!res.ok || !res.application) {
       toast.error(res.error || "Could not submit application.");
       return;
+    }
+    try {
+      localStorage.removeItem(`csp_draft_${applyService.id}`);
+    } catch {
+      // Ignore storage cleanup error
     }
     toast.success(`Application submitted! Tracking: ${res.application.trackingNo}`);
     setAckApp(res.application);
@@ -1058,12 +1084,37 @@ export function PublicCitizenPortal({
       )}
 
       {/* === /portal/my-applications === */}
-      {cleanPath === "/portal/my-applications" && (
+      {cleanPath === "/portal/my-applications" && (() => {
+        const myTrks = new Set(myApps.map((a) => a.trackingNo));
+        const myNotifications = db.commLogs
+          .filter((l) => myTrks.has(l.trackingNo))
+          .slice(0, 5);
+        return (
         <div className="space-y-4">
-          <h1 className="text-lg font-extrabold flex items-center gap-2">
-            <FileText className="size-4 text-primary" />
-            {isBn ? "আমার আবেদনসমূহ" : "My Applications"} ({myApps.length})
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-lg font-extrabold flex items-center gap-2">
+              <FileText className="size-4 text-primary" />
+              {isBn ? "আমার আবেদনসমূহ" : "My Applications"} ({myApps.length})
+            </h1>
+          </div>
+          {myNotifications.length > 0 && (
+            <div className="rounded-xl bg-primary/5 border border-primary/20 p-3.5 space-y-2 text-xs">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                {isBn ? "সাম্প্রতিক নোটিফিকেশন ইনবক্স" : "Recent Notification Inbox"} ({myNotifications.length})
+              </div>
+              <div className="space-y-1.5">
+                {myNotifications.map((n) => (
+                  <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/10 pb-1 last:border-b-0 last:pb-0">
+                    <div>
+                      <span className="font-mono font-bold text-primary mr-1.5">{n.trackingNo}</span>
+                      <span className="text-foreground">{n.messagePreview}</span>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">{n.timestamp.slice(0, 10)} • {n.channel}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {myApps.length === 0 ? (
             <p className="text-xs text-muted-foreground">No applications yet.</p>
           ) : (
@@ -1174,7 +1225,8 @@ export function PublicCitizenPortal({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* === /portal/payments === */}
       {cleanPath === "/portal/payments" && (
