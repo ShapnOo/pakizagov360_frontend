@@ -1,7 +1,23 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type EOfficeRole = "SUPER_ADMIN" | "ADMIN" | "REG" | "DA" | "SO" | "AUTH" | "AUD";
+export type EOfficeRole =
+  | "SUPER_ADMIN"
+  | "ADMIN"
+  | "REG"
+  | "DA"
+  | "SO"
+  | "AUTH"
+  | "AUD"
+  // Citizen Services roles
+  | "INSP"
+  | "UDC"
+  // Land & Property roles
+  | "RK"
+  | "SURV"
+  | "LEGAL"
+  | "FIN"
+  | "FIELD";
 export type AppLanguage = "en" | "bn";
 export type AppTheme = "light" | "dark";
 
@@ -118,6 +134,104 @@ export const DEMO_ROLE_PROFILES: Record<EOfficeRole, DemoRoleProfile> = {
     sectionEn: "Internal Audit Cell",
     sectionBn: "অভ্যন্তরীণ নিরীক্ষা সেল",
     email: "audit@gov360.gov.bd",
+  },
+  INSP: {
+    role: "INSP",
+    userId: "u-insp",
+    postId: "post-insp-1",
+    labelEn: "Field Inspector",
+    labelBn: "মাঠ পরিদর্শক",
+    nameEn: "Mahmudul Hasan",
+    nameBn: "মাহমুদুল হাসান",
+    designationEn: "Field Inspection Officer",
+    designationBn: "মাঠ পরিদর্শন কর্মকর্তা",
+    sectionEn: "Citizen Inspection Unit",
+    sectionBn: "নাগরিক সেবা পরিদর্শন ইউনিট",
+    email: "inspector@gov360.gov.bd",
+  },
+  UDC: {
+    role: "UDC",
+    userId: "u-udc",
+    postId: "post-udc-1",
+    labelEn: "Counter / UDC Operator",
+    labelBn: "কাউন্টার / ইউডিসি অপারেটর",
+    nameEn: "Shamim Ahmed",
+    nameBn: "শামীম আহমেদ",
+    designationEn: "Service Counter Operator",
+    designationBn: "সেবা কাউন্টার অপারেটর",
+    sectionEn: "One-Stop Service Desk",
+    sectionBn: "ওয়ান-স্টপ সার্ভিস ডেস্ক",
+    email: "counter@gov360.gov.bd",
+  },
+  RK: {
+    role: "RK",
+    userId: "u-rk",
+    postId: "post-rk",
+    labelEn: "Land Record Keeper",
+    labelBn: "ভূমি রেকর্ড রক্ষক",
+    nameEn: "Abdul Karim",
+    nameBn: "আব্দুল করিম",
+    designationEn: "Record Keeper (Khatian/Deed)",
+    designationBn: "রেকর্ড রক্ষক (খতিয়ান ও দলিল)",
+    sectionEn: "Land Records Cell",
+    sectionBn: "ভূমি রেকর্ড শাখা",
+    email: "recordkeeper@gov360.gov.bd",
+  },
+  SURV: {
+    role: "SURV",
+    userId: "u-surv",
+    postId: "post-surv",
+    labelEn: "Surveyor / Amin",
+    labelBn: "সার্ভেয়ার / আমিন",
+    nameEn: "Rezaul Karim",
+    nameBn: "রেজাউল করিম",
+    designationEn: "Land Surveyor (Amin)",
+    designationBn: "ভূমি জরিপকারী (আমিন)",
+    sectionEn: "Survey & Demarcation Wing",
+    sectionBn: "জরিপ ও সীমানা শাখা",
+    email: "surveyor@gov360.gov.bd",
+  },
+  LEGAL: {
+    role: "LEGAL",
+    userId: "u-legal",
+    postId: "post-legal",
+    labelEn: "Legal Officer",
+    labelBn: "আইন কর্মকর্তা",
+    nameEn: "Adv. Tania Sultana",
+    nameBn: "অ্যাড. তানিয়া সুলতানা",
+    designationEn: "Legal Affairs Officer",
+    designationBn: "আইন বিষয়ক কর্মকর্তা",
+    sectionEn: "Legal & Litigation Wing",
+    sectionBn: "আইন ও মামলা শাখা",
+    email: "legal@gov360.gov.bd",
+  },
+  FIN: {
+    role: "FIN",
+    userId: "u-fin",
+    postId: "post-fin",
+    labelEn: "Finance Officer",
+    labelBn: "অর্থ ও হিসাব কর্মকর্তা",
+    nameEn: "Nazmul Huda",
+    nameBn: "নাজমুল হুদা",
+    designationEn: "Accounts & Revenue Officer",
+    designationBn: "হিসাব ও রাজস্ব কর্মকর্তা",
+    sectionEn: "Finance, Tax & Rent Wing",
+    sectionBn: "অর্থ, কর ও ভাড়া শাখা",
+    email: "finance@gov360.gov.bd",
+  },
+  FIELD: {
+    role: "FIELD",
+    userId: "u-field",
+    postId: "post-field-dhk",
+    labelEn: "Field Office Officer",
+    labelBn: "মাঠ কার্যালয় কর্মকর্তা",
+    nameEn: "Sharmin Akter",
+    nameBn: "শারমিন আক্তার",
+    designationEn: "Regional Estate Officer",
+    designationBn: "আঞ্চলিক এস্টেট কর্মকর্তা",
+    sectionEn: "Dhaka Regional Field Office",
+    sectionBn: "ঢাকা আঞ্চলিক মাঠ কার্যালয়",
+    email: "field.dhaka@gov360.gov.bd",
   },
 };
 
