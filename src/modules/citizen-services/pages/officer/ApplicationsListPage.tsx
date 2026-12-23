@@ -74,7 +74,7 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
 
   const baseRows = useMemo(() => {
     return db.applications.filter((a) => {
-      if (isDeskQueue && scope === "MY_DESK" && a.assignedOfficerPostId && a.assignedOfficerPostId !== profile.postId) {
+      if (isDeskQueue && scope === "MY_DESK" && a.assignedOfficerPostId !== profile.postId) {
         return false;
       }
       if (mode === "ALL") return true;
@@ -218,9 +218,10 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
                   label: "Claim Next Unassigned",
                   icon: Archive,
                   onClick: () => {
-                    const target = [...rows].sort((a, b) =>
-                      a.slaDueDate.localeCompare(b.slaDueDate),
-                    )[0];
+                    const target = [...rows]
+                      .filter((a) => !a.assignedOfficerPostId && a.status !== "CLOSED" && a.status !== "REJECTED" && a.status !== "WITHDRAWN")
+                      .sort((a, b) => a.slaDueDate.localeCompare(b.slaDueDate))[0];
+                    if (!target) return;
                     const res = assignApplicationOfficer({
                       applicationId: target.id,
                       officerPostId: profile.postId,
