@@ -142,10 +142,11 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     }
     const res = issueCspCertificate({
       applicationId: issueTarget.id,
-      signatoryPostId: `post-${activeRole.toLowerCase()}`,
+      signatoryPostId: issueSignatory || `post-${activeRole.toLowerCase()}`,
       signatoryName: profile.nameEn,
       signatoryDesignation: profile.designationEn,
       deliveryMethod,
+      issueDateIso: issueDate || undefined,
     });
     if (!res.ok || !res.certificate) {
       toast.error(res.error || "Could not issue certificate.");
