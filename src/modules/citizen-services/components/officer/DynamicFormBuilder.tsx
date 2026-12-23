@@ -4,10 +4,13 @@ import {
   Calendar,
   CheckSquare,
   ChevronDownSquare,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   GripVertical,
   Hash,
   Plus,
+  Sparkles,
   Trash2,
   Type,
 } from "lucide-react";
@@ -62,6 +65,7 @@ export function DynamicFormBuilder({
   const [selectedId, setSelectedId] = useState<string | null>(fields[0]?.id || null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const [dragPaletteType, setDragPaletteType] = useState<DynamicFieldDef["type"] | null>(null);
   const [newOptionText, setNewOptionText] = useState("");
 
@@ -132,6 +136,36 @@ export function DynamicFormBuilder({
     toast.success("Field removed.");
   };
 
+  const moveField = (idx: number, dir: -1 | 1) => {
+    if (readOnly) return;
+    const target = idx + dir;
+    if (target < 0 || target >= fields.length) return;
+    const next = [...fields];
+    const [item] = next.splice(idx, 1);
+    next.splice(target, 0, item);
+    onChange(next);
+    setSelectedId(item.id);
+  };
+
+  const addQuickBlock = (kind: "CONTACT" | "ADDRESS") => {
+    if (readOnly) return;
+    const ts = Date.now().toString().slice(-4);
+    const items: DynamicFieldDef[] =
+      kind === "CONTACT"
+        ? [
+            { id: `cf-q1-${ts}`, key: `contact_nid_${ts}`, labelEn: "National ID (NID)", labelBn: "জাতীয় পরিচয়পত্র", type: "text", required: true, colSpan: 6, placeholderEn: "10 / 13 / 17 digits" },
+            { id: `cf-q2-${ts}`, key: `contact_mob_${ts}`, labelEn: "Mobile Number", labelBn: "মোবাইল নম্বর", type: "text", required: true, colSpan: 6, placeholderEn: "01XXXXXXXXX" },
+          ]
+        : [
+            { id: `cf-q3-${ts}`, key: `addr_dist_${ts}`, labelEn: "District", labelBn: "জেলা", type: "text", required: true, colSpan: 6, placeholderEn: "e.g. Dhaka" },
+            { id: `cf-q4-${ts}`, key: `addr_ward_${ts}`, labelEn: "Ward / Union", labelBn: "ওয়ার্ড / ইউনিয়ন", type: "text", required: true, colSpan: 6, placeholderEn: "e.g. Ward-15" },
+            { id: `cf-q5-${ts}`, key: `addr_full_${ts}`, labelEn: "Full Street Address", labelBn: "পূর্ণ ঠিকানা", type: "textarea", required: true, colSpan: 12, placeholderEn: "House, Road, Area..." },
+          ];
+    onChange([...fields, ...items]);
+    setSelectedId(items[0].id);
+    toast.success(kind === "CONTACT" ? "Added NID + Mobile pair!" : "Added Address block!");
+  };
+
   const handleDropOnCard = (targetIdx: number) => {
     if (readOnly) return;
     if (dragPaletteType) {
@@ -145,6 +179,7 @@ export function DynamicFormBuilder({
     }
     setDragIndex(null);
     setDragOverIndex(null);
+    setDragOverCanvas(false);
     setDragPaletteType(null);
   };
 
@@ -155,6 +190,7 @@ export function DynamicFormBuilder({
     }
     setDragIndex(null);
     setDragOverIndex(null);
+    setDragOverCanvas(false);
     setDragPaletteType(null);
   };
 
@@ -183,7 +219,7 @@ export function DynamicFormBuilder({
                   setDragOverIndex(null);
                 }}
                 onClick={() => addFieldAt(p.type)}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-border bg-background hover:border-primary/50 hover:bg-primary/5 text-xs font-semibold text-foreground cursor-grab active:cursor-grabbing disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-border bg-background hover:border-primary/60 hover:bg-primary/5 hover:translate-x-0.5 active:scale-[0.97] text-xs font-semibold text-foreground cursor-grab active:cursor-grabbing disabled:opacity-50 transition-all duration-150"
                 title="Drag onto canvas or click to add"
               >
                 <Icon className="size-3.5 text-primary shrink-0" />
@@ -201,15 +237,45 @@ export function DynamicFormBuilder({
 
       {/* CENTER: Live 12-Column Drag & Drop Canvas */}
       <div
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (dragPaletteType) setDragOverCanvas(true);
+        }}
+        onDragLeave={() => setDragOverCanvas(false)}
         onDrop={handleDropOnCanvas}
-        className="xl:col-span-6 rounded-xl bg-muted/25 border-2 border-dashed border-border p-4 min-h-[420px] space-y-3"
+        className={`xl:col-span-6 rounded-xl border-2 border-dashed p-4 min-h-[440px] space-y-3 transition-all duration-200 ${
+          dragOverCanvas
+            ? "border-primary bg-primary/8 scale-[1.005] shadow-md"
+            : "border-border bg-muted/25"
+        }`}
       >
-        <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-muted-foreground">
           <span>
             {isBn ? "লাইভ ফর্ম ক্যানভাস (১২ কলাম গ্রিড)" : "Live Form Canvas (12-Column Grid)"}
+            <span className="ml-2 px-1.5 py-0.5 rounded bg-card border border-border text-[10px] tabular-nums">
+              {fields.length}
+            </span>
           </span>
-          <span className="tabular-nums">{fields.length} field(s)</span>
+          {!readOnly && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => addQuickBlock("CONTACT")}
+                className="h-6 px-2 rounded-md border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+              >
+                <Sparkles className="size-2.5" />
+                + NID/Mobile
+              </button>
+              <button
+                type="button"
+                onClick={() => addQuickBlock("ADDRESS")}
+                className="h-6 px-2 rounded-md border border-primary/25 bg-primary/5 hover:bg-primary/15 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+              >
+                <Sparkles className="size-2.5" />
+                + Address Block
+              </button>
+            </div>
+          )}
         </div>
 
         {fields.length === 0 ? (
@@ -251,12 +317,14 @@ export function DynamicFormBuilder({
                     setDragOverIndex(null);
                   }}
                   onClick={() => setSelectedId(field.id)}
-                  className={`${SPAN_CLASS[span]} group rounded-xl bg-card border-2 p-3 transition-all cursor-pointer ${
-                    isDragOver
-                      ? "border-primary ring-2 ring-primary/25 bg-primary/5"
-                      : isSelected
-                        ? "border-primary shadow-sm"
-                        : "border-border/80 hover:border-primary/40"
+                  className={`${SPAN_CLASS[span]} group rounded-xl bg-card border-2 p-3 transition-all duration-300 ease-out cursor-pointer animate-in fade-in zoom-in-95 ${
+                    dragIndex === idx
+                      ? "opacity-45 scale-[0.96] border-primary/50"
+                      : isDragOver
+                        ? "border-primary ring-4 ring-primary/20 bg-primary/5 scale-[1.02]"
+                        : isSelected
+                          ? "border-primary shadow-md ring-2 ring-primary/10"
+                          : "border-border/80 hover:border-primary/40 hover:shadow-xs"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -274,7 +342,31 @@ export function DynamicFormBuilder({
                       </div>
                     </div>
                     {!readOnly && (
-                      <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100">
+                      <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveField(idx, -1);
+                          }}
+                          className="size-6 rounded hover:bg-muted grid place-items-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-30"
+                          title="Move earlier"
+                        >
+                          <ChevronLeft className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === fields.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveField(idx, 1);
+                          }}
+                          className="size-6 rounded hover:bg-muted grid place-items-center text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-30"
+                          title="Move later"
+                        >
+                          <ChevronRight className="size-3" />
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -367,7 +459,10 @@ export function DynamicFormBuilder({
               : "Click any field on the canvas to edit its label, size, type, placeholder, options & required state."}
           </div>
         ) : (
-          <div className="space-y-3 text-xs">
+          <div
+            key={selectedField.id}
+            className="space-y-3 text-xs animate-in fade-in slide-in-from-right-2 duration-200"
+          >
             <FormInput
               label="Label (English)"
               disabled={readOnly}
