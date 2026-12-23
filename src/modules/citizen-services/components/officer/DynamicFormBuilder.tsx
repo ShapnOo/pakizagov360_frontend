@@ -7,8 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Eye,
   GripVertical,
   Hash,
+  PencilRuler,
   Plus,
   Sparkles,
   Trash2,
@@ -17,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
+import { DynamicFormRenderer } from "../shared/DynamicFormRenderer";
 import type { DynamicFieldDef } from "../../types/cspTypes";
 
 interface DynamicFormBuilderProps {
@@ -63,6 +66,8 @@ export function DynamicFormBuilder({
 }: DynamicFormBuilderProps) {
   const isBn = language === "bn";
   const [selectedId, setSelectedId] = useState<string | null>(fields[0]?.id || null);
+  const [canvasMode, setCanvasMode] = useState<"BUILD" | "PREVIEW">("BUILD");
+  const [liveValues, setLiveValues] = useState<Record<string, string | number | boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
@@ -250,13 +255,33 @@ export function DynamicFormBuilder({
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-muted-foreground">
-          <span>
-            {isBn ? "লাইভ ফর্ম ক্যানভাস (১২ কলাম গ্রিড)" : "Live Form Canvas (12-Column Grid)"}
-            <span className="ml-2 px-1.5 py-0.5 rounded bg-card border border-border text-[10px] tabular-nums">
-              {fields.length}
-            </span>
-          </span>
-          {!readOnly && (
+          <div className="inline-flex items-center rounded-lg bg-card border border-border p-0.5 gap-0.5">
+            <button
+              type="button"
+              onClick={() => setCanvasMode("BUILD")}
+              className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1 cursor-pointer transition-all ${
+                canvasMode === "BUILD"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <PencilRuler className="size-3" />
+              {isBn ? "বিল্ড" : "Build"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCanvasMode("PREVIEW")}
+              className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1 cursor-pointer transition-all ${
+                canvasMode === "PREVIEW"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Eye className="size-3" />
+              {isBn ? "লাইভ প্রিভিউ" : "Live Preview"}
+            </button>
+          </div>
+          {!readOnly && canvasMode === "BUILD" && (
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -283,6 +308,27 @@ export function DynamicFormBuilder({
             {isBn
               ? "বাম দিক থেকে ফিল্ড এখানে ড্র্যাগ করুন বা ক্লিক করে যোগ করুন।"
               : "Drag a field here from the palette or click a field type to start building."}
+          </div>
+        ) : canvasMode === "PREVIEW" ? (
+          <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs space-y-3 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-border/70 pb-2">
+              <span className="text-[11px] font-extrabold text-primary uppercase tracking-wider">
+                {isBn ? "রিয়েল-টাইম ইন্টারঅ্যাক্টিভ ফর্ম প্রিভিউ" : "Interactive Live Form Preview"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLiveValues({})}
+                className="text-[10.5px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                {isBn ? "রিসেট" : "Reset Inputs"}
+              </button>
+            </div>
+            <DynamicFormRenderer
+              fields={fields}
+              values={liveValues}
+              language={isBn ? "bn" : "en"}
+              onChange={(k, v) => setLiveValues((prev) => ({ ...prev, [k]: v }))}
+            />
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
