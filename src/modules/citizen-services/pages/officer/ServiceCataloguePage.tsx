@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, Pencil, Plus, Printer, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, Pencil, Plus, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import {
@@ -10,6 +10,7 @@ import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
+import { DynamicFormBuilder } from "../../components/officer/DynamicFormBuilder";
 import { useCspDb } from "../../hooks/useCspDb";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { DynamicFieldDef, ServiceDefinition } from "../../types/cspTypes";
@@ -125,22 +126,6 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
     setFieldKey("");
     setFieldOptionsRaw("");
     setAddFieldOpen(false);
-  };
-
-  const handleMoveField = (idx: number, dir: -1 | 1) => {
-    if (!canEdit || !selectedService) return;
-    const target = idx + dir;
-    if (target < 0 || target >= selectedService.customFields.length) return;
-    updateCspDb((curr) => ({
-      ...curr,
-      services: curr.services.map((s) => {
-        if (s.id !== selectedService.id) return s;
-        const copy = [...s.customFields];
-        const [item] = copy.splice(idx, 1);
-        copy.splice(target, 0, item);
-        return { ...s, customFields: copy };
-      }),
-    }));
   };
 
   const handleAddService = () => {
@@ -456,66 +441,19 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
             )}
           </div>
           {selectedService && (
-            <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-hidden">
-              <div className="px-5 py-3 border-b border-border/70 bg-muted/35 text-xs font-extrabold">
-                {selectedService.nameEn} — {selectedService.customFields.length} Custom Field(s)
-              </div>
-              <div className="divide-y divide-border/60">
-                {selectedService.customFields.map((f, i) => (
-                  <div key={f.id} className="px-5 py-3 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <span className="font-bold text-foreground">
-                        {i + 1}. {isBn ? f.labelBn : f.labelEn}
-                      </span>
-                      {f.required && <span className="text-destructive ml-1">*</span>}
-                      <span className="block text-[10px] text-muted-foreground font-mono">
-                        key: {f.key} • type: {f.type}
-                      </span>
-                    </div>
-                    {canEdit && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveField(i, -1)}
-                          disabled={i === 0}
-                          className="size-7 rounded-md border border-border hover:bg-muted grid place-items-center cursor-pointer disabled:opacity-40"
-                          aria-label="Move up"
-                        >
-                          <ArrowUp className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveField(i, 1)}
-                          disabled={i === selectedService.customFields.length - 1}
-                          className="size-7 rounded-md border border-border hover:bg-muted grid place-items-center cursor-pointer disabled:opacity-40"
-                          aria-label="Move down"
-                        >
-                          <ArrowDown className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateCspDb((curr) => ({
-                              ...curr,
-                              services: curr.services.map((s) =>
-                                s.id === selectedService.id
-                                  ? { ...s, customFields: s.customFields.filter((x) => x.id !== f.id) }
-                                  : s,
-                              ),
-                            }));
-                            toast.success(`Removed field "${f.labelEn}".`);
-                          }}
-                          className="size-7 rounded-md border border-destructive/25 text-destructive hover:bg-destructive/10 grid place-items-center cursor-pointer"
-                          aria-label={`Remove ${f.labelEn}`}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DynamicFormBuilder
+              fields={selectedService.customFields}
+              language={isBn ? "bn" : "en"}
+              readOnly={!canEdit}
+              onChange={(nextFields) =>
+                updateCspDb((curr) => ({
+                  ...curr,
+                  services: curr.services.map((s) =>
+                    s.id === selectedService.id ? { ...s, customFields: nextFields } : s,
+                  ),
+                }))
+              }
+            />
           )}
         </div>
         )
@@ -626,14 +564,17 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                   {isBn ? "কোনো অতিরিক্ত ফিল্ড যোগ করা হয়নি।" : "No service-specific fields configured yet."}
                 </div>
               ) : (
-                <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                <div className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-x-5 gap-y-3">
                   {previewFormSrv.customFields.map((f) => {
                     const label = isBn ? f.labelBn : f.labelEn;
-                    const isWide = f.type === "textarea" || (f.type === "select" && (f.options?.length || 0) > 2);
+                    const defaultSpan = f.type === "textarea" || (f.type === "select" && (f.options?.length || 0) > 2) ? 12 : 6;
+                    const span = f.colSpan || defaultSpan;
+                    const spanClass =
+                      span === 3 ? "sm:col-span-3" : span === 4 ? "sm:col-span-4" : span === 12 ? "sm:col-span-12" : "sm:col-span-6";
                     return (
                       <div
                         key={f.id}
-                        className={`${isWide ? "sm:col-span-2" : ""} ${f.type === "textarea" ? "space-y-1.5" : "flex items-end gap-2"}`}
+                        className={`${spanClass} ${f.type === "textarea" ? "space-y-1.5" : "flex items-end gap-2"}`}
                       >
                         <div className={`font-semibold text-slate-800 ${f.type === "textarea" ? "" : "shrink-0 min-w-[135px] max-w-[175px]"}`}>
                           {label}
