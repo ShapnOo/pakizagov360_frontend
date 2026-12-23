@@ -400,6 +400,10 @@ export interface IssuedCertificate {
   signatoryName: string;
   signatoryDesignation: string;
   deliveryMethod: "ONLINE" | "COUNTER" | "POST";
+  deliveryStatus?: "READY" | "HANDOVER" | "DISPATCHED" | "DELIVERED";
+  deliveryReceiverName?: string;
+  deliveryTrackingRef?: string;
+  deliveredAt?: string;
   status: "VALID" | "REVOKED" | "EXPIRED" | "SUPERSEDED";
   revokeReason?: string;
   replacedByCertNo?: string;
