@@ -661,9 +661,7 @@ export function DynamicFormBuilder({
                             <div className="border-b border-dotted border-slate-600 h-2.5" />
                           </div>
                         ) : (
-                          <span className="flex-1 min-w-[70px] border-b border-dotted border-slate-600 h-3.5 text-[9.5px] text-slate-400">
-                            {f.type === "date" ? "DD/MM/YYYY" : f.placeholderEn || ""}
-                          </span>
+                          <span className="flex-1 min-w-[70px] border-b border-dotted border-slate-600 h-3.5" />
                         )}
                       </div>
                     </div>
