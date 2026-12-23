@@ -322,9 +322,19 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
       ),
     },
     {
+      key: "expiryDate",
+      label: isBn ? "মেয়াদ" : "Expiry Date",
+      accessor: (c) => c.expiryDateIso || "—",
+      render: (c) => (
+        <span className={`text-xs tabular-nums ${effectiveCertStatus(c) === "EXPIRED" ? "font-bold text-amber-700 dark:text-warning" : "text-muted-foreground"}`}>
+          {c.expiryDateIso || "No expiry"}
+        </span>
+      ),
+    },
+    {
       key: "status",
       label: isBn ? "অবস্থা" : "Status",
-      accessor: (c) => c.status,
+      accessor: (c) => effectiveCertStatus(c),
       render: (c) => {
         const st = effectiveCertStatus(c);
         return (
@@ -340,7 +350,9 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
       key: "actions",
       label: isBn ? "কার্যক্রম" : "Actions",
       accessor: (c) => c.id,
-      render: (c) => (
+      render: (c) => {
+        const st = effectiveCertStatus(c);
+        return (
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -350,7 +362,7 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
             <Eye className="size-3" />
             {isBn ? "দেখুন" : "View"}
           </button>
-          {c.status === "VALID" && canIssue && (
+          {st === "VALID" && canIssue && (
             <>
               <button
                 type="button"
@@ -378,7 +390,8 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
             </>
           )}
         </div>
-      ),
+        );
+      },
     },
   ];
 
@@ -896,11 +909,11 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
 
             <div className="flex flex-wrap items-end justify-between gap-4 pt-6 border-t border-border">
               <div className="flex items-center gap-3">
-                <QrCodeDisplay value={viewCert.certificateNo} size={88} />
+                <QrCodeDisplay value={`${window.location.origin}/portal/verify?cert=${encodeURIComponent(viewCert.certificateNo)}`} size={88} />
                 <div className="text-[11px] text-muted-foreground max-w-[180px]">
                   Scan to verify authenticity on the Citizen Services Portal.
                   Status:{" "}
-                  <strong className="text-foreground">{viewCert.status}</strong>
+                  <strong className="text-foreground">{effStatus}</strong>
                 </div>
               </div>
               <div className="text-right text-xs">
