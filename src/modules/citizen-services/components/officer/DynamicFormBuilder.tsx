@@ -56,6 +56,7 @@ interface DynamicFormBuilderProps {
   readOnly?: boolean;
   onChange: (nextFields: DynamicFieldDef[]) => void;
   onLayoutChange?: (nextLayout: FormPaperLayout) => void;
+  onChecklistChange?: (nextChecklist: DocChecklistItem[]) => void;
 }
 
 const PALETTE: Array<{
@@ -89,6 +90,7 @@ const SPAN_OPTIONS: Array<{ span: 3 | 4 | 6 | 12; label: string }> = [
 
 type SelectionTarget =
   | { kind: "HEADER" }
+  | { kind: "DOCUMENTS" }
   | { kind: "FOOTER" }
   | { kind: "FIELD"; id: string };
 
@@ -104,6 +106,7 @@ export function DynamicFormBuilder({
   readOnly = false,
   onChange,
   onLayoutChange,
+  onChecklistChange,
 }: DynamicFormBuilderProps) {
   const isBn = language === "bn";
   const paper: FormPaperLayout = { ...DEFAULT_FORM_LAYOUT, ...(layout || {}) };
@@ -112,6 +115,8 @@ export function DynamicFormBuilder({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragPaletteType, setDragPaletteType] = useState<DynamicFieldDef["type"] | null>(null);
   const [newOptionText, setNewOptionText] = useState("");
+  const [newDocEn, setNewDocEn] = useState("");
+  const [newDocReq, setNewDocReq] = useState(true);
 
   const selectedField =
     selection.kind === "FIELD"
@@ -294,6 +299,7 @@ export function DynamicFormBuilder({
           {(
             [
               ["HEADER", "Header & Logo"],
+              ["DOCUMENTS", "Documents Table"],
               ["FOOTER", "Footer & Signature"],
             ] as const
           ).map(([k, lbl]) => (
@@ -558,11 +564,22 @@ export function DynamicFormBuilder({
             )}
           </div>
 
-          {/* SECTION 3: Documents Checklist Table (Toggleable) */}
+          {/* SECTION 3: CLICKABLE Documents Checklist Table (Toggleable & Live-Editable) */}
           {paper.showDocumentsSection && (
-            <div className="border-[1.5px] border-slate-800">
-              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 font-extrabold text-[10.5px] uppercase tracking-wide">
-                {isBn ? "৩. সংযুক্ত প্রয়োজনীয় কাগজপত্র" : "3. Required Documents Checklist"}
+            <div
+              onClick={() => setSelection({ kind: "DOCUMENTS" })}
+              className={`border-[1.5px] transition-all cursor-pointer ${
+                selection.kind === "DOCUMENTS"
+                  ? "border-primary ring-2 ring-primary/20"
+                  : "border-slate-800 hover:border-primary/60"
+              }`}
+              title="Click to add, toggle required, or remove documents"
+            >
+              <div className="border-b-[1.5px] border-slate-800 bg-slate-100 px-3 py-1 flex items-center justify-between font-extrabold text-[10.5px] uppercase tracking-wide">
+                <span>{isBn ? "৩. সংযুক্ত প্রয়োজনীয় কাগজপত্র" : "3. Required Documents Checklist"}</span>
+                <span className="text-[9.5px] font-semibold text-primary normal-case print:hidden">
+                  Click to edit ({checklist.length})
+                </span>
               </div>
               <table className="w-full border-collapse text-[10px]">
                 <thead>
@@ -633,10 +650,107 @@ export function DynamicFormBuilder({
         <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary border-b border-border pb-2">
           {selection.kind === "HEADER"
             ? "Header & Paper Settings"
-            : selection.kind === "FOOTER"
-              ? "Footer & Signature Settings"
-              : "Field Properties"}
+            : selection.kind === "DOCUMENTS"
+              ? "Documents Checklist Editor"
+              : selection.kind === "FOOTER"
+                ? "Footer & Signature Settings"
+                : "Field Properties"}
         </div>
+
+        {selection.kind === "DOCUMENTS" && (
+          <div className="space-y-3 text-xs animate-in fade-in duration-150">
+            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+              {checklist.length === 0 ? (
+                <div className="text-muted-foreground italic py-3 text-center">No documents yet.</div>
+              ) : (
+                checklist.map((doc, idx) => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground truncate">
+                        {idx + 1}. {isBn ? doc.nameBn : doc.nameEn}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={readOnly || !onChecklistChange}
+                        onClick={() =>
+                          onChecklistChange?.(
+                            checklist.map((d) =>
+                              d.id === doc.id ? { ...d, required: !d.required } : d,
+                            ),
+                          )
+                        }
+                        className={`text-[10px] font-bold cursor-pointer ${
+                          doc.required ? "text-destructive" : "text-muted-foreground"
+                        }`}
+                      >
+                        {doc.required ? "Required (click to toggle)" : "Optional (click to toggle)"}
+                      </button>
+                    </div>
+                    {!readOnly && onChecklistChange && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChecklistChange(checklist.filter((d) => d.id !== doc.id));
+                          toast.success(`Removed "${doc.nameEn}".`);
+                        }}
+                        className="text-destructive hover:bg-destructive/10 p-1 rounded cursor-pointer shrink-0"
+                        aria-label="Remove document"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            {!readOnly && onChecklistChange && (
+              <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2">
+                <FormInput
+                  label="Add New Document"
+                  value={newDocEn}
+                  onChange={(e) => setNewDocEn(e.target.value)}
+                  placeholder="e.g. Fire Safety Clearance"
+                />
+                <label className="flex items-center gap-2 text-[11px] font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newDocReq}
+                    onChange={(e) => setNewDocReq(e.target.checked)}
+                    className="size-3.5 accent-primary"
+                  />
+                  <span>Mandatory document</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newDocEn.trim()) return;
+                    const name = newDocEn.trim();
+                    onChecklistChange([
+                      ...checklist,
+                      {
+                        id: `doc-${Date.now()}`,
+                        nameEn: name,
+                        nameBn: name,
+                        required: newDocReq,
+                        allowedTypes: "PDF/JPG/PNG ≤ 2MB",
+                        maxSizeMb: 2,
+                      },
+                    ]);
+                    setNewDocEn("");
+                    toast.success(`Added "${name}" to checklist.`);
+                  }}
+                  className="w-full h-8 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Plus className="size-3.5" />
+                  Add Document Row
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {selection.kind === "HEADER" && (
           <div className="space-y-3 text-xs animate-in fade-in duration-150">

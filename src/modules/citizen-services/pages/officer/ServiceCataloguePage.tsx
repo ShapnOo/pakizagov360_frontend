@@ -467,6 +467,14 @@ export function ServiceCataloguePage({ mode, onNavigate }: ServiceCataloguePageP
                   ),
                 }))
               }
+              onChecklistChange={(nextChecklist) =>
+                updateCspDb((curr) => ({
+                  ...curr,
+                  services: curr.services.map((s) =>
+                    s.id === selectedService.id ? { ...s, documentChecklist: nextChecklist } : s,
+                  ),
+                }))
+              }
             />
           )}
         </div>
