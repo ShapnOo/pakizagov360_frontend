@@ -35,13 +35,19 @@ export interface DynamicFieldDef {
   key: string;
   labelEn: string;
   labelBn: string;
-  type: "text" | "number" | "date" | "select" | "textarea" | "checkbox";
+  type: "text" | "number" | "date" | "select" | "textarea" | "checkbox" | "digit_boxes" | "table";
   required: boolean;
   placeholderEn?: string;
   placeholderBn?: string;
   options?: { value: string; labelEn: string; labelBn: string }[];
   section?: string;
   colSpan?: 3 | 4 | 6 | 12;
+  /** Render individual BD Govt character/digit boxes (e.g. NID 17, Date 8) */
+  inputStyle?: "dotted" | "boxes";
+  boxCount?: number;
+  /** Repeating table config when type === "table" */
+  tableColumns?: Array<{ id: string; labelEn: string; labelBn: string }>;
+  tableRows?: number;
 }
 
 export interface FormPaperLayout {
@@ -79,6 +85,30 @@ export interface FormPaperLayout {
   footerNoteEn?: string;
   footerNoteBn?: string;
   watermarkText?: string;
+  // Official BD Govt Letter/NOC additions
+  websiteUrl?: string;
+  numberFormat?: "en" | "bn";
+  showMemoBar?: boolean;
+  memoLabelEn?: string;
+  memoLabelBn?: string;
+  memoDefaultValue?: string;
+  showSubjectLine?: boolean;
+  subjectTextEn?: string;
+  subjectTextBn?: string;
+  showIntroParagraph?: boolean;
+  introParagraphEn?: string;
+  introParagraphBn?: string;
+  clauses?: Array<{ id: string; textEn: string; textBn: string }>;
+  showSealBox?: boolean;
+  sealLabelEn?: string;
+  sealLabelBn?: string;
+  showOfficerSignBlock?: boolean;
+  officerSignFields?: Array<{ id: string; labelEn: string; labelBn: string }>;
+  showRecipientBlock?: boolean;
+  recipientTitleEn?: string;
+  recipientTitleBn?: string;
+  recipientTextEn?: string;
+  recipientTextBn?: string;
 }
 
 export interface DocChecklistItem {
