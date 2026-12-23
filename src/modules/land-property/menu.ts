@@ -25,6 +25,11 @@ const ALL_ROLES: EOfficeRole[] = [
   "SO",
   "AUTH",
   "AUD",
+  "RK",
+  "SURV",
+  "LEGAL",
+  "FIN",
+  "FIELD",
 ];
 
 const WRITE_ROLES: EOfficeRole[] = [
@@ -34,6 +39,11 @@ const WRITE_ROLES: EOfficeRole[] = [
   "DA",
   "SO",
   "AUTH",
+  "RK",
+  "SURV",
+  "LEGAL",
+  "FIN",
+  "FIELD",
 ];
 
 const ADMIN_AUDIT_ROLES: EOfficeRole[] = [
@@ -41,6 +51,8 @@ const ADMIN_AUDIT_ROLES: EOfficeRole[] = [
   "ADMIN",
   "AUTH",
   "AUD",
+  "LEGAL",
+  "FIN",
 ];
 
 /**
