@@ -715,14 +715,43 @@ export function PublicCitizenPortal({
                   }))}
               />
             </div>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Printer className="size-3.5" />
-              {isBn ? "খালি ফর্ম প্রিন্ট" : "Print Form"}
-            </button>
+            <div className="inline-flex items-center gap-2">
+              {typeof window !== "undefined" && localStorage.getItem(`csp_draft_${applyService.id}`) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      const raw = localStorage.getItem(`csp_draft_${applyService.id}`);
+                      if (!raw) return;
+                      const parsed = JSON.parse(raw) as {
+                        values?: Record<string, string | number | boolean>;
+                        purpose?: string;
+                        deliveryMethod?: ServiceApplication["deliveryMethod"];
+                        signature?: string;
+                      };
+                      if (parsed.values) setFormValues(parsed.values);
+                      if (parsed.purpose) setPurpose(parsed.purpose);
+                      if (parsed.deliveryMethod) setDeliveryMethod(parsed.deliveryMethod);
+                      if (parsed.signature) setApplySignature(parsed.signature);
+                      toast.success(isBn ? "সংরক্ষিত খসড়া লোড হয়েছে!" : "Saved draft resumed!");
+                    } catch {
+                      toast.error("Could not load saved draft.");
+                    }
+                  }}
+                  className="h-9 px-3.5 rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold cursor-pointer"
+                >
+                  {isBn ? "খসড়া পুনরুদ্ধার" : "Resume Draft"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" />
+                {isBn ? "খালি ফর্ম প্রিন্ট" : "Print Form"}
+              </button>
+            </div>
           </div>
 
           <GovernmentPaperForm
@@ -1021,7 +1050,7 @@ export function PublicCitizenPortal({
                     </div>
                   )}
                 </div>
-                <QrCodeDisplay value={verifyResult.certificateNo} size={84} />
+                <QrCodeDisplay value={`${window.location.origin}/portal/verify?cert=${encodeURIComponent(verifyResult.certificateNo)}`} size={84} />
               </div>
             );
           })()}
@@ -1783,7 +1812,7 @@ export function PublicCitizenPortal({
                 <div>SLA Due: <strong>{ackApp.slaDueDate}</strong></div>
                 <div>Applicant: <strong>{ackApp.applicantName}</strong></div>
               </div>
-              <QrCodeDisplay value={ackApp.trackingNo} size={80} />
+              <QrCodeDisplay value={`${window.location.origin}/portal/track?trk=${encodeURIComponent(ackApp.trackingNo)}`} size={80} />
             </div>
             <PrintMetaFooter classification="CITIZEN RECEIPT" />
           </div>
@@ -1922,7 +1951,7 @@ export function PublicCitizenPortal({
                     Paid Date: {receiptTarget.paidAt || new Date().toISOString().slice(0, 10)} • Method: {receiptTarget.method} • Ref: {receiptTarget.transactionRef}
                   </div>
                 </div>
-                <QrCodeDisplay value={receiptTarget.trackingNo} size={76} />
+                <QrCodeDisplay value={`${window.location.origin}/portal/track?trk=${encodeURIComponent(receiptTarget.trackingNo)}`} size={76} />
               </div>
 
               <div className="rounded-lg border border-border p-3 space-y-1.5">
@@ -2271,7 +2300,7 @@ export function PublicCitizenPortal({
                 </div>
               )}
               <div className="flex flex-wrap items-end justify-between gap-4 pt-4 border-t border-border">
-                <QrCodeDisplay value={viewCert.certificateNo} size={84} />
+                <QrCodeDisplay value={`${window.location.origin}/portal/verify?cert=${encodeURIComponent(viewCert.certificateNo)}`} size={84} />
                 <div className="text-right">
                   <div className="font-extrabold">{viewCert.signatoryName}</div>
                   <div className="text-muted-foreground">{viewCert.signatoryDesignation}</div>
