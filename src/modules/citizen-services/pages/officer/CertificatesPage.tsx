@@ -496,19 +496,21 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
             </div>
           )}
 
-          {verifyResult && verifyResult !== "NOT_FOUND" && (
+          {verifyResult && verifyResult !== "NOT_FOUND" && (() => {
+            const verifySt = effectiveCertStatus(verifyResult);
+            return (
             <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${CERT_STATUS_BADGE[verifyResult.status]}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${CERT_STATUS_BADGE[verifySt]}`}
                   >
-                    {verifyResult.status === "VALID" ? (
+                    {verifySt === "VALID" ? (
                       <CheckCircle2 className="size-3.5" />
                     ) : (
                       <ShieldX className="size-3.5" />
                     )}
-                    {verifyResult.status}
+                    {verifySt}
                   </span>
                   <h3 className="text-base font-extrabold text-foreground pt-1">
                     {isBn
@@ -520,7 +522,7 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
                     {verifyResult.trackingNo}
                   </div>
                 </div>
-                <QrCodeDisplay value={verifyResult.certificateNo} size={84} />
+                <QrCodeDisplay value={`${window.location.origin}/portal/verify?cert=${encodeURIComponent(verifyResult.certificateNo)}`} size={84} />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-border">
@@ -538,6 +540,12 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
                   {verifyResult.issueDateBangla})
                 </div>
                 <div>
+                  <span className="text-muted-foreground">Expiry Date: </span>
+                  <strong className={verifySt === "EXPIRED" ? "text-amber-700 dark:text-warning" : ""}>
+                    {verifyResult.expiryDateIso || "No expiry"}
+                  </strong>
+                </div>
+                <div>
                   <span className="text-muted-foreground">Signatory: </span>
                   <strong>{verifyResult.signatoryName}</strong> (
                   {verifyResult.signatoryDesignation})
@@ -549,7 +557,8 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
@@ -792,14 +801,20 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
         size="lg"
         footer={
           <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Printer className="size-3.5" />
-              Print Certificate
-            </button>
+            {viewCert && effectiveCertStatus(viewCert) === "VALID" ? (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" />
+                Print Certificate
+              </button>
+            ) : viewCert ? (
+              <span className="px-3 py-1.5 rounded-lg bg-destructive/10 text-destructive text-[11px] font-bold">
+                Print disabled ({effectiveCertStatus(viewCert)})
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => setViewCert(null)}
