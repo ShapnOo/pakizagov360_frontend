@@ -313,6 +313,8 @@ export interface PaymentRecord {
   payerMobile?: string;
   status: PaymentStatus;
   paidAt?: string;
+  feeHead?: string;
+  dueDate?: string;
   refundReason?: string;
   reconciled?: boolean;
 }
@@ -370,10 +372,14 @@ export interface ServiceApplication {
   rejectionReasonCode?: string;
   rejectionReasonText?: string;
   approvalConditions?: string;
+  approvalDecisionType?: "STANDARD" | "CONDITIONAL";
+  approvalValidityFrom?: string;
+  approvalValidityTo?: string;
   approvedByPostId?: string;
   feedback?: CitizenFeedback;
   isParked?: boolean;
   parkReason?: string;
+  parkFollowUpDate?: string;
   history: CspMovementLog[];
 }
 
