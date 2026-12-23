@@ -8,13 +8,14 @@ import {
   type DataTableColumn,
 } from "@/components/shared/data-table/DataTable";
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
+import { FormSelect } from "@/components/shared/form/FormSelect";
 import { useCspDb } from "../../hooks/useCspDb";
 import { CSP_STATUS_META } from "../../constants/cspConstants";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
 import { MaskedValue } from "../../components/shared/MaskedValue";
 import { maskNid } from "../../utils/maskPii";
 import { ApplicationViewModal } from "../../components/officer/ApplicationViewModal";
-import { assignApplicationOfficer } from "../../services/cspService";
+import { assignApplicationOfficer, bulkAssignApplications } from "../../services/cspService";
 import type { ServiceApplication } from "../../types/cspTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -70,6 +71,8 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
   const [viewing, setViewing] = useState<ServiceApplication | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<"MY_DESK" | "FULL_OFFICE">("FULL_OFFICE");
+  const [bulkPostId, setBulkPostId] = useState("post-so-1");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const isDeskQueue = mode.startsWith("DESK_");
 
   const baseRows = useMemo(() => {
@@ -272,6 +275,57 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
         ]}
       />
 
+      {activeRole !== "AUD" && rows.length > 0 && (
+        <div className="rounded-xl bg-card border border-border/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-2xs">
+          <div className="font-semibold text-muted-foreground">
+            {isBn ? "বাল্ক অ্যাসাইন:" : "Bulk Assign:"}{" "}
+            <strong className="text-foreground">{selectedIds.length || rows.length}</strong>{" "}
+            {selectedIds.length > 0
+              ? isBn ? "টি নির্বাচিত" : "selected"
+              : isBn ? "টি তালিকাভুক্ত সক্রিয় আবেদন" : "filtered active application(s)"}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-52">
+              <FormSelect
+                label=""
+                value={bulkPostId}
+                onChange={(e) => setBulkPostId(e.target.value)}
+                options={[
+                  { value: "post-da-1", label: "Tahmid Afsar (DA)" },
+                  { value: "post-so-1", label: "Sadia Afrin (SO)" },
+                  { value: "post-js", label: "Dr. Farhana Rahman (JS)" },
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const targetIds = selectedIds.length > 0 ? selectedIds : rows.map((r) => r.id);
+                const officerName =
+                  bulkPostId === "post-da-1"
+                    ? "Tahmid Afsar"
+                    : bulkPostId === "post-so-1"
+                      ? "Sadia Afrin"
+                      : "Dr. Farhana Rahman";
+                const res = bulkAssignApplications({
+                  applicationIds: targetIds,
+                  officerPostId: bulkPostId,
+                  officerName,
+                  actorName: profile.nameEn,
+                  actorRole: activeRole,
+                });
+                toast.success(
+                  `Bulk-assigned ${res.assignedCount} application(s)${res.skippedCount ? ` (${res.skippedCount} terminal skipped)` : ""}.`,
+                );
+                setSelectedIds([]);
+              }}
+              className="h-9 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Assign to Officer
+            </button>
+          </div>
+        </div>
+      )}
       <DataTable
         columns={columns}
         data={rows}
