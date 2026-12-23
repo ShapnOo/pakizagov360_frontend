@@ -77,8 +77,17 @@ export function App() {
 
   const [stage, setStage] = useState<AuthStage>(() => {
     if (typeof window !== "undefined") {
+      const path = window.location.pathname;
       const saved = sessionStorage.getItem("gov360_stage");
-      if (saved === "modules" || saved === "workspace") return saved;
+      const isModulePath =
+        path.startsWith("/e-office") || path.startsWith("/citizen-services");
+      if (saved === "modules" || saved === "workspace") {
+        // Reloading at root "/" (no path) always shows Module Selection page
+        if (!isModulePath && (path === "/" || path === "" || path === "/modules")) {
+          return "modules";
+        }
+        return saved;
+      }
     }
     return "login";
   });
@@ -102,18 +111,30 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setCurrentPath(window.location.pathname || "/e-office/dashboard");
+      const p = window.location.pathname || "/";
+      if (p === "/" || p === "/modules") {
+        setStage((s) => (s === "login" ? "login" : "modules"));
+      } else if (p.startsWith("/e-office") || p.startsWith("/citizen-services")) {
+        setStage("workspace");
+      }
+      setCurrentPath(p === "/" ? "/e-office/dashboard" : p);
     };
     window.addEventListener("popstate", onPopState);
-  return () => window.removeEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const handleNavigate = (to: string) => {
     if (to === "/login") {
+      if (window.location.pathname !== "/") {
+        window.history.pushState({}, "", "/");
+      }
       setStage("login");
       return;
     }
     if (to === "/modules") {
+      if (window.location.pathname !== "/") {
+        window.history.pushState({}, "", "/");
+      }
       setStage("modules");
       return;
     }
