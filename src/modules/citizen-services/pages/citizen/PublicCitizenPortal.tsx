@@ -1420,18 +1420,102 @@ export function PublicCitizenPortal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><strong>NID:</strong> <MaskedValue value={activeCitizen.nidNumber} kind="NID" canReveal /></div>
               <div><strong>Mobile:</strong> <MaskedValue value={activeCitizen.mobile} kind="PHONE" canReveal /></div>
+              <div><strong>Email:</strong> <MaskedValue value={activeCitizen.email} kind="EMAIL" canReveal /></div>
               <div><strong>DOB:</strong> {activeCitizen.dob}</div>
-              <div><strong>Location:</strong> {activeCitizen.address}</div>
+              <div className="sm:col-span-2"><strong>Location:</strong> {activeCitizen.address}</div>
             </div>
           </div>
-          <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs space-y-2 text-xs">
-            <div className="font-extrabold">Document Vault ({activeCitizen.vaultDocuments.length})</div>
-            {activeCitizen.vaultDocuments.map((d) => (
-              <div key={d.id} className="py-2 border-b last:border-0 border-border flex justify-between">
-                <span className="font-semibold">{d.label}</span>
-                <span className="text-muted-foreground">{d.fileName}</span>
+          <div className="rounded-xl bg-card border border-border/80 p-5 shadow-xs space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-extrabold">
+                {isBn ? "ডকুমেন্ট ভল্ট" : "Document Vault"} ({activeCitizen.vaultDocuments.length})
               </div>
-            ))}
+              <label className="h-7 px-3 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                <span>+ {isBn ? "ফাইল যোগ করুন" : "Add Document"}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 3 * 1024 * 1024) {
+                      toast.error("File must be 3 MB or smaller.");
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const url = typeof reader.result === "string" ? reader.result : "";
+                      updateCspDb((curr) => ({
+                        ...curr,
+                        citizens: curr.citizens.map((c) =>
+                          c.id === activeCitizen.id
+                            ? {
+                                ...c,
+                                vaultDocuments: [
+                                  {
+                                    id: `vd-${Date.now()}`,
+                                    label: file.name.replace(/\.[^.]+$/, ""),
+                                    fileName: file.name,
+                                    mimeType: file.type,
+                                    sizeBytes: file.size,
+                                    url,
+                                    uploadedAt: new Date().toISOString().slice(0, 10),
+                                  },
+                                  ...c.vaultDocuments,
+                                ],
+                              }
+                            : c,
+                        ),
+                      }));
+                      toast.success(`Added "${file.name}" to Vault.`);
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            {activeCitizen.vaultDocuments.length === 0 ? (
+              <p className="text-muted-foreground italic">No saved documents yet.</p>
+            ) : (
+              activeCitizen.vaultDocuments.map((d) => (
+                <div key={d.id} className="py-2 border-b last:border-0 border-border flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-foreground">{d.label}</div>
+                    <div className="text-[10.5px] text-muted-foreground">{d.fileName} • {Math.round(d.sizeBytes / 1024)} KB</div>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5">
+                    {d.url.startsWith("data:") && (
+                      <a
+                        href={d.url}
+                        download={d.fileName}
+                        className="h-6 px-2 rounded border border-border bg-background hover:bg-muted text-[10.5px] font-bold inline-flex items-center"
+                      >
+                        Download
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateCspDb((curr) => ({
+                          ...curr,
+                          citizens: curr.citizens.map((c) =>
+                            c.id === activeCitizen.id
+                              ? { ...c, vaultDocuments: c.vaultDocuments.filter((x) => x.id !== d.id) }
+                              : c,
+                          ),
+                        }));
+                        toast.success(`Removed "${d.label}" from Vault.`);
+                      }}
+                      className="h-6 px-2 rounded border border-destructive/30 text-destructive hover:bg-destructive/10 text-[10.5px] font-bold cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
