@@ -9,8 +9,10 @@ import {
   HelpCircle,
   Home,
   LayoutGrid,
+  Menu,
   PhoneCall,
   User,
+  X,
 } from "lucide-react";
 import { useAppStore } from "@/stores/useAppStore";
 
@@ -45,6 +47,7 @@ export function CitizenPortalShell({
   const isBn = (portalLang ?? language) === "bn";
   const handleToggleLang = onTogglePortalLang ?? toggleLanguage;
   const [a11yOpen, setA11yOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [fontScale, setFontScale] = useState<number>(100);
   const [highContrast, setHighContrast] = useState(false);
 
@@ -199,12 +202,62 @@ export function CitizenPortalShell({
         </div>
       </footer>
 
-      {/* Mobile Bottom 5-Icon Navigation Bar */}
+      {/* Mobile Bottom 5-Icon Navigation Bar + More Drawer */}
+      {mobileMoreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/40 flex items-end"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-2xl bg-card border-t border-border p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-extrabold text-foreground">
+                {isBn ? "আরও মেনু" : "More Links"}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="p-1 rounded-lg hover:bg-muted cursor-pointer"
+                aria-label="Close menu"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_LINKS.slice(4).map((item) => {
+                const Icon = item.icon;
+                const active = currentPath === item.to;
+                return (
+                  <button
+                    key={item.to}
+                    type="button"
+                    onClick={() => {
+                      onNavigate(item.to);
+                      setMobileMoreOpen(false);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                      active
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-background text-foreground"
+                    }`}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="truncate">{isBn ? item.bn : item.en}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       <nav
         aria-label="Mobile citizen navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-card border-t border-border grid grid-cols-5"
       >
-        {NAV_LINKS.slice(0, 5).map((item) => {
+        {NAV_LINKS.slice(0, 4).map((item) => {
           const Icon = item.icon;
           const active = currentPath === item.to;
           return (
@@ -221,6 +274,18 @@ export function CitizenPortalShell({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+            NAV_LINKS.slice(4).some((l) => l.to === currentPath)
+              ? "text-primary"
+              : "text-muted-foreground"
+          }`}
+        >
+          <Menu className="size-4" />
+          <span>{isBn ? "আরও" : "More"}</span>
+        </button>
       </nav>
     </div>
   );
