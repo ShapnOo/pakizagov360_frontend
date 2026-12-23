@@ -22,6 +22,11 @@ const ROLE_GROUPS: Array<{
     titleBn: "ভূমি ও সম্পত্তি",
     roles: ["RK", "SURV", "LEGAL", "FIN", "FIELD"],
   },
+  {
+    titleEn: "Licensing & Permit",
+    titleBn: "লাইসেন্স ও পারমিট",
+    roles: ["LO", "VER"],
+  },
 ];
 
 export function RoleSwitcher() {
