@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -17,6 +17,8 @@ import { CSP_STATUS_META } from "../../constants/cspConstants";
 import { workingDaysRemaining } from "../../utils/slaWorkingDays";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
 import { MaskedValue } from "../../components/shared/MaskedValue";
+import { ApplicationViewModal } from "../../components/officer/ApplicationViewModal";
+import type { ServiceApplication } from "../../types/cspTypes";
 import { useAppStore } from "@/stores/useAppStore";
 
 interface OfficerDashboardPageProps {
@@ -27,6 +29,7 @@ export function OfficerDashboardPage({ onNavigate }: OfficerDashboardPageProps) 
   const { language } = useAppStore();
   const isBn = language === "bn";
   const { db } = useCspDb();
+  const [selectedApp, setSelectedApp] = useState<ServiceApplication | null>(null);
 
   const stats = useMemo(() => {
     const total = db.applications.length;
@@ -35,7 +38,7 @@ export function OfficerDashboardPage({ onNavigate }: OfficerDashboardPageProps) 
     const overdue = db.applications.filter(
       (a) => !closedStatuses.has(a.status) && !a.slaPaused && workingDaysRemaining(a.slaDueDate) < 0,
     ).length;
-    const issued = db.certificates.length;
+    const issued = db.certificates.filter((c) => c.status === "VALID").length;
     const feeCollected = db.payments
       .filter((p) => p.status === "PAID")
       .reduce((sum, p) => sum + p.totalAmount, 0);
@@ -48,9 +51,8 @@ export function OfficerDashboardPage({ onNavigate }: OfficerDashboardPageProps) 
     for (const app of db.applications) {
       counts[app.status] = (counts[app.status] || 0) + 1;
     }
-    const palette = ["#1d4ed8", "#0b6e4f", "#f59e0b", "#7c3aed", "#0284c7", "#e11d48"];
+    const palette = ["#1d4ed8", "#0b6e4f", "#f59e0b", "#7c3aed", "#0284c7", "#e11d48", "#0d9488", "#6366f1"];
     return Object.entries(counts)
-      .slice(0, 6)
       .map(([status, value], idx) => ({
         name:
           CSP_STATUS_META[status as keyof typeof CSP_STATUS_META]?.[
@@ -204,7 +206,7 @@ export function OfficerDashboardPage({ onNavigate }: OfficerDashboardPageProps) 
                 return (
                   <tr
                     key={app.id}
-                    onClick={() => onNavigate("/citizen-services/applications/all")}
+                    onClick={() => setSelectedApp(app)}
                     className="hover:bg-muted/40 cursor-pointer"
                   >
                     <td className="px-4 py-2.5 font-extrabold text-primary tabular-nums">
@@ -231,6 +233,11 @@ export function OfficerDashboardPage({ onNavigate }: OfficerDashboardPageProps) 
           </table>
         </div>
       </div>
+
+      <ApplicationViewModal
+        application={selectedApp}
+        onClose={() => setSelectedApp(null)}
+      />
     </div>
   );
 }
