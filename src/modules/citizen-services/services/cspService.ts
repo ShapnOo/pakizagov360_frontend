@@ -189,16 +189,29 @@ export function transitionApplication(params: {
     };
   }
   if (params.toStatus === "APPROVED") {
-    const unpaidUpfront = db.payments.some(
-      (p) =>
-        p.applicationId === target.id &&
-        p.stage === "APPLICATION_FEE" &&
-        p.status === "PENDING",
-    );
-    if (unpaidUpfront) {
+    if (service?.inspectionRequired && !target.inspectionReport) {
       return {
         ok: false,
-        error: "Cannot approve while application fee payment is still pending.",
+        error: "Field inspection report is required before approval.",
+      };
+    }
+    const unpaidAny = db.payments.some(
+      (p) => p.applicationId === target.id && p.status === "PENDING",
+    );
+    if (unpaidAny) {
+      return {
+        ok: false,
+        error: "Cannot approve while fee or Demand Note payment is still pending.",
+      };
+    }
+    if (
+      params.actorPostId &&
+      target.assignedOfficerPostId &&
+      params.actorPostId === target.assignedOfficerPostId
+    ) {
+      return {
+        ok: false,
+        error: "Self-approval is blocked: the verifying officer cannot approve the same application.",
       };
     }
   }
@@ -295,6 +308,13 @@ export function issueDemandNote(params: {
   if (!app) return { ok: false, error: "Application not found." };
   if (isTerminalStatus(app.status)) {
     return { ok: false, error: `Cannot issue a Demand Note on a ${app.status} application.` };
+  }
+  // Prevent Demand Bypass: must complete verification/inspection first
+  if (!["UNDER_VERIFICATION", "INSPECTION_DONE", "AWAITING_APPROVAL"].includes(app.status)) {
+    return {
+      ok: false,
+      error: "Demand Note can only be issued after verification or field inspection.",
+    };
   }
   const hasPendingDn = db.payments.some(
     (p) => p.applicationId === app.id && p.stage === "DEMAND_NOTE" && p.status === "PENDING",
@@ -394,6 +414,14 @@ export function recordMockPayment(params: {
   ) {
     return { ok: false, error: "Duplicate transaction reference detected." };
   }
+  if (
+    params.challanNo &&
+    db.payments.some(
+      (p) => p.id !== pay.id && p.challanNo === params.challanNo?.trim(),
+    )
+  ) {
+    return { ok: false, error: "Duplicate A-Challan number detected." };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -406,8 +434,8 @@ export function recordMockPayment(params: {
                 ...p,
                 status: "PAID",
                 method: params.method,
-                transactionRef: params.transactionRef || `TXN-${Date.now().toString().slice(-6)}`,
-                challanNo: params.challanNo,
+                transactionRef: params.transactionRef?.trim() || `TXN-${Date.now().toString().slice(-6)}`,
+                challanNo: params.challanNo?.trim() || undefined,
                 payerMobile: params.payerMobile,
                 paidAt: now.slice(0, 10),
               }
@@ -415,11 +443,15 @@ export function recordMockPayment(params: {
         ),
         applications: curr.applications.map((a) => {
           if (a.id !== pay.applicationId) return a;
+          const srv = curr.services.find((s) => s.id === a.serviceId);
+          const readyForApproval = !srv?.inspectionRequired || Boolean(a.inspectionReport);
           const nextStatus: ApplicationStatus =
             a.status === "PAYMENT_PENDING"
               ? "SUBMITTED"
               : a.status === "DEMAND_NOTE_ISSUED"
-                ? "AWAITING_APPROVAL"
+                ? readyForApproval
+                  ? "AWAITING_APPROVAL"
+                  : "UNDER_VERIFICATION"
                 : a.status;
           return {
             ...a,
@@ -576,6 +608,7 @@ export function revokeCspCertificate(params: {
   const cert = db.certificates.find((c) => c.id === params.certificateId);
   if (!cert) return { ok: false, error: "Certificate not found." };
 
+  const now = new Date().toISOString();
   updateCspDb((curr) =>
     appendCspAuditLog(
       {
@@ -585,6 +618,37 @@ export function revokeCspCertificate(params: {
             ? { ...c, status: "REVOKED", revokeReason: params.reason.trim() }
             : c,
         ),
+        applications: curr.applications.map((a) =>
+          a.id === cert.applicationId
+            ? {
+                ...a,
+                history: [
+                  ...a.history,
+                  {
+                    id: `h-${Date.now()}`,
+                    timestamp: now,
+                    actorName: params.actorName,
+                    actorRole: params.actorRole,
+                    action: "CERTIFICATE_REVOKED",
+                    remark: `Certificate ${cert.certificateNo} revoked: ${params.reason.trim()}`,
+                  },
+                ],
+              }
+            : a,
+        ),
+        commLogs: [
+          {
+            id: `cl-${Date.now()}`,
+            timestamp: now,
+            trackingNo: cert.trackingNo,
+            recipient: curr.applications.find((a) => a.id === cert.applicationId)?.applicantMobile || "CITIZEN",
+            channel: "SMS" as const,
+            event: "CERTIFICATE_REVOKED",
+            messagePreview: `Notice: Certificate ${cert.certificateNo} has been REVOKED. Reason: ${params.reason.trim()}`,
+            status: "SENT" as const,
+          },
+          ...curr.commLogs,
+        ],
       },
       {
         actorName: params.actorName,
@@ -620,6 +684,14 @@ export function reissueCspCertificate(params: {
     db.settings.nextCertificateSerial,
   );
   const issueDateIso = new Date().toISOString().slice(0, 10);
+  const linkedApp = db.applications.find((a) => a.id === oldCert.applicationId);
+  const linkedSrv = linkedApp ? db.services.find((s) => s.id === linkedApp.serviceId) : undefined;
+  let newExpiryIso = oldCert.expiryDateIso;
+  if (linkedSrv?.validityMonths) {
+    const exp = new Date(`${issueDateIso}T00:00:00`);
+    exp.setMonth(exp.getMonth() + linkedSrv.validityMonths);
+    newExpiryIso = `${exp.getFullYear()}-${String(exp.getMonth() + 1).padStart(2, "0")}-${String(exp.getDate()).padStart(2, "0")}`;
+  }
   const newCert: IssuedCertificate = {
     ...oldCert,
     id: `csp-cert-${Date.now()}`,
@@ -627,6 +699,7 @@ export function reissueCspCertificate(params: {
     holderName: params.correctedHolderName.trim() || oldCert.holderName,
     issueDateIso,
     issueDateBangla: toBanglaDate(issueDateIso),
+    expiryDateIso: newExpiryIso,
     signatoryPostId: params.signatoryPostId,
     signatoryName: params.signatoryName,
     signatoryDesignation: params.signatoryDesignation,
@@ -702,7 +775,14 @@ export function replyToQuery(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (app.status !== "QUERY_SENT") {
+    return { ok: false, error: "Replies can only be submitted while a query is open." };
+  }
   const now = new Date().toISOString();
+  const pausedDays = app.slaPausedAt
+    ? Math.max(1, Math.round((Date.now() - new Date(app.slaPausedAt).getTime()) / 86400000))
+    : 0;
+  const nextDueDate = pausedDays > 0 ? addWorkingDays(app.slaDueDate, pausedDays) : app.slaDueDate;
 
   updateCspDb((curr) =>
     appendCspAuditLog(
@@ -740,6 +820,7 @@ export function replyToQuery(params: {
             status: "UNDER_VERIFICATION",
             slaPaused: false,
             slaPausedAt: undefined,
+            slaDueDate: nextDueDate,
             queries: nextQueries,
             documents: nextDocs,
             history: [
@@ -895,6 +976,9 @@ export function submitCitizenAppeal(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (app.status !== "REJECTED") {
+    return { ok: false, error: "Appeals can only be submitted on rejected applications." };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -970,6 +1054,9 @@ export function updateDocumentVerification(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Cannot verify documents on a ${app.status} application.` };
+  }
 
   updateCspDb((curr) =>
     appendCspAuditLog(
@@ -1016,6 +1103,9 @@ export function assignInspector(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Cannot assign inspector on a ${app.status} application.` };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -1156,6 +1246,9 @@ export function assignApplicationOfficer(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Cannot assign officer on a ${app.status} application.` };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -1209,6 +1302,9 @@ export function toggleParkApplication(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Cannot park a ${app.status} application.` };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
@@ -1220,6 +1316,7 @@ export function toggleParkApplication(params: {
             ? {
                 ...a,
                 isParked: params.park,
+                slaPaused: params.park,
                 parkReason: params.park ? params.reason?.trim() : undefined,
                 history: [
                   ...a.history,
@@ -1263,6 +1360,9 @@ export function closeApplication(params: {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
   if (!app) return { ok: false, error: "Application not found." };
+  if (isTerminalStatus(app.status)) {
+    return { ok: false, error: `Application is already ${app.status}.` };
+  }
   const now = new Date().toISOString();
 
   updateCspDb((curr) =>
