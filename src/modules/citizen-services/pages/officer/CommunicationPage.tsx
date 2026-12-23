@@ -20,6 +20,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useCspDb } from "../../hooks/useCspDb";
+import { maskPhone } from "../../utils/maskPii";
 import { appendCspAuditLog, updateCspDb } from "../../services/mockCspDb";
 import type { FaqItem, NoticeItem, SmsEmailLog } from "../../types/cspTypes";
 
@@ -183,8 +184,16 @@ export function CommunicationPage({ mode }: CommunicationPageProps) {
     {
       key: "recipient",
       label: "Recipient",
-      accessor: (l) => l.recipient,
-      render: (l) => <span className="font-semibold text-xs">{l.recipient}</span>,
+      accessor: (l) => (l.recipient.includes("@") ? l.recipient.replace(/^(.).+(@.+)$/, "$1***$2") : /^0\d{9,10}$/.test(l.recipient) ? maskPhone(l.recipient) : l.recipient),
+      render: (l) => (
+        <span className="font-semibold text-xs">
+          {l.recipient.includes("@")
+            ? l.recipient.replace(/^(.).+(@.+)$/, "$1***$2")
+            : /^0\d{9,10}$/.test(l.recipient)
+              ? maskPhone(l.recipient)
+              : l.recipient}
+        </span>
+      ),
     },
     {
       key: "trackingNo",
