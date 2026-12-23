@@ -213,6 +213,25 @@ export function transitionApplication(params: {
         error: "Cannot approve while a document is marked Deficient or Wrong.",
       };
     }
+    if (
+      params.approvalDecisionType === "CONDITIONAL" &&
+      (!params.approvalConditions || params.approvalConditions.trim().length < 5)
+    ) {
+      return {
+        ok: false,
+        error: "Conditions (min 5 chars) are required for a Conditional Approval.",
+      };
+    }
+    if (
+      params.approvalValidityFrom &&
+      params.approvalValidityTo &&
+      params.approvalValidityTo < params.approvalValidityFrom
+    ) {
+      return {
+        ok: false,
+        error: "Validity end date cannot be earlier than start date.",
+      };
+    }
     if (service?.inspectionRequired && !target.inspectionReport) {
       return {
         ok: false,
@@ -441,6 +460,10 @@ export function recordMockPayment(params: {
   if (pay.status === "REFUNDED") {
     return { ok: false, error: "Cannot collect payment on a refunded record." };
   }
+  const linkedPayApp = db.applications.find((a) => a.id === pay.applicationId);
+  if (linkedPayApp && isTerminalStatus(linkedPayApp.status)) {
+    return { ok: false, error: `Cannot collect payment on a ${linkedPayApp.status} application.` };
+  }
   if (
     params.transactionRef &&
     db.payments.some(
@@ -491,6 +514,7 @@ export function recordMockPayment(params: {
           return {
             ...a,
             status: nextStatus,
+            slaPaused: a.status === "DEMAND_NOTE_ISSUED" ? false : a.slaPaused,
             history: [
               ...a.history,
               {
@@ -540,6 +564,7 @@ export function issueCspCertificate(params: {
   signatoryName: string;
   signatoryDesignation: string;
   deliveryMethod: IssuedCertificate["deliveryMethod"];
+  issueDateIso?: string;
 }): { ok: boolean; certificate?: IssuedCertificate; error?: string } {
   const db = getCspDb();
   const app = db.applications.find((a) => a.id === params.applicationId);
@@ -557,7 +582,9 @@ export function issueCspCertificate(params: {
   if (!service) return { ok: false, error: "Service not found." };
 
   const certNo = formatCertificateNo(db.settings.certificatePrefix, db.settings.nextCertificateSerial);
-  const issueDateIso = new Date().toISOString().slice(0, 10);
+  const dtNow = new Date();
+  const localToday = `${dtNow.getFullYear()}-${String(dtNow.getMonth() + 1).padStart(2, "0")}-${String(dtNow.getDate()).padStart(2, "0")}`;
+  const issueDateIso = params.issueDateIso || localToday;
   const cert: IssuedCertificate = {
     id: `csp-cert-${Date.now()}`,
     certificateNo: certNo,
@@ -572,9 +599,9 @@ export function issueCspCertificate(params: {
     issueDateBangla: toBanglaDate(issueDateIso),
     expiryDateIso: service.validityMonths
       ? (() => {
-          const d = new Date(`${issueDateIso}T00:00:00Z`);
-          d.setUTCMonth(d.getUTCMonth() + service.validityMonths);
-          return d.toISOString().slice(0, 10);
+          const d = new Date(`${issueDateIso}T00:00:00`);
+          d.setMonth(d.getMonth() + service.validityMonths);
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         })()
       : undefined,
     signatoryPostId: params.signatoryPostId,
@@ -713,8 +740,8 @@ export function reissueCspCertificate(params: {
   const db = getCspDb();
   const oldCert = db.certificates.find((c) => c.id === params.oldCertificateId);
   if (!oldCert) return { ok: false, error: "Original certificate not found." };
-  if (oldCert.status === "REVOKED") {
-    return { ok: false, error: "Revoked certificates cannot be reissued; submit a new application instead." };
+  if (oldCert.status !== "VALID") {
+    return { ok: false, error: `Only VALID certificates can be corrected/reissued (current status: ${oldCert.status}).` };
   }
 
   const newCertNo = formatCertificateNo(
@@ -722,14 +749,7 @@ export function reissueCspCertificate(params: {
     db.settings.nextCertificateSerial,
   );
   const issueDateIso = new Date().toISOString().slice(0, 10);
-  const linkedApp = db.applications.find((a) => a.id === oldCert.applicationId);
-  const linkedSrv = linkedApp ? db.services.find((s) => s.id === linkedApp.serviceId) : undefined;
-  let newExpiryIso = oldCert.expiryDateIso;
-  if (linkedSrv?.validityMonths) {
-    const exp = new Date(`${issueDateIso}T00:00:00`);
-    exp.setMonth(exp.getMonth() + linkedSrv.validityMonths);
-    newExpiryIso = `${exp.getFullYear()}-${String(exp.getMonth() + 1).padStart(2, "0")}-${String(exp.getDate()).padStart(2, "0")}`;
-  }
+  // Preserve original expiry date on name/typo correction (no free renewal)
   const newCert: IssuedCertificate = {
     ...oldCert,
     id: `csp-cert-${Date.now()}`,
@@ -737,7 +757,7 @@ export function reissueCspCertificate(params: {
     holderName: params.correctedHolderName.trim() || oldCert.holderName,
     issueDateIso,
     issueDateBangla: toBanglaDate(issueDateIso),
-    expiryDateIso: newExpiryIso,
+    expiryDateIso: oldCert.expiryDateIso,
     signatoryPostId: params.signatoryPostId,
     signatoryName: params.signatoryName,
     signatoryDesignation: params.signatoryDesignation,
@@ -1149,6 +1169,9 @@ export function assignInspector(params: {
   if (!app) return { ok: false, error: "Application not found." };
   if (isTerminalStatus(app.status)) {
     return { ok: false, error: `Cannot assign inspector on a ${app.status} application.` };
+  }
+  if (!["UNDER_VERIFICATION", "INSPECTION_PENDING"].includes(app.status)) {
+    return { ok: false, error: "Inspector can only be assigned during verification stage." };
   }
   const now = new Date().toISOString();
 
