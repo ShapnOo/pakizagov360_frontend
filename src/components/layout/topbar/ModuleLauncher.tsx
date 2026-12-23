@@ -68,11 +68,12 @@ const GOV_MODULES: GovModuleItem[] = [
   },
   {
     id: "inventory",
-    nameEn: "Store & Inv.",
-    nameBn: "ভাণ্ডার ও মজুদ",
+    nameEn: "Licensing & Permit",
+    nameBn: "লাইসেন্স ও পারমিট",
     icon: Package,
     gradient: "from-purple-500 to-fuchsia-600",
-    path: "/e-office/dashboard",
+    active: true,
+    path: "/licensing-permit/dashboard",
   },
   {
     id: "asset",
