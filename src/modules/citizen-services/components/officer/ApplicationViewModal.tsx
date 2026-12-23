@@ -30,6 +30,7 @@ import {
 import { useCspDb } from "../../hooks/useCspDb";
 import { SlaCountdownBadge } from "../shared/SlaCountdownBadge";
 import { MaskedValue } from "../shared/MaskedValue";
+import { isTerminalStatus } from "../../utils/transitionGuard";
 import type { ServiceApplication } from "../../types/cspTypes";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 
@@ -550,7 +551,7 @@ export function ApplicationViewModal({
                 </div>
               )}
 
-              {!isReadOnly && (
+              {!isReadOnly && !isTerminalStatus(liveApp.status) && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-border">
                   <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
                     <div className="text-[10px] font-extrabold uppercase text-primary">
