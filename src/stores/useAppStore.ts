@@ -17,10 +17,7 @@ export type EOfficeRole =
   | "SURV"
   | "LEGAL"
   | "FIN"
-  | "FIELD"
-  // Licensing & Permit roles
-  | "LO"
-  | "VER";
+  | "FIELD";
 export type AppLanguage = "en" | "bn";
 export type AppTheme = "light" | "dark";
 
@@ -235,34 +232,6 @@ export const DEMO_ROLE_PROFILES: Record<EOfficeRole, DemoRoleProfile> = {
     sectionEn: "Dhaka Regional Field Office",
     sectionBn: "ঢাকা আঞ্চলিক মাঠ কার্যালয়",
     email: "field.dhaka@gov360.gov.bd",
-  },
-  LO: {
-    role: "LO",
-    userId: "u-lo",
-    postId: "post-lo",
-    labelEn: "Licensing Officer",
-    labelBn: "লাইসেন্সিং কর্মকর্তা",
-    nameEn: "Tanvir Ahmed",
-    nameBn: "তানভীর আহমেদ",
-    designationEn: "Senior Licensing Officer",
-    designationBn: "সিনিয়র লাইসেন্সিং কর্মকর্তা",
-    sectionEn: "Licensing & Permits Wing",
-    sectionBn: "লাইসেন্স ও পারমিট শাখা",
-    email: "licensing@gov360.gov.bd",
-  },
-  VER: {
-    role: "VER",
-    userId: "u-ver",
-    postId: "post-ver",
-    labelEn: "Verifier",
-    labelBn: "যাচাইকারী কর্মকর্তা",
-    nameEn: "Farzana Yasmin",
-    nameBn: "ফারজানা ইয়াসমিন",
-    designationEn: "Document Verification Officer",
-    designationBn: "নথি যাচাই কর্মকর্তা",
-    sectionEn: "Licensing Verification Cell",
-    sectionBn: "লাইসেন্স যাচাই সেল",
-    email: "verifier@gov360.gov.bd",
   },
 };
 
