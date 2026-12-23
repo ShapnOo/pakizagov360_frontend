@@ -326,113 +326,13 @@ export function ApplicationsListPage({ mode, onNavigate }: ApplicationsListPageP
           </div>
         </div>
       )}
-      {activeRole !== "AUD" && rows.length > 0 && (
-        <div className="rounded-xl bg-card border border-border/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-2xs">
-          <div className="font-semibold text-muted-foreground">
-            {isBn ? "বাল্ক অ্যাসাইন:" : "Bulk Assign:"}{" "}
-            <strong className="text-foreground">{selectedIds.length || rows.length}</strong>{" "}
-            {selectedIds.length > 0
-              ? isBn ? "টি নির্বাচিত" : "selected"
-              : isBn ? "টি তালিকাভুক্ত সক্রিয় আবেদন" : "filtered active application(s)"}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Bulk assign officer"
-              value={bulkPostId}
-              onChange={(e) => setBulkPostId(e.target.value)}
-              className="h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-semibold"
-            >
-              <option value="post-da-1">Tahmid Afsar (DA)</option>
-              <option value="post-so-1">Sadia Afrin (SO)</option>
-              <option value="post-js">Dr. Farhana Rahman (JS)</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                const targetIds = selectedIds.length > 0 ? selectedIds : rows.map((r) => r.id);
-                const officerName =
-                  bulkPostId === "post-da-1"
-                    ? "Tahmid Afsar"
-                    : bulkPostId === "post-so-1"
-                      ? "Sadia Afrin"
-                      : "Dr. Farhana Rahman";
-                const res = bulkAssignApplications({
-                  applicationIds: targetIds,
-                  officerPostId: bulkPostId,
-                  officerName,
-                  actorName: profile.nameEn,
-                  actorRole: activeRole,
-                });
-                toast.success(
-                  `Bulk-assigned ${res.assignedCount} application(s)${res.skippedCount ? ` (${res.skippedCount} terminal skipped)` : ""}.`,
-                );
-                setSelectedIds([]);
-              }}
-              className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
-            >
-              Assign to Officer
-            </button>
-          </div>
-        </div>
-      )}
-
       <DataTable
         columns={columns}
         data={rows}
         exportFilename={`csp-${mode.toLowerCase()}`}
         onRowClick={(a) => setViewing(a)}
         rowActions={(a) => (
-          {activeRole !== "AUD" && rows.length > 0 && (
-        <div className="rounded-xl bg-card border border-border/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-2xs">
-          <div className="font-semibold text-muted-foreground">
-            {isBn ? "বাল্ক অ্যাসাইন:" : "Bulk Assign:"}{" "}
-            <strong className="text-foreground">{selectedIds.length || rows.length}</strong>{" "}
-            {selectedIds.length > 0
-              ? isBn ? "টি নির্বাচিত" : "selected"
-              : isBn ? "টি তালিকাভুক্ত সক্রিয় আবেদন" : "filtered active application(s)"}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Bulk assign officer"
-              value={bulkPostId}
-              onChange={(e) => setBulkPostId(e.target.value)}
-              className="h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-semibold"
-            >
-              <option value="post-da-1">Tahmid Afsar (DA)</option>
-              <option value="post-so-1">Sadia Afrin (SO)</option>
-              <option value="post-js">Dr. Farhana Rahman (JS)</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                const targetIds = selectedIds.length > 0 ? selectedIds : rows.map((r) => r.id);
-                const officerName =
-                  bulkPostId === "post-da-1"
-                    ? "Tahmid Afsar"
-                    : bulkPostId === "post-so-1"
-                      ? "Sadia Afrin"
-                      : "Dr. Farhana Rahman";
-                const res = bulkAssignApplications({
-                  applicationIds: targetIds,
-                  officerPostId: bulkPostId,
-                  officerName,
-                  actorName: profile.nameEn,
-                  actorRole: activeRole,
-                });
-                toast.success(
-                  `Bulk-assigned ${res.assignedCount} application(s)${res.skippedCount ? ` (${res.skippedCount} terminal skipped)` : ""}.`,
-                );
-                setSelectedIds([]);
-              }}
-              className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
-            >
-              Assign to Officer
-            </button>
-          </div>
-        </div>
-      )}
-
-      <DataTableRowActions
+          <DataTableRowActions
             primary={{
               label: isBn ? "বিস্তারিত" : "View & Process",
               icon: Eye,
