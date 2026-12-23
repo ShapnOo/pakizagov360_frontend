@@ -44,7 +44,6 @@ import { calculateServiceFee } from "../../utils/feeCalculator";
 import { bdtAmountInWords } from "../../utils/amountInWords";
 import { maskPhone } from "../../utils/maskPii";
 import { CitizenPortalShell } from "../../components/citizen/CitizenPortalShell";
-import { StepperWizard } from "../../components/shared/StepperWizard";
 import { DynamicFormRenderer } from "../../components/shared/DynamicFormRenderer";
 import { MaskedValue } from "../../components/shared/MaskedValue";
 import { QrCodeDisplay } from "../../components/shared/QrCodeDisplay";
@@ -63,13 +62,6 @@ interface PublicCitizenPortalProps {
   currentPath: string;
   onNavigate: (to: string) => void;
 }
-
-const APPLY_STEPS = [
-  { labelEn: "Service & Info", labelBn: "সেবা ও তথ্য" },
-  { labelEn: "Form Details", labelBn: "ফরমের বিবরণ" },
-  { labelEn: "Documents & Fee", labelBn: "কাগজপত্র ও ফি" },
-  { labelEn: "Review & Submit", labelBn: "যাচাই ও দাখিল" },
-];
 
 export function PublicCitizenPortal({
   currentPath,
@@ -138,8 +130,7 @@ export function PublicCitizenPortal({
   const [fbComment, setFbComment] = useState("");
   const [fbGrievance, setFbGrievance] = useState(false);
 
-  // Apply Wizard state
-  const [applyStep, setApplyStep] = useState(0);
+  // Apply Form state (single scrollable page)
   const [applyServiceId, setApplyServiceId] = useState(
     db.services.find((s) => s.status === "ACTIVE")?.id || "",
   );
@@ -380,7 +371,6 @@ export function PublicCitizenPortal({
 
   const handleStartApply = (serviceId: string) => {
     setApplyServiceId(serviceId);
-    setApplyStep(0);
     setFormValues({});
     setUploadedDocs([]);
     setPurpose("");
@@ -391,7 +381,6 @@ export function PublicCitizenPortal({
     if (!applyService || !activeCitizen) return;
     if (purpose.trim().length < 3) {
       toast.error("Please enter the purpose of your application.");
-      setApplyStep(0);
       return;
     }
     if (!applyDeclared || applySignature.trim().length < 2) {
@@ -426,7 +415,6 @@ export function PublicCitizenPortal({
     }
     toast.success(`Application submitted! Tracking: ${res.application.trackingNo}`);
     setAckApp(res.application);
-    setApplyStep(0);
     setPurpose("");
     setFormValues({});
     setUploadedDocs([]);
@@ -708,32 +696,33 @@ export function PublicCitizenPortal({
 
       {/* === /portal/apply === */}
       {cleanPath === "/portal/apply" && applyService && activeCitizen && (
-        <div className="max-w-4xl mx-auto rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-5">
-          <div>
+        <div className="max-w-4xl mx-auto rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-6">
+          <div className="border-b border-border pb-4">
             <h1 className="text-lg font-extrabold text-foreground">
               {isBn ? "অনলাইন সেবা আবেদন" : "Online Service Application"}
             </h1>
             <p className="text-xs text-muted-foreground">
-              Complete all steps to submit your request and receive an instant Tracking ID.
+              {isBn
+                ? "একই পাতায় সকল তথ্য পূরণ করে সরাসরি আবেদন দাখিল করুন এবং তাৎক্ষণিক ট্র্যাকিং নম্বর পান।"
+                : "Complete all sections below on a single page to submit your request and receive an instant Tracking ID."}
             </p>
           </div>
-          <StepperWizard
-            steps={APPLY_STEPS}
-            currentStep={applyStep}
-            language={isBn ? "bn" : "en"}
-            onStepClick={(i) => setApplyStep(i)}
-          />
 
-          {applyStep === 0 && (
-            <div className="space-y-4">
+          {/* Section 1: Service & Basic Info */}
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
+              {isBn ? "১. সেবা ও মৌলিক তথ্য" : "1. Service & Basic Information"}
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormSelect
-                label="Select Service"
+                label={isBn ? "সেবা নির্বাচন করুন" : "Select Service"}
                 required
                 value={applyServiceId}
                 onChange={(e) => {
                   setApplyServiceId(e.target.value);
                   setFormValues({});
                   setUploadedDocs([]);
+                  setApplyErrors({});
                 }}
                 options={db.services
                   .filter((s) => s.status === "ACTIVE")
@@ -743,7 +732,7 @@ export function PublicCitizenPortal({
                   }))}
               />
               <FormSelect
-                label="Certificate Delivery Method"
+                label={isBn ? "সনদ গ্রহণের মাধ্যম" : "Certificate Delivery Method"}
                 value={deliveryMethod}
                 onChange={(e) =>
                   setDeliveryMethod(
@@ -757,16 +746,21 @@ export function PublicCitizenPortal({
                 ]}
               />
               <FormTextarea
-                label="Purpose of Application"
+                label={isBn ? "আবেদনের উদ্দেশ্য" : "Purpose of Application"}
                 required
+                colSpan={2}
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
                 placeholder="Explain why you are applying for this service..."
               />
             </div>
-          )}
+          </section>
 
-          {applyStep === 1 && (
+          {/* Section 2: Service Details */}
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
+              {isBn ? "২. সেবা সংক্রান্ত বিবরণ" : "2. Service-Specific Details"}
+            </h2>
             <DynamicFormRenderer
               fields={applyService.customFields}
               values={formValues}
@@ -782,9 +776,13 @@ export function PublicCitizenPortal({
                 });
               }}
             />
-          )}
+          </section>
 
-          {applyStep === 2 && (
+          {/* Section 3: Documents & Fee Summary */}
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
+              {isBn ? "৩. প্রয়োজনীয় কাগজপত্র ও ফি সারসংক্ষেপ" : "3. Required Documents & Fee Summary"}
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2 space-y-2.5">
                 {applyService.documentChecklist.map((doc) => {
@@ -817,158 +815,99 @@ export function PublicCitizenPortal({
                 })}
               </div>
               <div className="rounded-xl bg-primary/5 border border-primary/20 p-4 text-xs space-y-2 h-fit">
-                <div className="font-extrabold text-primary">Fee Summary</div>
+                <div className="font-extrabold text-primary">{isBn ? "ফি সারসংক্ষেপ" : "Fee Summary"}</div>
                 <div className="flex justify-between">
-                  <span>Base Fee</span>
-                  <span className="font-bold">৳{feeBreakdown?.baseAmount || 0}</span>
+                  <span>{isBn ? "মূল ফি" : "Base Fee"}</span>
+                  <span className="font-bold">৳{(feeBreakdown?.baseAmount || 0).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>VAT ({applyService.vatPercent}%)</span>
-                  <span className="font-bold">৳{feeBreakdown?.vatAmount || 0}</span>
+                  <span>{isBn ? "ভ্যাট" : "VAT"} ({applyService.vatPercent}%)</span>
+                  <span className="font-bold">৳{(feeBreakdown?.vatAmount || 0).toLocaleString()}</span>
                 </div>
                 <div className="pt-2 border-t border-border flex justify-between text-sm font-extrabold">
-                  <span>Total</span>
-                  <span className="text-primary">৳{feeBreakdown?.totalAmount || 0}</span>
+                  <span>{isBn ? "মোট প্রদেয়" : "Total"}</span>
+                  <span className="text-primary">৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}</span>
                 </div>
               </div>
             </div>
-          )}
+          </section>
 
-          {applyStep === 3 && (
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-1.5">
-                  <div className="text-[10.5px] font-extrabold uppercase text-muted-foreground">
-                    {isBn ? "আবেদনকারী ও সেবার তথ্য" : "Applicant & Service"}
-                  </div>
-                  <div><strong>Applicant:</strong> {isBn ? activeCitizen.fullNameBn : activeCitizen.fullNameEn}</div>
-                  <div><strong>NID:</strong> <MaskedValue value={activeCitizen.nidNumber} kind="NID" /> • <strong>Mobile:</strong> <MaskedValue value={activeCitizen.mobile} kind="PHONE" /></div>
-                  <div><strong>Service:</strong> {isBn ? applyService.nameBn : applyService.nameEn}</div>
-                  <div><strong>Delivery:</strong> {deliveryMethod}</div>
-                  <div><strong>Purpose:</strong> {purpose}</div>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-1.5">
-                  <div className="text-[10.5px] font-extrabold uppercase text-muted-foreground">
-                    {isBn ? "কাগজপত্র ও ফি সারসংক্ষেপ" : "Documents & Fee Breakdown"}
-                  </div>
-                  <div><strong>Uploaded Docs ({uploadedDocs.length}):</strong> {uploadedDocs.length > 0 ? uploadedDocs.map((d) => d.fileName).join(", ") : "None"}</div>
-                  <div><strong>Base Fee:</strong> ৳{(feeBreakdown?.baseAmount || 0).toLocaleString()}</div>
-                  <div><strong>VAT ({applyService.vatPercent}%):</strong> ৳{(feeBreakdown?.vatAmount || 0).toLocaleString()}</div>
-                  <div className="text-sm font-extrabold text-primary pt-1 border-t border-border">
-                    Total Payable: ৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              {Object.keys(formValues).length > 0 && (
-                <div className="rounded-lg border border-border bg-card p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {Object.entries(formValues).map(([k, v]) => {
-                    const def = applyService.customFields.find((f) => f.key === k);
-                    return (
-                      <div key={k}>
-                        <span className="text-[10.5px] text-muted-foreground block">{def ? (isBn ? def.labelBn : def.labelEn) : k}</span>
-                        <strong>{typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)}</strong>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-3">
-                <label className="flex items-start gap-2.5 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={applyDeclared}
-                    onChange={(e) => setApplyDeclared(e.target.checked)}
-                    className="size-4 accent-primary mt-0.5"
-                  />
-                  <span>
-                    {isBn
-                      ? "আমি ঘোষণা করছি যে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র সত্য ও সঠিক।"
-                      : "I hereby declare that all information and attached documents submitted are true and accurate."}
-                  </span>
-                </label>
-                <FormInput
-                  label={isBn ? "আবেদনকারীর ডিজিটাল স্বাক্ষর (পূর্ণ নাম লিখুন)" : "Applicant Digital Signature (Type Full Name)"}
-                  required
-                  value={applySignature}
-                  onChange={(e) => setApplySignature(e.target.value)}
-                  placeholder={activeCitizen.fullNameEn}
+          {/* Section 4: Declaration & Signature */}
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
+              {isBn ? "৪. ঘোষণাপত্র ও ডিজিটাল স্বাক্ষর" : "4. Declaration & Digital Signature"}
+            </h2>
+            <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-3 text-xs">
+              <label className="flex items-start gap-2.5 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyDeclared}
+                  onChange={(e) => setApplyDeclared(e.target.checked)}
+                  className="size-4 accent-primary mt-0.5"
                 />
-              </div>
+                <span>
+                  {isBn
+                    ? "আমি ঘোষণা করছি যে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র সত্য ও সঠিক।"
+                    : "I hereby declare that all information and attached documents submitted are true and accurate."}
+                </span>
+              </label>
+              <FormInput
+                label={isBn ? "আবেদনকারীর ডিজিটাল স্বাক্ষর (পূর্ণ নাম লিখুন)" : "Applicant Digital Signature (Type Full Name)"}
+                required
+                value={applySignature}
+                onChange={(e) => setApplySignature(e.target.value)}
+                placeholder={activeCitizen.fullNameEn}
+              />
             </div>
-          )}
+          </section>
 
-          <div className="pt-4 border-t border-border flex items-center justify-between">
+          <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
             <button
               type="button"
-              disabled={applyStep === 0}
-              onClick={() => setApplyStep((s) => Math.max(0, s - 1))}
-              className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer disabled:opacity-40"
+              onClick={() => {
+                if (purpose.trim().length < 5) {
+                  toast.error(
+                    isBn
+                      ? "অনুগ্রহ করে আবেদনের উদ্দেশ্য লিখুন (ন্যূনতম ৫ অক্ষর)।"
+                      : "Please enter the application purpose (min 5 characters).",
+                  );
+                  return;
+                }
+                const errs: Record<string, string> = {};
+                for (const f of applyService.customFields) {
+                  if (f.required) {
+                    const val = formValues[f.key];
+                    if (val === undefined || val === "" || val === null) {
+                      errs[f.key] = isBn ? `${f.labelBn} আবশ্যক।` : `${f.labelEn} is required.`;
+                    }
+                  }
+                }
+                if (Object.keys(errs).length > 0) {
+                  setApplyErrors(errs);
+                  toast.error(
+                    isBn
+                      ? "অনুগ্রহ করে চিহ্নিত আবশ্যক ঘরগুলো পূরণ করুন।"
+                      : "Please fill in the highlighted required fields.",
+                  );
+                  return;
+                }
+                const attachedIds = new Set(uploadedDocs.map((d) => d.checklistItemId));
+                const missing = applyService.documentChecklist.filter(
+                  (c) => c.required && !attachedIds.has(c.id),
+                );
+                if (missing.length > 0) {
+                  toast.error(
+                    `Missing mandatory document(s): ${missing.map((m) => (isBn ? m.nameBn : m.nameEn)).join(", ")}`,
+                  );
+                  return;
+                }
+                handleSubmitOnline();
+              }}
+              className="h-10 px-6 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              Back
+              <CheckCircle2 className="size-4" />
+              {isBn ? "আবেদন দাখিল করুন" : "Submit Application"}
             </button>
-            {applyStep < 3 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (applyStep === 0 && purpose.trim().length < 5) {
-                    toast.error(
-                      isBn
-                        ? "অনুগ্রহ করে আবেদনের উদ্দেশ্য লিখুন (ন্যূনতম ৫ অক্ষর)।"
-                        : "Please enter the application purpose (min 5 characters).",
-                    );
-                    return;
-                  }
-                  if (applyStep === 1 && applyService) {
-                    const errs: Record<string, string> = {};
-                    for (const f of applyService.customFields) {
-                      if (f.required) {
-                        const val = formValues[f.key];
-                        if (val === undefined || val === "" || val === null) {
-                          errs[f.key] = isBn
-                            ? `${f.labelBn} আবশ্যক।`
-                            : `${f.labelEn} is required.`;
-                        }
-                      }
-                    }
-                    if (Object.keys(errs).length > 0) {
-                      setApplyErrors(errs);
-                      toast.error(
-                        isBn
-                          ? "অনুগ্রহ করে চিহ্নিত আবশ্যক ঘরগুলো পূরণ করুন।"
-                          : "Please fill in the highlighted required fields.",
-                      );
-                      return;
-                    }
-                    setApplyErrors({});
-                  }
-                  if (applyStep === 2 && applyService) {
-                    const attachedIds = new Set(uploadedDocs.map((d) => d.checklistItemId));
-                    const missing = applyService.documentChecklist.filter(
-                      (c) => c.required && !attachedIds.has(c.id),
-                    );
-                    if (missing.length > 0) {
-                      toast.error(
-                        `Missing mandatory document(s): ${missing.map((m) => (isBn ? m.nameBn : m.nameEn)).join(", ")}`,
-                      );
-                      return;
-                    }
-                  }
-                  setApplyStep((s) => Math.min(3, s + 1));
-                }}
-                className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
-              >
-                Next Step
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSubmitOnline}
-                className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <CheckCircle2 className="size-3.5" />
-                Submit Application
-              </button>
-            )}
           </div>
         </div>
       )}
