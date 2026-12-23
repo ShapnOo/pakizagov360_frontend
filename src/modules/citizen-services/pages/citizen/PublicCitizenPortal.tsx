@@ -44,11 +44,10 @@ import { calculateServiceFee } from "../../utils/feeCalculator";
 import { bdtAmountInWords } from "../../utils/amountInWords";
 import { maskPhone } from "../../utils/maskPii";
 import { CitizenPortalShell } from "../../components/citizen/CitizenPortalShell";
-import { DynamicFormRenderer } from "../../components/shared/DynamicFormRenderer";
+import { GovernmentPaperForm } from "../../components/citizen/GovernmentPaperForm";
 import { MaskedValue } from "../../components/shared/MaskedValue";
 import { QrCodeDisplay } from "../../components/shared/QrCodeDisplay";
 import { SlaCountdownBadge } from "../../components/shared/SlaCountdownBadge";
-import { FileUploadPicker } from "../../components/shared/FileUploadPicker";
 import type {
   IssuedCertificate,
   PaymentMethod,
@@ -696,27 +695,11 @@ export function PublicCitizenPortal({
 
       {/* === /portal/apply === */}
       {cleanPath === "/portal/apply" && applyService && activeCitizen && (
-        <div className="max-w-4xl mx-auto rounded-2xl bg-card border border-border/80 p-6 shadow-xs space-y-6">
-          <div className="border-b border-border pb-4">
-            <h1 className="text-lg font-extrabold text-foreground">
-              {isBn ? "অনলাইন সেবা আবেদন" : "Online Service Application"}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              {isBn
-                ? "একই পাতায় সকল তথ্য পূরণ করে সরাসরি আবেদন দাখিল করুন এবং তাৎক্ষণিক ট্র্যাকিং নম্বর পান।"
-                : "Complete all sections below on a single page to submit your request and receive an instant Tracking ID."}
-            </p>
-          </div>
-
-          {/* Section 1: Service & Basic Info */}
-          <section className="space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
-              {isBn ? "১. সেবা ও মৌলিক তথ্য" : "1. Service & Basic Information"}
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-4">
+          <div className="max-w-4xl mx-auto flex flex-wrap items-end justify-between gap-3 bg-card border border-border/80 rounded-xl p-4 shadow-xs">
+            <div className="flex-1 min-w-[240px]">
               <FormSelect
-                label={isBn ? "সেবা নির্বাচন করুন" : "Select Service"}
-                required
+                label={isBn ? "সেবা পরিবর্তন করুন" : "Select Service Form"}
                 value={applyServiceId}
                 onChange={(e) => {
                   setApplyServiceId(e.target.value);
@@ -731,184 +714,95 @@ export function PublicCitizenPortal({
                     label: `${s.code} — ${isBn ? s.nameBn : s.nameEn}`,
                   }))}
               />
-              <FormSelect
-                label={isBn ? "সনদ গ্রহণের মাধ্যম" : "Certificate Delivery Method"}
-                value={deliveryMethod}
-                onChange={(e) =>
-                  setDeliveryMethod(
-                    e.target.value as ServiceApplication["deliveryMethod"],
-                  )
-                }
-                options={[
-                  { value: "ONLINE", label: "Online Download (QR Verified)" },
-                  { value: "COUNTER", label: "Counter Pickup" },
-                  { value: "POST", label: "By Post" },
-                ]}
-              />
-              <FormTextarea
-                label={isBn ? "আবেদনের উদ্দেশ্য" : "Purpose of Application"}
-                required
-                colSpan={2}
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value)}
-                placeholder="Explain why you are applying for this service..."
-              />
             </div>
-          </section>
-
-          {/* Section 2: Service Details */}
-          <section className="space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
-              {isBn ? "২. সেবা সংক্রান্ত বিবরণ" : "2. Service-Specific Details"}
-            </h2>
-            <DynamicFormRenderer
-              fields={applyService.customFields}
-              values={formValues}
-              errors={applyErrors}
-              language={isBn ? "bn" : "en"}
-              onChange={(k, v) => {
-                setFormValues((p) => ({ ...p, [k]: v }));
-                setApplyErrors((prev) => {
-                  if (!prev[k]) return prev;
-                  const next = { ...prev };
-                  delete next[k];
-                  return next;
-                });
-              }}
-            />
-          </section>
-
-          {/* Section 3: Documents & Fee Summary */}
-          <section className="space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
-              {isBn ? "৩. প্রয়োজনীয় কাগজপত্র ও ফি সারসংক্ষেপ" : "3. Required Documents & Fee Summary"}
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2 space-y-2.5">
-                {applyService.documentChecklist.map((doc) => {
-                  const attached = uploadedDocs.find(
-                    (d) => d.checklistItemId === doc.id,
-                  );
-                  return (
-                    <FileUploadPicker
-                      key={doc.id}
-                      checklistItemId={doc.id}
-                      documentName={isBn ? doc.nameBn : doc.nameEn}
-                      required={doc.required}
-                      allowedTypes={doc.allowedTypes}
-                      maxSizeMb={doc.maxSizeMb}
-                      currentFile={attached}
-                      vaultDocuments={activeCitizen.vaultDocuments}
-                      onUpload={(uploaded) =>
-                        setUploadedDocs((prev) => [
-                          ...prev.filter((d) => d.checklistItemId !== doc.id),
-                          uploaded,
-                        ])
-                      }
-                      onRemove={() =>
-                        setUploadedDocs((prev) =>
-                          prev.filter((d) => d.checklistItemId !== doc.id),
-                        )
-                      }
-                    />
-                  );
-                })}
-              </div>
-              <div className="rounded-xl bg-primary/5 border border-primary/20 p-4 text-xs space-y-2 h-fit">
-                <div className="font-extrabold text-primary">{isBn ? "ফি সারসংক্ষেপ" : "Fee Summary"}</div>
-                <div className="flex justify-between">
-                  <span>{isBn ? "মূল ফি" : "Base Fee"}</span>
-                  <span className="font-bold">৳{(feeBreakdown?.baseAmount || 0).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{isBn ? "ভ্যাট" : "VAT"} ({applyService.vatPercent}%)</span>
-                  <span className="font-bold">৳{(feeBreakdown?.vatAmount || 0).toLocaleString()}</span>
-                </div>
-                <div className="pt-2 border-t border-border flex justify-between text-sm font-extrabold">
-                  <span>{isBn ? "মোট প্রদেয়" : "Total"}</span>
-                  <span className="text-primary">৳{(feeBreakdown?.totalAmount || 0).toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 4: Declaration & Signature */}
-          <section className="space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary border-b border-border/70 pb-1.5">
-              {isBn ? "৪. ঘোষণাপত্র ও ডিজিটাল স্বাক্ষর" : "4. Declaration & Digital Signature"}
-            </h2>
-            <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-3 text-xs">
-              <label className="flex items-start gap-2.5 font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={applyDeclared}
-                  onChange={(e) => setApplyDeclared(e.target.checked)}
-                  className="size-4 accent-primary mt-0.5"
-                />
-                <span>
-                  {isBn
-                    ? "আমি ঘোষণা করছি যে প্রদত্ত সকল তথ্য ও সংযুক্ত কাগজপত্র সত্য ও সঠিক।"
-                    : "I hereby declare that all information and attached documents submitted are true and accurate."}
-                </span>
-              </label>
-              <FormInput
-                label={isBn ? "আবেদনকারীর ডিজিটাল স্বাক্ষর (পূর্ণ নাম লিখুন)" : "Applicant Digital Signature (Type Full Name)"}
-                required
-                value={applySignature}
-                onChange={(e) => setApplySignature(e.target.value)}
-                placeholder={activeCitizen.fullNameEn}
-              />
-            </div>
-          </section>
-
-          <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={() => {
-                if (purpose.trim().length < 5) {
-                  toast.error(
-                    isBn
-                      ? "অনুগ্রহ করে আবেদনের উদ্দেশ্য লিখুন (ন্যূনতম ৫ অক্ষর)।"
-                      : "Please enter the application purpose (min 5 characters).",
-                  );
-                  return;
-                }
-                const errs: Record<string, string> = {};
-                for (const f of applyService.customFields) {
-                  if (f.required) {
-                    const val = formValues[f.key];
-                    if (val === undefined || val === "" || val === null) {
-                      errs[f.key] = isBn ? `${f.labelBn} আবশ্যক।` : `${f.labelEn} is required.`;
-                    }
-                  }
-                }
-                if (Object.keys(errs).length > 0) {
-                  setApplyErrors(errs);
-                  toast.error(
-                    isBn
-                      ? "অনুগ্রহ করে চিহ্নিত আবশ্যক ঘরগুলো পূরণ করুন।"
-                      : "Please fill in the highlighted required fields.",
-                  );
-                  return;
-                }
-                const attachedIds = new Set(uploadedDocs.map((d) => d.checklistItemId));
-                const missing = applyService.documentChecklist.filter(
-                  (c) => c.required && !attachedIds.has(c.id),
-                );
-                if (missing.length > 0) {
-                  toast.error(
-                    `Missing mandatory document(s): ${missing.map((m) => (isBn ? m.nameBn : m.nameEn)).join(", ")}`,
-                  );
-                  return;
-                }
-                handleSubmitOnline();
-              }}
-              className="h-10 px-6 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={() => window.print()}
+              className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <CheckCircle2 className="size-4" />
-              {isBn ? "আবেদন দাখিল করুন" : "Submit Application"}
+              <Printer className="size-3.5" />
+              {isBn ? "খালি ফর্ম প্রিন্ট" : "Print Form"}
             </button>
           </div>
+
+          <GovernmentPaperForm
+            service={applyService}
+            citizen={activeCitizen}
+            values={formValues}
+            errors={applyErrors}
+            purpose={purpose}
+            deliveryMethod={deliveryMethod}
+            uploadedDocs={uploadedDocs}
+            declared={applyDeclared}
+            signature={applySignature}
+            feeSummary={{
+              baseAmount: feeBreakdown?.baseAmount || 0,
+              vatAmount: feeBreakdown?.vatAmount || 0,
+              totalAmount: feeBreakdown?.totalAmount || 0,
+            }}
+            language={isBn ? "bn" : "en"}
+            onValueChange={(k, v) => {
+              setFormValues((p) => ({ ...p, [k]: v }));
+              setApplyErrors((prev) => {
+                if (!prev[k]) return prev;
+                const next = { ...prev };
+                delete next[k];
+                return next;
+              });
+            }}
+            onPurposeChange={setPurpose}
+            onDeliveryChange={setDeliveryMethod}
+            onUploadDoc={(doc) =>
+              setUploadedDocs((prev) => [
+                ...prev.filter((d) => d.checklistItemId !== doc.checklistItemId),
+                doc,
+              ])
+            }
+            onRemoveDoc={(checklistItemId) =>
+              setUploadedDocs((prev) => prev.filter((d) => d.checklistItemId !== checklistItemId))
+            }
+            onDeclaredChange={setApplyDeclared}
+            onSignatureChange={setApplySignature}
+            onSubmit={() => {
+              if (purpose.trim().length < 5) {
+                toast.error(
+                  isBn
+                    ? "অনুগ্রহ করে আবেদনের উদ্দেশ্য লিখুন (ন্যূনতম ৫ অক্ষর)।"
+                    : "Please enter the application purpose (min 5 characters).",
+                );
+                return;
+              }
+              const errs: Record<string, string> = {};
+              for (const f of applyService.customFields) {
+                if (f.required) {
+                  const val = formValues[f.key];
+                  if (val === undefined || val === "" || val === null) {
+                    errs[f.key] = isBn ? `${f.labelBn} আবশ্যক।` : `${f.labelEn} is required.`;
+                  }
+                }
+              }
+              if (Object.keys(errs).length > 0) {
+                setApplyErrors(errs);
+                toast.error(
+                  isBn
+                    ? "অনুগ্রহ করে চিহ্নিত আবশ্যক ঘরগুলো পূরণ করুন।"
+                    : "Please fill in the highlighted required fields.",
+                );
+                return;
+              }
+              const attachedIds = new Set(uploadedDocs.map((d) => d.checklistItemId));
+              const missing = applyService.documentChecklist.filter(
+                (c) => c.required && !attachedIds.has(c.id),
+              );
+              if (missing.length > 0) {
+                toast.error(
+                  `Missing mandatory document(s): ${missing.map((m) => (isBn ? m.nameBn : m.nameEn)).join(", ")}`,
+                );
+                return;
+              }
+              handleSubmitOnline();
+            }}
+          />
         </div>
       )}
 
