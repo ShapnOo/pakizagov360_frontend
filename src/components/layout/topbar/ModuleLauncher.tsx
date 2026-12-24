@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  BarChart3,
   Banknote,
   Building2,
   Calculator,
@@ -61,12 +62,13 @@ const GOV_MODULES: GovModuleItem[] = [
     path: "/hrmis/dashboard",
   },
   {
-    id: "procurement",
-    nameEn: "e-GP / Proc.",
-    nameBn: "ক্রয় ব্যবস্থাপনা",
+    id: "procurement-asset",
+    nameEn: "Procurement & Asset",
+    nameBn: "ক্রয় ও সম্পদ",
     icon: ShoppingCart,
     gradient: "from-amber-500 to-orange-600",
-    path: "/e-office/dashboard",
+    active: true,
+    path: "/procurement/dashboard",
   },
   {
     id: "inventory",
@@ -93,6 +95,15 @@ const GOV_MODULES: GovModuleItem[] = [
     gradient: "from-rose-500 to-pink-600",
     active: true,
     path: "/grievance/dashboard",
+  },
+  {
+    id: "mis-analytics",
+    nameEn: "MIS & Analytics",
+    nameBn: "এমআইএস ও অ্যানালিটিক্স",
+    icon: BarChart3,
+    gradient: "from-slate-600 to-blue-700",
+    active: true,
+    path: "/mis/executive/overview",
   },
   {
     id: "audit",
