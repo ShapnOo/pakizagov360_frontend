@@ -103,8 +103,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "সার্ভিস বুক, ছুটি ও বেতন",
     icon: Building2,
     iconBg: "bg-indigo-600",
-    active: false,
-    entryPath: "/hrmis-payroll",
+    active: true,
+    entryPath: "/hrmis/dashboard",
   },
   {
     id: "budget-finance",

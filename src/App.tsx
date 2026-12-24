@@ -83,7 +83,8 @@ export function App() {
         path.startsWith("/e-office") ||
         path.startsWith("/citizen-services") ||
         path.startsWith("/land-property") ||
-        path.startsWith("/grievance");
+        path.startsWith("/grievance") ||
+        path.startsWith("/hrmis");
       if (saved === "modules" || saved === "workspace") {
         // Reloading at root "/" (no path) always shows Module Selection page
         if (!isModulePath && (path === "/" || path === "" || path === "/modules")) {
@@ -102,6 +103,7 @@ export function App() {
         window.location.pathname.startsWith("/citizen-services") ||
         window.location.pathname.startsWith("/land-property") ||
         window.location.pathname.startsWith("/grievance") ||
+        window.location.pathname.startsWith("/hrmis") ||
         window.location.pathname.startsWith("/portal")
       ) {
         return window.location.pathname;
@@ -123,7 +125,8 @@ export function App() {
         p.startsWith("/e-office") ||
         p.startsWith("/citizen-services") ||
         p.startsWith("/land-property") ||
-        p.startsWith("/grievance")
+        p.startsWith("/grievance") ||
+        p.startsWith("/hrmis")
       ) {
         setStage("workspace");
       }
@@ -164,13 +167,16 @@ export function App() {
   const isCitizenModule = cleanPath.startsWith("/citizen-services");
   const isLandModule = cleanPath.startsWith("/land-property");
   const isGrievanceModule = cleanPath.startsWith("/grievance");
+  const isHrmisModule = cleanPath.startsWith("/hrmis");
   const activeModuleId = isCitizenModule
     ? "citizen-services"
     : isLandModule
       ? "land-property"
       : isGrievanceModule
         ? "grievance-support"
-        : "e-office";
+        : isHrmisModule
+          ? "hrmis-payroll"
+          : "e-office";
   const flattened = useMemo(
     () => getFlattenedMenuItems(activeModuleId),
     [activeModuleId],
@@ -418,7 +424,11 @@ export function App() {
               ? language === "bn"
                 ? "অভিযোগ ও নাগরিক সহায়তা"
                 : "Grievance & Citizen Support"
-              : language === "bn"
+              : isHrmisModule
+                ? language === "bn"
+                  ? "এইচআরএমআইএস ও পে-রোল"
+                  : "HRMIS & Payroll"
+                : language === "bn"
                 ? "ই-অফিস ও ই-ফাইল"
                 : "e-Office & e-File"
       }
@@ -426,14 +436,63 @@ export function App() {
       badgeCounts={
         isCitizenModule
           ? cspBadgeCounts
-          : isLandModule || isGrievanceModule
+          : isLandModule || isGrievanceModule || isHrmisModule
             ? {}
             : badgeCounts
       }
       currentPath={cleanPath}
       onNavigate={handleNavigate}
     >
-      {isGrievanceModule ? (
+            {isHrmisModule ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-primary">
+                {language === "bn"
+                  ? `${activeRoute?.parentBn || "এইচআরএমআইএস ও পে-রোল"} • মডিউল ০৭`
+                  : `${activeRoute?.parentEn || "HRMIS & Payroll"} • Module 07`}
+              </div>
+              <h2 className="text-lg font-extrabold text-foreground">
+                {activeRoute
+                  ? language === "bn"
+                    ? activeRoute.labelBn
+                    : activeRoute.labelEn
+                  : language === "bn"
+                    ? "নির্বাহী এইচআর ও পে-রোল ড্যাশবোর্ড"
+                    : "Executive HR & Payroll Dashboard"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Route: <code className="text-primary font-semibold">{cleanPath}</code>
+                {" • "}
+                Active Role:{" "}
+                <span className="font-bold text-foreground">
+                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleNavigate("/e-office/dashboard")}
+              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>{language === "bn" ? "ই-অফিসে ফিরুন" : "Switch to e-Office"}</span>
+              <ArrowRight className="size-3.5" />
+            </button>
+          </div>
+          <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-10 text-center space-y-2">
+            <div className="text-sm font-extrabold text-foreground">
+              {language === "bn"
+                ? "এইচআরএমআইএস ও পে-রোল সাইডবার মেনু ও রাউট সফলভাবে যুক্ত হয়েছে"
+                : "HRMIS & Payroll sidebar menu & route wired successfully"}
+            </div>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {language === "bn"
+                ? `এই মডিউলের ${flattened.length}টি মেনু এন্ট্রি অন্য মডিউলের একই টপবার ও সাইডবারে যুক্ত করা হয়েছে। পরবর্তী ধাপে পেজগুলো তৈরি করা হবে।`
+                : `All ${flattened.length} HRMIS & Payroll menu entries are live inside the exact same Topbar & Sidebar shell as the other modules. Ready for page-by-page design next.`}
+            </p>
+          </div>
+        </div>
+      ) : isGrievanceModule ? (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">

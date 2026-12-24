@@ -52,12 +52,13 @@ const GOV_MODULES: GovModuleItem[] = [
     path: "/e-office/dashboard",
   },
   {
-    id: "payroll",
-    nameEn: "Payroll",
-    nameBn: "বেতন-ভাতা",
+    id: "hrmis-payroll",
+    nameEn: "HRMIS & Payroll",
+    nameBn: "এইচআরএমআইএস ও পে-রোল",
     icon: Banknote,
     gradient: "from-green-500 to-emerald-600",
-    path: "/e-office/dashboard",
+    active: true,
+    path: "/hrmis/dashboard",
   },
   {
     id: "procurement",

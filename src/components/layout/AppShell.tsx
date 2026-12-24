@@ -53,7 +53,7 @@ export function AppShell({
       <AppSidebar {...sidebarProps} />
       <MobileSidebarDrawer {...sidebarProps} />
       <div className="flex-1 min-w-0 flex flex-col">
-        <AppTopbar onNavigate={onNavigate} />
+        <AppTopbar activeModule={activeModule} moduleSubtitle={moduleSubtitle} onNavigate={onNavigate} />
         <main className="flex-1 min-w-0 p-4 md:p-5 lg:p-6">{children}</main>
       </div>
     </div>

@@ -5,9 +5,15 @@ export interface SidebarSubItem {
   id: string;
   labelEn: string;
   labelBn: string;
-  to: string;
+  /** Omit when this entry is an expandable parent with `children`. */
+  to?: string;
+  icon?: LucideIcon;
+  groupEn?: string;
+  groupBn?: string;
   badgeKey?: string;
   roles: EOfficeRole[];
+  /** Nested dot-style subitems, e.g. Attendance > My Attendance. */
+  children?: SidebarSubItem[];
 }
 
 export interface SidebarMenuItem {

@@ -43,7 +43,10 @@ export function SidebarNavGroup({
         const hasSubs = Boolean(visibleSubs && visibleSubs.length > 0);
         const isDirectActive = Boolean(item.to && currentPath === item.to);
         const isChildActive = Boolean(
-          visibleSubs && visibleSubs.some((sub) => currentPath === sub.to || currentPath.startsWith(`${sub.to}/`)),
+          visibleSubs && visibleSubs.some((sub) =>
+            (sub.to && (currentPath === sub.to || currentPath.startsWith(`${sub.to}/`))) ||
+            sub.children?.some((child) => child.to && (currentPath === child.to || currentPath.startsWith(`${child.to}/`))),
+          ),
         );
         const isParentActive = isDirectActive || isChildActive;
         const badgeCount = item.badgeKey ? badgeCounts[item.badgeKey] : undefined;
@@ -117,19 +120,38 @@ export function SidebarNavGroup({
               aria-hidden={!isOpen}
               className={cn(
                 "overflow-hidden transition-all duration-300 space-y-0.5 pl-3.5 bg-sidebar-accent/25 rounded-xl",
-                isOpen ? "max-h-[900px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
+                isOpen ? "max-h-[1800px] opacity-100 py-1.5 mt-0.5" : "max-h-0 opacity-0",
               )}
             >
-              {visibleSubs?.map((sub) => {
-                const isSubActive = currentPath === sub.to || currentPath.startsWith(`${sub.to}/`);
+              {visibleSubs?.map((sub, subIndex) => {
+                const visibleChildren = sub.children?.filter(
+                  (child) => activeRole === "SUPER_ADMIN" || child.roles.includes(activeRole),
+                );
+                const hasChildren = Boolean(visibleChildren && visibleChildren.length > 0);
+                const isNestedChildActive = Boolean(visibleChildren?.some(
+                  (child) => child.to && (currentPath === child.to || currentPath.startsWith(`${child.to}/`)),
+                ));
+                const isSubActive = Boolean(sub.to && (currentPath === sub.to || currentPath.startsWith(`${sub.to}/`))) || isNestedChildActive;
+                const isNestedOpen = Boolean(openMenus[sub.id] ?? isNestedChildActive);
                 const subCount = sub.badgeKey ? badgeCounts[sub.badgeKey] : undefined;
+                const SubIcon = sub.icon ?? FileText;
+                const groupLabel = language === "bn" ? sub.groupBn : sub.groupEn;
+                const previousGroup = subIndex > 0
+                  ? (language === "bn" ? visibleSubs[subIndex - 1].groupBn : visibleSubs[subIndex - 1].groupEn)
+                  : undefined;
+                const showGroup = Boolean(groupLabel && groupLabel !== previousGroup);
 
                 return (
+                  <div key={sub.id}>
+                    {showGroup && (
+                      <div className={cn("px-3 pb-1 text-[8.5px] font-extrabold uppercase tracking-widest text-sidebar-foreground/40", subIndex === 0 ? "pt-1" : "pt-2.5")}>
+                        {groupLabel}
+                      </div>
+                    )}
                   <button
-                    key={sub.id}
                     type="button"
                     tabIndex={isOpen ? 0 : -1}
-                    onClick={() => onNavigate(sub.to)}
+                    onClick={() => (hasChildren ? onToggleMenu(sub.id) : onNavigate(sub.to!))}
                     className={cn(
                       "group w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[11px] transition-all duration-150 cursor-pointer text-left",
                       isSubActive
@@ -138,7 +160,7 @@ export function SidebarNavGroup({
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <FileText
+                      <SubIcon
                         className={cn(
                           "size-3 shrink-0",
                           isSubActive ? "text-primary" : "text-sidebar-foreground/45 group-hover:text-primary/80",
@@ -148,12 +170,42 @@ export function SidebarNavGroup({
                         {language === "bn" ? sub.labelBn : sub.labelEn}
                       </span>
                     </div>
+                    {hasChildren && (isNestedOpen ? (
+                      <ChevronDown className="size-3 shrink-0 text-sidebar-foreground/45" />
+                    ) : (
+                      <ChevronRight className="size-3 shrink-0 text-sidebar-foreground/45" />
+                    ))}
                     {subCount !== undefined && subCount > 0 && (
                       <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[9px] font-bold px-1.5 py-0.5 rounded-md leading-none border border-amber-500/20 shrink-0">
                         {subCount}
                       </span>
                     )}
                   </button>
+                    {hasChildren && isNestedOpen && (
+                      <div className="ml-6 mt-0.5 space-y-0.5 border-l border-sidebar-border/40 pl-2">
+                        {visibleChildren!.map((child) => {
+                          const isChildRouteActive = Boolean(child.to && currentPath === child.to);
+                          return (
+                            <button
+                              key={child.id}
+                              type="button"
+                              tabIndex={isOpen ? 0 : -1}
+                              onClick={() => onNavigate(child.to!)}
+                              className={cn(
+                                "group w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all duration-150 cursor-pointer text-left",
+                                isChildRouteActive
+                                  ? "bg-primary/10 text-primary font-bold"
+                                  : "font-medium text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+                              )}
+                            >
+                              <span className={cn("size-1.5 shrink-0 rounded-full", isChildRouteActive ? "bg-primary" : "bg-sidebar-foreground/40 group-hover:bg-primary/80")} />
+                              <span className="truncate">{language === "bn" ? child.labelBn : child.labelEn}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>

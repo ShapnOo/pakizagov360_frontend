@@ -9,10 +9,18 @@ import { UserProfileMenu } from "./UserProfileMenu";
 interface AppTopbarProps {
   title?: string;
   subtitle?: string;
+  activeModule?: string;
+  moduleSubtitle?: string;
   onNavigate: (to: string) => void;
 }
 
-export function AppTopbar({ title, subtitle, onNavigate }: AppTopbarProps) {
+export function AppTopbar({
+  title,
+  subtitle,
+  activeModule = "e-office",
+  moduleSubtitle,
+  onNavigate,
+}: AppTopbarProps) {
   const { activeRole, language, theme, toggleLanguage, toggleTheme, setMobileSidebarOpen } =
     useAppStore();
   const profile = DEMO_ROLE_PROFILES[activeRole];
@@ -23,8 +31,8 @@ export function AppTopbar({ title, subtitle, onNavigate }: AppTopbarProps) {
       : `Welcome, ${profile.nameEn.split(" ")[0]}`;
   const defaultSubtitle =
     language === "bn"
-      ? `${profile.sectionBn} • ই-অফিস ও ই-ফাইল`
-      : `${profile.sectionEn} • e-Office & e-File`;
+      ? `${profile.sectionBn} • ${moduleSubtitle || "ই-অফিস ও ই-ফাইল"}`
+      : `${profile.sectionEn} • ${moduleSubtitle || "e-Office & e-File"}`;
 
   return (
     <header className="h-14 px-4 lg:px-5 flex items-center gap-3 border-b border-border/60 bg-card/90 backdrop-blur-md sticky top-0 z-20 transition-colors duration-300 shadow-2xs">
@@ -50,7 +58,7 @@ export function AppTopbar({ title, subtitle, onNavigate }: AppTopbarProps) {
 
       {/* Right Controls */}
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        <GlobalSearchInput moduleId="e-office" onNavigate={onNavigate} />
+        <GlobalSearchInput moduleId={activeModule} onNavigate={onNavigate} />
 
         {/* Live EN / বাং Language Toggle */}
         <button
