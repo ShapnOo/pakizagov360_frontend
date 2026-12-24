@@ -4,6 +4,8 @@ import { citizenServicesMenuGroups } from "@/modules/citizen-services/menu";
 import { landPropertyMenuGroups } from "@/modules/land-property/menu";
 import { grievanceSupportMenuGroups } from "@/modules/grievance-support/menu";
 import { hrmisPayrollMenuGroups } from "@/modules/hrmis-payroll/menu";
+import { misAnalyticsMenuGroups } from "@/modules/mis-analytics/menu";
+import { procurementAssetMenuGroups } from "@/modules/procurement-asset/menu";
 
 export const moduleMenus: Record<string, SidebarSectionGroup[]> = {
   "e-office": eOfficeMenuGroups,
@@ -11,6 +13,8 @@ export const moduleMenus: Record<string, SidebarSectionGroup[]> = {
   "land-property": landPropertyMenuGroups,
   "grievance-support": grievanceSupportMenuGroups,
   "hrmis-payroll": hrmisPayrollMenuGroups,
+  "mis-analytics": misAnalyticsMenuGroups,
+  "procurement-asset": procurementAssetMenuGroups,
 };
 
 export interface FlattenedMenuItem {
