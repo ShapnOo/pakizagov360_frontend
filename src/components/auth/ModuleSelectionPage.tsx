@@ -92,8 +92,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "দরপত্র, ভাণ্ডার ও স্থায়ী সম্পদ",
     icon: ShoppingCart,
     iconBg: "bg-amber-500",
-    active: false,
-    entryPath: "/procurement-asset",
+    active: true,
+    entryPath: "/procurement/dashboard",
   },
   {
     id: "hrmis-payroll",
@@ -136,8 +136,8 @@ const ERP_MODULES: ModuleCardItem[] = [
     descBn: "নির্বাহী কেপিআই ও প্রতিবেদন",
     icon: BarChart3,
     iconBg: "bg-slate-600",
-    active: false,
-    entryPath: "/mis-analytics",
+    active: true,
+    entryPath: "/mis/executive/overview",
   },
 ];
 
