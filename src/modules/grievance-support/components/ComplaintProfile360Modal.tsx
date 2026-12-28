@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { MaskedPiiField } from "@/components/shared/forms/MaskedPiiField";
 import { useAppStore } from "@/stores/useAppStore";
 import { GrievanceSlaBadge, GrievanceStatusBadge } from "./GrievanceStatusBadge";
@@ -52,6 +53,7 @@ export function ComplaintProfile360Modal({
 }) {
   const db = useGrievanceDb();
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<ProfileTab>("summary");
   const [printOpen, setPrintOpen] = useState(false);
   const [remedyProof, setRemedyProof] = useState("");
@@ -72,8 +74,14 @@ export function ComplaintProfile360Modal({
   const appeals = db.appeals.filter((a) => a.complaintId === live.id);
   const audits = db.auditLogs.filter((a) => a.entityId === live.id || a.trackingNo === live.trackingNo);
 
-  const handleAddEvidence = () => {
+  const handleAddEvidence = async () => {
     if (!evName.trim()) return;
+    const ok = await confirm({
+      title: `Upload evidence "${evName.trim()}"?`,
+      description: `This document will be added to the case vault for ${live.trackingNo}.`,
+      confirmLabel: "Yes, Upload",
+    });
+    if (!ok) return;
     addEvidence({
       complaintId: live.id,
       fileName: evName.trim(),
@@ -90,7 +98,13 @@ export function ComplaintProfile360Modal({
     toast.success("Evidence added to case vault.");
   };
 
-  const handleVerifyRemedy = () => {
+  const handleVerifyRemedy = async () => {
+    const ok = await confirm({
+      title: `Verify remedy & permanently close ${live.trackingNo}?`,
+      description: "Final closure confirms promised remedy execution is verified with proof.",
+      confirmLabel: "Yes, Verify & Close",
+    });
+    if (!ok) return;
     const res = verifyRemedyAndClose(live.id, remedyProof);
     if (res.ok) {
       toast.success("Remedy verified & complaint closed.");
