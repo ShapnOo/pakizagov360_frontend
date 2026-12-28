@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -32,6 +33,7 @@ const META: Record<ResolutionSection, { en: string; bn: string }> = {
 export function GrievanceResolutionPage({ section }: { section: ResolutionSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [draftOpen, setDraftOpen] = useState(false);
@@ -70,12 +72,14 @@ export function GrievanceResolutionPage({ section }: { section: ResolutionSectio
     [db.complaints],
   );
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     const c = db.complaints.find((x) => x.id === complaintId);
     if (!c || !summary.trim() || !orderText.trim()) {
       toast.error("Complaint, summary, and order text are required.");
       return;
     }
+    const ok = await confirm({ title: `Submit resolution draft for ${c.trackingNo}?`, description: "This sends the draft into the multi-step approval chain.", confirmLabel: "Yes, Submit" });
+    if (!ok) return;
     const res = saveResolutionDraft({
       complaintId: c.id,
       trackingNo: c.trackingNo,
@@ -93,7 +97,14 @@ export function GrievanceResolutionPage({ section }: { section: ResolutionSectio
     }
   };
 
-  const handleNonMaintainable = () => {
+  const handleNonMaintainable = async () => {
+    const ok = await confirm({
+      title: "Close complaint as Non-Maintainable?",
+      description: "Statutory ground and justification will be permanently logged and citizen notified of 30-day appeal rights.",
+      confirmLabel: "Yes, Close Non-Maintainable",
+      variant: "destructive",
+    });
+    if (!ok) return;
     const res = markNonMaintainable(complaintId, nmGround, nmJustification);
     if (res.ok) {
       toast.success("Case closed as Non-Maintainable with statutory ground.");
@@ -104,8 +115,14 @@ export function GrievanceResolutionPage({ section }: { section: ResolutionSectio
     }
   };
 
-  const handleVerifyRemedy = () => {
+  const handleVerifyRemedy = async () => {
     if (!remedyTarget) return;
+    const ok = await confirm({
+      title: `Verify remedy & close ${remedyTarget.trackingNo}?`,
+      description: "This confirms execution proof and permanently closes the case.",
+      confirmLabel: "Yes, Verify & Close",
+    });
+    if (!ok) return;
     const res = verifyRemedyAndClose(remedyTarget.id, proofNote);
     if (res.ok) {
       toast.success(`Remedy verified & ${remedyTarget.trackingNo} closed.`);
@@ -150,7 +167,9 @@ export function GrievanceResolutionPage({ section }: { section: ResolutionSectio
             <>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const ok = await confirm({ title: `Approve resolution for ${r.trackingNo}?`, confirmLabel: "Yes, Approve" });
+                  if (!ok) return;
                   actOnResolutionApproval(r.id, "APPROVE", "Approved in chain.");
                   toast.success(`Approved ${r.trackingNo}`);
                 }}
@@ -161,7 +180,9 @@ export function GrievanceResolutionPage({ section }: { section: ResolutionSectio
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const ok = await confirm({ title: `Return resolution for ${r.trackingNo}?`, confirmLabel: "Yes, Return", variant: "destructive" });
+                  if (!ok) return;
                   actOnResolutionApproval(r.id, "RETURN", "Returned for revision.");
                   toast.info(`Returned ${r.trackingNo}`);
                 }}
