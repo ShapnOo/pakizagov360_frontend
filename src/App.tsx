@@ -33,6 +33,7 @@ import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
 import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
 import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPage";
 import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/pages/MyDeskQueuePage";
+import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property/pages/LandRegisterPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -430,6 +431,14 @@ export function App() {
     "/land-property/my-desk/parked": "PARKED",
   };
   const activeLandDesk = landDeskMap[cleanPath];
+  const landRegisterMap: Record<string, LandRegisterMode> = {
+    "/land-property/land-register/all": "ALL",
+    "/land-property/land-register/buildings": "BUILDINGS",
+    "/land-property/land-register/mouza-wise": "MOUZA_WISE",
+    "/land-property/land-register/mutation-pending": "MUTATION_PENDING",
+    "/land-property/land-register/vacant": "VACANT",
+  };
+  const activeLandRegister = landRegisterMap[cleanPath];
   const activeCspSettings = cspSettingsMap[cleanPath];
   return (
     <AppShell
@@ -678,6 +687,8 @@ export function App() {
           <LandDashboardPage onNavigate={handleNavigate} />
         ) : activeLandDesk ? (
           <MyDeskQueuePage mode={activeLandDesk} onNavigate={handleNavigate} />
+        ) : activeLandRegister ? (
+          <LandRegisterPage mode={activeLandRegister} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
