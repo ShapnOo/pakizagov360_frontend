@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { QrLabelCard } from "@/components/shared/data-display/QrLabelCard";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -149,6 +150,7 @@ interface ProcMyDeskPageProps {
 
 export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useProcDb();
@@ -1127,7 +1129,9 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                   <>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        const ok = await confirm({ title: `Approve requisition ${viewingReq.reqNo}?`, description: `Approves ${viewingReq.itemSummary}.`, confirmLabel: "Yes, Approve" });
+                        if (!ok) return;
                         updateProcDb((curr) =>
                           appendProcAuditLog(
                             {
@@ -1155,7 +1159,9 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        const ok = await confirm({ title: `Return/Reject requisition ${viewingReq.reqNo}?`, confirmLabel: "Yes, Return", variant: "destructive" });
+                        if (!ok) return;
                         updateProcDb((curr) =>
                           appendProcAuditLog(
                             {
