@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, Lock, Pencil, Plus, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -38,6 +39,9 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
 
   const [inspectKpi, setInspectKpi] = useState<KpiDefinition | null>(null);
   const [viewingRec, setViewingRec] = useState<ReconciliationItem | null>(null);
+  const [viewingSrc, setViewingSrc] = useState<DataSourceRecord | null>(null);
+  const [viewingQi, setViewingQi] = useState<DataQualityIssue | null>(null);
+  const [viewingAudit, setViewingAudit] = useState<MisAuditLog | null>(null);
   const [q2Locked, setQ2Locked] = useState(false);
 
   // Form #1: KPI Dictionary Add / Edit modal (edit auto-bumps version!)
@@ -112,7 +116,14 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "name", label: "Data Source", accessor: (s) => s.sourceName, render: (s) => <div><div className="font-bold text-xs">{s.sourceName}</div><div className="text-[10.5px] text-muted-foreground">{s.sourceType} • {s.stewardOfficer}</div></div> },
     { key: "cad", label: "Cadence / SLA", accessor: (s) => s.slaStaleHours, render: (s) => <span className="text-xs">{s.expectedCadence} ({s.slaStaleHours}h)</span> },
     { key: "comp", label: "Completeness", accessor: (s) => s.completenessPct, render: (s) => <span className="tabular-nums font-bold text-xs">{s.completenessPct}%</span> },
-    { key: "fresh", label: "Health", accessor: (s) => s.freshness, render: (s) => <DataFreshnessPill state={s.freshness} language={language} /> },
+    { key: "fresh", label: "Health / View", accessor: (s) => s.freshness, render: (s) => (
+      <div className="inline-flex items-center gap-1.5">
+        <DataFreshnessPill state={s.freshness} language={language} />
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingSrc(s); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      </div>
+    ) },
   ];
 
   const qiCols: DataTableColumn<DataQualityIssue>[] = [
@@ -122,6 +133,9 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "status", label: "Status / Action", accessor: (q) => q.status, render: (q) => (
       <div className="inline-flex items-center gap-1.5">
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${q.status === "RESOLVED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{q.status}</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingQi(q); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
         {canWrite && q.status !== "RESOLVED" && (
           <button
             type="button"
@@ -164,7 +178,14 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "actor", label: "Actor", accessor: (a) => `${a.actorName} ${a.actorRole}`, render: (a) => <div className="text-xs"><strong>{a.actorName}</strong> ({a.actorRole})</div> },
     { key: "cat", label: "Category", accessor: (a) => a.category, render: (a) => <span className="px-2 py-0.5 rounded bg-muted text-[10px] font-bold">{a.category}</span> },
     { key: "act", label: "Action / Ref", accessor: (a) => `${a.action} ${a.entityRef}`, render: (a) => <span className="font-mono font-bold text-primary text-[11px]">{a.action} • {a.entityRef}</span> },
-    { key: "sum", label: "Summary", accessor: (a) => a.summary, render: (a) => <span className="text-xs text-muted-foreground">{a.summary}</span> },
+    { key: "sum", label: "Summary / View", accessor: (a) => a.summary, render: (a) => (
+      <div className="inline-flex items-center justify-between gap-2 w-full">
+        <span className="text-xs text-muted-foreground truncate max-w-xs">{a.summary}</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingAudit(a); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0">
+          <Eye className="size-3" /> View
+        </button>
+      </div>
+    ) },
   ];
 
   return (
@@ -426,46 +447,151 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
         </div>
       </ViewModal>
 
-      {/* View Reconciliation Details Modal */}
-      <ViewModal open={Boolean(viewingRec)} onOpenChange={(o) => !o && setViewingRec(null)} title={viewingRec ? `${viewingRec.externalSystem} — Reconciliation Details` : "Reconciliation"} size="md">
-        {viewingRec && (
-          <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4">
-              <div><span className="text-[10px] text-muted-foreground block">Gov360 Source</span><strong>{viewingRec.gov360Source}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">External System</span><strong>{viewingRec.externalSystem}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Metric</span><strong>{viewingRec.metricName}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Period</span><strong>{viewingRec.period}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Gov360 Value</span><strong className="tabular-nums">{viewingRec.gov360Value}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">External Value</span><strong className="tabular-nums">{viewingRec.externalValue}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Variance</span><strong className="tabular-nums">{viewingRec.variance} ({viewingRec.variancePct}%)</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Authoritative Figure</span><strong>{viewingRec.authoritativeFigure}</strong></div>
-              {viewingRec.varianceExplanation && (
-                <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Explanation</span><p>{viewingRec.varianceExplanation}</p></div>
-              )}
-            </div>
-            {canWrite && viewingRec.status === "PENDING_REVIEW" && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateMisDb((curr) =>
-                      appendMisAuditLog(
-                        { ...curr, reconciliations: curr.reconciliations.map((x) => (x.id === viewingRec.id ? { ...x, status: "VARIANCE_EXPLAINED", approvedBy: profile.nameEn } : x)) },
-                        { actorName: profile.nameEn, actorRole: activeRole, action: "RECONCILIATION_APPROVED", category: "GOVERNANCE", entityRef: viewingRec.externalSystem, summary: `Approved reconciliation for ${viewingRec.metricName}.` },
-                      ),
-                    );
-                    toast.success("Reconciliation approved.");
-                    setViewingRec(null);
-                  }}
-                  className="h-8 px-3 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <CheckCircle2 className="size-3.5" /> Approve Reconciliation
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </ViewModal>
+      {/* Official Printable Reconciliation Sheet */}
+      <GovRecordViewModal
+        open={Boolean(viewingRec)}
+        onClose={() => setViewingRec(null)}
+        title={viewingRec ? `${viewingRec.externalSystem} — Reconciliation Statement` : "Reconciliation"}
+        formTitle="ক্রস-সিস্টেম মিলকরণ বিবরণী / Reconciliation Sheet (Form #13)"
+        refNo={viewingRec ? `REC-${viewingRec.externalSystem.replace(/[^A-Z0-9]/gi, "")}` : "—"}
+        date={viewingRec?.period}
+        classification="INTERNAL"
+        sections={
+          viewingRec
+            ? [
+                {
+                  title: "System Comparison",
+                  fields: [
+                    { label: "Gov360 Source", value: viewingRec.gov360Source },
+                    { label: "External National System", value: viewingRec.externalSystem },
+                    { label: "Metric Name", value: viewingRec.metricName, fullWidth: true },
+                    { label: "Gov360 Value", value: String(viewingRec.gov360Value), mono: true },
+                    { label: "External Value", value: String(viewingRec.externalValue), mono: true },
+                    { label: "Variance", value: `${viewingRec.variance} (${viewingRec.variancePct}%)` },
+                    { label: "Authoritative Figure", value: viewingRec.authoritativeFigure },
+                    { label: "Status", value: viewingRec.status.replace(/_/g, " ") },
+                    { label: "Approved By", value: viewingRec.approvedBy || "Pending Review" },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Variance Explanation"
+        notes={viewingRec?.varianceExplanation}
+        extraFooter={
+          canWrite && viewingRec?.status === "PENDING_REVIEW" ? (
+            <button
+              type="button"
+              onClick={() => {
+                updateMisDb((curr) =>
+                  appendMisAuditLog(
+                    { ...curr, reconciliations: curr.reconciliations.map((x) => (x.id === viewingRec.id ? { ...x, status: "VARIANCE_EXPLAINED", approvedBy: profile.nameEn } : x)) },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "RECONCILIATION_APPROVED", category: "GOVERNANCE", entityRef: viewingRec.externalSystem, summary: `Approved reconciliation for ${viewingRec.metricName}.` },
+                  ),
+                );
+                toast.success("Reconciliation approved.");
+                setViewingRec(null);
+              }}
+              className="h-9 px-3 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <CheckCircle2 className="size-3.5" /> Approve Reconciliation
+            </button>
+          ) : undefined
+        }
+      />
+
+      {/* Official Data Source Register Sheet */}
+      <GovRecordViewModal
+        open={Boolean(viewingSrc)}
+        onClose={() => setViewingSrc(null)}
+        title={viewingSrc ? `${viewingSrc.sourceName} — Source Profile` : "Data Source"}
+        formTitle="ডেটা উৎস নিবন্ধনপত্র / Data Source Register Sheet (Form #11)"
+        refNo={viewingSrc?.id.toUpperCase() || "—"}
+        date={viewingSrc?.lastSyncAt.slice(0, 10)}
+        classification="INTERNAL"
+        sections={
+          viewingSrc
+            ? [
+                {
+                  title: "Source Metadata & SLA",
+                  fields: [
+                    { label: "Source Name", value: viewingSrc.sourceName, fullWidth: true },
+                    { label: "Source Type", value: viewingSrc.sourceType },
+                    { label: "Module", value: viewingSrc.sourceModule },
+                    { label: "Steward Officer", value: viewingSrc.stewardOfficer },
+                    { label: "Refresh Cadence", value: `${viewingSrc.expectedCadence} (SLA ${viewingSrc.slaStaleHours}h)` },
+                    { label: "Health / Completeness", value: `${viewingSrc.freshness} • ${viewingSrc.completenessPct}%` },
+                    { label: "Linked KPIs", value: viewingSrc.linkedKpiIds.join(", ") || "None", mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Known Limitations"
+        notes={viewingSrc?.knownLimitations}
+        preparedBy={viewingSrc?.stewardOfficer || profile.nameEn}
+      />
+
+      {/* Official Data Quality Issue Sheet */}
+      <GovRecordViewModal
+        open={Boolean(viewingQi)}
+        onClose={() => setViewingQi(null)}
+        title={viewingQi ? `${viewingQi.issueNo} — Quality Issue Report` : "Quality Issue"}
+        formTitle="ডেটা মান সমস্যা প্রতিবেদন / Data Quality Issue Log (Form #12)"
+        refNo={viewingQi?.issueNo || "—"}
+        date={viewingQi?.createdAt}
+        classification="INTERNAL"
+        sections={
+          viewingQi
+            ? [
+                {
+                  title: "Issue Details",
+                  fields: [
+                    { label: "Issue Type", value: viewingQi.issueType.replace(/_/g, " ") },
+                    { label: "Status", value: viewingQi.status },
+                    { label: "Affected Office", value: viewingQi.affectedOffice },
+                    { label: "Assigned To", value: viewingQi.assignedTo },
+                    { label: "Due Date", value: viewingQi.dueDate },
+                    { label: "Impacted KPIs", value: viewingQi.impactedKpiIds.join(", ") || "None", mono: true },
+                    { label: "Resolution Note", value: viewingQi.resolutionNote || "Pending resolution", fullWidth: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Detailed Description"
+        notes={viewingQi?.description}
+      />
+
+      {/* Official Immutable Audit Log Entry Sheet */}
+      <GovRecordViewModal
+        open={Boolean(viewingAudit)}
+        onClose={() => setViewingAudit(null)}
+        title="Immutable Audit Log Record"
+        formTitle="অপরিবর্তনীয় অডিট রেকর্ড / Official Audit Trail Entry"
+        refNo={viewingAudit?.entityRef || "—"}
+        date={viewingAudit?.timestamp.slice(0, 19).replace("T", " ")}
+        classification="CONFIDENTIAL"
+        sections={
+          viewingAudit
+            ? [
+                {
+                  title: "Audit Event Verification",
+                  fields: [
+                    { label: "Event ID", value: viewingAudit.id, mono: true },
+                    { label: "Category", value: viewingAudit.category },
+                    { label: "Actor Name", value: viewingAudit.actorName },
+                    { label: "Actor Role", value: viewingAudit.actorRole },
+                    { label: "Action Code", value: viewingAudit.action, mono: true },
+                    { label: "Entity Reference", value: viewingAudit.entityRef, mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Audit Event Summary"
+        notes={viewingAudit?.summary}
+      />
     </div>
   );
 }
