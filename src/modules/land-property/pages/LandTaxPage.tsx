@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Plus, Receipt } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, Plus, Printer, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -53,6 +53,7 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
   // Record Payment modal
   const [payTarget, setPayTarget] = useState<TaxRecord | null>(null);
   const [dakhilaNo, setDakhilaNo] = useState("");
+  const [viewingTax, setViewingTax] = useState<TaxRecord | null>(null);
 
   // Form #15: Valuation modal
   const [valOpen, setValOpen] = useState(false);
@@ -127,30 +128,34 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
         </span>
       ),
     },
-    ...(canWrite
-      ? [
-          {
-            key: "actions",
-            label: "Action",
-            accessor: (t: TaxRecord) => t.id,
-            render: (t: TaxRecord) =>
-              t.status === "DUE" ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPayTarget(t);
-                    setDakhilaNo("");
-                  }}
-                  className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <CheckCircle2 className="size-3" /> Record e-Dakhila
-                </button>
-              ) : (
-                <span className="text-[10.5px] text-muted-foreground">—</span>
-              ),
-          },
-        ]
-      : []),
+    {
+      key: "actions",
+      label: "Actions",
+      accessor: (t: TaxRecord) => t.id,
+      render: (t: TaxRecord) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setViewingTax(t); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> {t.status === "PAID" ? "Receipt" : "View"}
+          </button>
+          {canWrite && t.status === "DUE" && (
+            <button
+              type="button"
+              onClick={() => {
+                setPayTarget(t);
+                setDakhilaNo("");
+              }}
+              className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <CheckCircle2 className="size-3" /> Pay
+            </button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -466,6 +471,38 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
             <FormInput label="Work Description" required value={mntDesc} onChange={(e) => setMntDesc(e.target.value)} placeholder="Describe boundary wall, roof, drainage, or structural work..." />
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Tax Assessment / Printable e-Dakhila Receipt Modal */}
+      <ViewModal open={Boolean(viewingTax)} onOpenChange={(o) => !o && setViewingTax(null)} title={viewingTax ? `Tax Assessment / e-Dakhila — FY ${viewingTax.fiscalYear}` : "Tax Receipt"} size="md">
+        {viewingTax && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-300 bg-white text-slate-900 p-5 space-y-3 text-xs">
+              <div className="text-center border-b border-slate-300 pb-2">
+                <div className="text-[10.5px] font-semibold uppercase text-slate-600">Government of the People&apos;s Republic of Bangladesh</div>
+                <div className="text-sm font-extrabold">{viewingTax.status === "PAID" ? "Land Development Tax e-Dakhila Receipt" : "LD Tax Assessment Summary"}</div>
+                <div className="font-mono text-[11px]">{viewingTax.dakhilaNo || `ASSESS-${viewingTax.fiscalYear}`}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><strong>Plot:</strong> {db.lands.find((l) => l.id === viewingTax.landId)?.propertyNo || viewingTax.landId}</div>
+                <div><strong>Fiscal Year:</strong> {viewingTax.fiscalYear}</div>
+                <div><strong>Tax Type:</strong> {viewingTax.taxType.replace(/_/g, " ")}</div>
+                <div><strong>Status:</strong> {viewingTax.status}</div>
+                <div><strong>Base Demand:</strong> ৳{viewingTax.baseDemandBdt.toLocaleString()}</div>
+                <div><strong>Penalty (6.25%):</strong> ৳{viewingTax.penaltyBdt.toLocaleString()}</div>
+                <div className="col-span-2 pt-2 border-t border-slate-200 font-extrabold text-emerald-700 text-sm">
+                  Total Demand / Paid: ৳{viewingTax.totalDemandBdt.toLocaleString()}
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 print:hidden">
+              <button type="button" onClick={() => window.print()} className="h-8 px-3 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                <Printer className="size-3.5" /> Print Receipt
+              </button>
+              <button type="button" onClick={() => setViewingTax(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
