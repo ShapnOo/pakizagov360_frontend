@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Eye, FileSignature } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Eye, FileSignature } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -11,6 +11,7 @@ import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { LandProposalModal } from "../components/LandProposalModal";
 import { useLandDb } from "../hooks/useLandDb";
 import { createMutationProposal, recordMutationDcr } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import type { MutationProposal } from "../types/landTypes";
 
 export type LandMutationMode =
@@ -54,6 +55,16 @@ export function LandMutationPage({ mode, onNavigate }: LandMutationPageProps) {
 
   // Review modal
   const [reviewing, setReviewing] = useState<MutationProposal | null>(null);
+
+  // Form #8: Verification Report Checklist Modal
+  const [verifyTarget, setVerifyTarget] = useState<MutationProposal | null>(null);
+  const [deedVerified, setDeedVerified] = useState(true);
+  const [khatianDagAreaMatch, setKhatianDagAreaMatch] = useState(true);
+  const [ownershipChainValid, setOwnershipChainValid] = useState(true);
+  const [taxUpToDate, setTaxUpToDate] = useState(true);
+  const [hasCaseOrStay, setHasCaseOrStay] = useState(false);
+  const [verifyRec, setVerifyRec] = useState<"PROCEED" | "REQUEST_DOCS" | "RECOMMEND_REJECT">("PROCEED");
+  const [verifyRemark, setVerifyRemark] = useState("");
 
   // DCR & New Khatian modal
   const [dcrTarget, setDcrTarget] = useState<MutationProposal | null>(null);
@@ -118,6 +129,19 @@ export function LandMutationPage({ mode, onNavigate }: LandMutationPageProps) {
           >
             <Eye className="size-3" /> Review
           </button>
+          {canWrite && m.status === "UNDER_VERIFICATION" && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setVerifyTarget(m);
+                setVerifyRemark(m.verificationNote || "");
+              }}
+              className="h-7 px-2 rounded-lg bg-amber-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ClipboardCheck className="size-3" /> Verify Report
+            </button>
+          )}
           {canWrite && m.status === "APPROVED_AWAITING_DCR" && (
             <button
               type="button"
@@ -223,6 +247,93 @@ export function LandMutationPage({ mode, onNavigate }: LandMutationPageProps) {
         onClose={() => setReviewing(null)}
         onOpenLand={(id) => onNavigate(`/land-property/land-register/${id}`)}
       />
+
+      {/* Form #8: Verification Report Checklist Modal */}
+      <ViewModal
+        open={Boolean(verifyTarget)}
+        onOpenChange={(o) => !o && setVerifyTarget(null)}
+        title="Verification Report Checklist (Form #8)"
+        subtitle={verifyTarget ? `${verifyTarget.proposalNo} • Statutory record verification` : undefined}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setVerifyTarget(null)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!verifyTarget) return;
+                if (verifyRemark.trim().length < 8) {
+                  toast.error("Verifier remark (min 8 chars) is required.");
+                  return;
+                }
+                const summaryNote = `[${verifyRec}] Deed:${deedVerified ? "OK" : "NO"} | Khatian/Dag:${khatianDagAreaMatch ? "OK" : "GAP"} | Chain:${ownershipChainValid ? "OK" : "GAP"} | Tax:${taxUpToDate ? "OK" : "DUE"} | Stay:${hasCaseOrStay ? "YES" : "NO"} — ${verifyRemark.trim()}`;
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    {
+                      ...curr,
+                      mutations: curr.mutations.map((m) =>
+                        m.id === verifyTarget.id ? { ...m, verificationNote: summaryNote } : m,
+                      ),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "MUTATION_VERIFIED",
+                      entityType: "MUTATION",
+                      entityRef: verifyTarget.proposalNo,
+                      summary: summaryNote,
+                    },
+                  ),
+                );
+                toast.success(`Verification report saved for ${verifyTarget.proposalNo}.`);
+                setVerifyTarget(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-amber-600 text-white text-xs font-bold cursor-pointer"
+            >
+              Save Verification Report
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {[
+              { label: "Deed / Dalil Verified against Original", val: deedVerified, set: setDeedVerified },
+              { label: "Khatian / Dag / Area Matches Record", val: khatianDagAreaMatch, set: setKhatianDagAreaMatch },
+              { label: "Ownership Chain (CS→SA→RS) Valid", val: ownershipChainValid, set: setOwnershipChainValid },
+              { label: "LD Tax / Khajna Up to Date", val: taxUpToDate, set: setTaxUpToDate },
+              { label: "Active Court Case or Stay Exists", val: hasCaseOrStay, set: setHasCaseOrStay },
+            ].map((item) => (
+              <label key={item.label} className="flex items-center gap-2 rounded-xl border border-border/80 bg-muted/20 px-3 py-2.5 cursor-pointer font-semibold">
+                <input
+                  type="checkbox"
+                  checked={item.val}
+                  onChange={(e) => item.set(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
+          </div>
+          <FormSelect
+            label="Verifier Recommendation"
+            value={verifyRec}
+            onChange={(e) => setVerifyRec(e.target.value as "PROCEED" | "REQUEST_DOCS" | "RECOMMEND_REJECT")}
+            options={[
+              { value: "PROCEED", label: "Proceed to Approval / Hearing" },
+              { value: "REQUEST_DOCS", label: "Request Additional Documents" },
+              { value: "RECOMMEND_REJECT", label: "Recommend Reject" },
+            ]}
+          />
+          <FormTextarea
+            label="Verifier Remark (min 8 chars)"
+            required
+            value={verifyRemark}
+            onChange={(e) => setVerifyRemark(e.target.value)}
+            placeholder="Note any discrepancies, Dakhila year, or court stay details..."
+          />
+        </div>
+      </ViewModal>
 
       {/* Record DCR & New Khatian Modal */}
       <ViewModal
