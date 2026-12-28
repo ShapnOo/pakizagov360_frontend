@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Globe2, Plus, RotateCcw } from "lucide-react";
+import { Globe2, Pencil, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -8,7 +8,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
-import { OPEN_DATA_TOPICS } from "../constants/misConstants";
+import { OPEN_DATA_TOPICS, type DataClassification } from "../constants/misConstants";
 import { useMisDb } from "../hooks/useMisDb";
 import { publishOpenDataDataset } from "../services/misService";
 import { appendMisAuditLog, resetMisDb, updateMisDb } from "../services/mockMisDb";
@@ -48,24 +48,94 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
   const [hnLevel, setHnLevel] = useState<HierarchyNode["level"]>("DISTRICT");
   const [hnGeo, setHnGeo] = useState("");
 
+  // Form #18: Edit Analytics Role & Classification Policy modal
+  const [editingRole, setEditingRole] = useState<MisRolePolicy | null>(null);
+  const [rScope, setRScope] = useState<MisRolePolicy["allowedOfficeScope"]>("ALL");
+  const [rMaxCls, setRMaxCls] = useState<DataClassification>("INTERNAL");
+  const [rCanExport, setRCanExport] = useState(true);
+  const [rCanEditKpi, setRCanEditKpi] = useState(false);
+  const [rCanOpenData, setRCanOpenData] = useState(false);
+
+  const openEditRole = (rp: MisRolePolicy) => {
+    setEditingRole(rp);
+    setRScope(rp.allowedOfficeScope);
+    setRMaxCls(rp.maxClassification);
+    setRCanExport(rp.canExport);
+    setRCanEditKpi(rp.canEditKpiDefinition);
+    setRCanOpenData(rp.canApproveOpenData);
+  };
+
   const alertCols: DataTableColumn<AlertRule>[] = [
     { key: "name", label: "Rule Name", accessor: (r) => r.ruleName, render: (r) => <div><div className="font-bold text-xs">{r.ruleName}</div><div className="text-[10.5px] text-muted-foreground font-mono">{r.targetRef} {r.operator} {r.thresholdValue}</div></div> },
     { key: "esc", label: "Escalation", accessor: (r) => r.escalationRole, render: (r) => <span className="text-xs">{r.escalationRole} after {r.escalateAfterWorkingDays}d</span> },
-    { key: "active", label: "Status", accessor: (r) => (r.isActive ? "ACTIVE" : "OFF"), render: (r) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.isActive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{r.isActive ? "Active" : "Paused"}</span> },
+    { key: "active", label: "Status", accessor: (r) => (r.isActive ? "ACTIVE" : "OFF"), render: (r) => (
+      <div className="inline-flex items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.isActive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{r.isActive ? "Active" : "Paused"}</span>
+        {canAdmin && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              updateMisDb((curr) =>
+                appendMisAuditLog(
+                  { ...curr, alertRules: curr.alertRules.map((x) => (x.id === r.id ? { ...x, isActive: !x.isActive } : x)) },
+                  { actorName: profile.nameEn, actorRole: activeRole, action: "ALERT_RULE_TOGGLED", category: "GOVERNANCE", entityRef: r.ruleName, summary: `Set alert rule ${!r.isActive ? "ACTIVE" : "PAUSED"}.` },
+                ),
+              );
+              toast.success(`Alert rule ${!r.isActive ? "activated" : "paused"}.`);
+            }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold cursor-pointer"
+          >
+            {r.isActive ? "Pause" : "Activate"}
+          </button>
+        )}
+      </div>
+    ) },
   ];
 
   const odCols: DataTableColumn<OpenDataDataset>[] = [
     { key: "code", label: "Dataset", accessor: (d) => `${d.datasetCode} ${d.title}`, render: (d) => <div><div className="font-mono font-bold text-primary text-xs">{d.datasetCode}</div><div className="font-bold text-xs">{d.title}</div></div> },
     { key: "topic", label: "Topic / Granularity", accessor: (d) => d.topic, render: (d) => <span className="text-xs">{d.topic} • {d.granularity}</span> },
     { key: "dl", label: "Downloads", accessor: (d) => d.downloadsCount, render: (d) => <span className="tabular-nums font-bold text-xs">{d.downloadsCount}</span> },
-    { key: "pub", label: "Status", accessor: (d) => (d.published ? "LIVE" : "DRAFT"), render: (d) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.published ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{d.published ? "Published (data.gov.bd)" : "Draft"}</span> },
+    { key: "pub", label: "Status / Action", accessor: (d) => (d.published ? "LIVE" : "DRAFT"), render: (d) => (
+      <div className="inline-flex items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.published ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{d.published ? "Published" : "Draft"}</span>
+        {canAdmin && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              updateMisDb((curr) =>
+                appendMisAuditLog(
+                  { ...curr, openDataDatasets: curr.openDataDatasets.map((x) => (x.id === d.id ? { ...x, published: !x.published } : x)) },
+                  { actorName: profile.nameEn, actorRole: activeRole, action: d.published ? "OPEN_DATA_UNPUBLISHED" : "OPEN_DATA_PUBLISHED", category: "OPEN_DATA", entityRef: d.datasetCode, summary: `${d.published ? "Unpublished" : "Published"} ${d.datasetCode}.` },
+                ),
+              );
+              toast.success(`${d.datasetCode} ${d.published ? "moved to Draft" : "published to /public/mis/open-data"}!`);
+            }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold cursor-pointer"
+          >
+            {d.published ? "Unpublish" : "Publish"}
+          </button>
+        )}
+      </div>
+    ) },
   ];
 
   const roleCols: DataTableColumn<MisRolePolicy>[] = [
     { key: "role", label: "Role", accessor: (r) => r.roleLabel, render: (r) => <div><div className="font-bold text-xs">{r.roleLabel}</div><div className="text-[10px] font-mono text-primary">{r.roleCode}</div></div> },
     { key: "scope", label: "Office Scope", accessor: (r) => r.allowedOfficeScope, render: (r) => <span className="text-xs font-semibold">{r.allowedOfficeScope}</span> },
     { key: "cls", label: "Max Classification", accessor: (r) => r.maxClassification, render: (r) => <span className="px-2 py-0.5 rounded bg-muted text-[10px] font-bold">{r.maxClassification}</span> },
-    { key: "perms", label: "Permissions", accessor: (r) => r.id, render: (r) => <span className="text-[10.5px]">{r.canExport ? "Export ✓" : "No Export"} • {r.canEditKpiDefinition ? "Edit KPI ✓" : "Read KPI"} • {r.canApproveOpenData ? "Open Data ✓" : "—"}</span> },
+    { key: "perms", label: "Permissions / Edit", accessor: (r) => r.id, render: (r) => (
+      <div className="inline-flex items-center gap-2">
+        <span className="text-[10.5px]">{r.canExport ? "Export ✓" : "No Export"} • {r.canEditKpiDefinition ? "Edit KPI ✓" : "Read KPI"} • {r.canApproveOpenData ? "Open Data ✓" : "—"}</span>
+        {canAdmin && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); openEditRole(r); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <Pencil className="size-3" /> Edit
+          </button>
+        )}
+      </div>
+    ) },
   ];
 
   return (
@@ -222,6 +292,77 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
             </button>
           </div>
         </div>
+      </ViewModal>
+
+      {/* Form #18: Edit Analytics Role & Classification Policy */}
+      <ViewModal open={Boolean(editingRole)} onOpenChange={(o) => !o && setEditingRole(null)} title={editingRole ? `Edit Role Policy — ${editingRole.roleCode} (Form #18)` : "Edit Role Policy"}>
+        {editingRole && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <FormSelect
+                label="Allowed Office Scope"
+                value={rScope}
+                onChange={(e) => setRScope(e.target.value as MisRolePolicy["allowedOfficeScope"])}
+                options={[
+                  { value: "ALL", label: "All Offices" },
+                  { value: "OWN_DIRECTORATE", label: "Own Directorate" },
+                  { value: "OWN_DISTRICT", label: "Own District" },
+                  { value: "OWN_OFFICE", label: "Own Office" },
+                ]}
+              />
+              <FormSelect
+                label="Max Classification"
+                value={rMaxCls}
+                onChange={(e) => setRMaxCls(e.target.value as DataClassification)}
+                options={[
+                  { value: "PUBLIC", label: "PUBLIC" },
+                  { value: "INTERNAL", label: "INTERNAL" },
+                  { value: "CONFIDENTIAL", label: "CONFIDENTIAL" },
+                ]}
+              />
+            </div>
+            <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" checked={rCanExport} onChange={(e) => setRCanExport(e.target.checked)} className="size-4 accent-primary" />
+                <span>Can Export CSV / Print Reports</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" checked={rCanEditKpi} onChange={(e) => setRCanEditKpi(e.target.checked)} className="size-4 accent-primary" />
+                <span>Can Edit KPI Dictionary Definitions</span>
+              </label>
+              <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                <input type="checkbox" checked={rCanOpenData} onChange={(e) => setRCanOpenData(e.target.checked)} className="size-4 accent-emerald-600" />
+                <span>Can Approve Open Data Publishing (data.gov.bd)</span>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingRole(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateMisDb((curr) =>
+                    appendMisAuditLog(
+                      {
+                        ...curr,
+                        rolePolicies: curr.rolePolicies.map((rp) =>
+                          rp.id === editingRole.id
+                            ? { ...rp, allowedOfficeScope: rScope, maxClassification: rMaxCls, canExport: rCanExport, canEditKpiDefinition: rCanEditKpi, canApproveOpenData: rCanOpenData }
+                            : rp,
+                        ),
+                      },
+                      { actorName: profile.nameEn, actorRole: activeRole, action: "ROLE_POLICY_UPDATED", category: "GOVERNANCE", entityRef: editingRole.roleCode, summary: `Updated policy for ${editingRole.roleCode} (${rScope}, max ${rMaxCls}).` },
+                    ),
+                  );
+                  toast.success(`Updated policy for ${editingRole.roleCode}.`);
+                  setEditingRole(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Policy
+              </button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
