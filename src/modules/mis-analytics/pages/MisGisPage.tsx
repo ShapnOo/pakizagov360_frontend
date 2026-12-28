@@ -1,4 +1,11 @@
 import { useMemo, useState } from "react";
+import admin1Raw from "@/modules/land-property/data/maps/bd-admin1.geojson?raw";
+import {
+  createBdProjector,
+  normalizeGeoName,
+  type BdAdmin1Props,
+  type BdFeatureCollection,
+} from "@/modules/land-property/utils/bdGeoProjector";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -74,17 +81,12 @@ export function MisGisPage({ currentPath, onNavigate }: MisGisPageProps) {
     { key: "fresh", label: "Freshness", accessor: (r) => r.freshness, render: (r) => <DataFreshnessPill state={r.freshness} language={language} /> },
   ];
 
-  // Simplified geographic schematic layout for the 8 Bangladesh Divisions
-  const divLayout: Record<string, { x: number; y: number; w: number; h: number }> = {
-    Rangpur: { x: 40, y: 20, w: 120, h: 65 },
-    Rajshahi: { x: 30, y: 95, w: 130, h: 75 },
-    Mymensingh: { x: 170, y: 65, w: 115, h: 60 },
-    Sylhet: { x: 295, y: 70, w: 115, h: 70 },
-    Dhaka: { x: 165, y: 135, w: 125, h: 85 },
-    Khulna: { x: 55, y: 185, w: 110, h: 105 },
-    Barishal: { x: 175, y: 230, w: 105, h: 70 },
-    Chattogram: { x: 290, y: 155, w: 120, h: 145 },
-  };
+  const divFeatures = useMemo(() => {
+    const fc = JSON.parse(admin1Raw) as BdFeatureCollection<BdAdmin1Props>;
+    return fc.features;
+  }, []);
+
+  const projector = useMemo(() => createBdProjector(460, 540, 18), []);
 
   return (
     <div className="space-y-4">
@@ -136,34 +138,40 @@ export function MisGisPage({ currentPath, onNavigate }: MisGisPageProps) {
                 Bangladesh {level === "DIVISION" ? "Divisional" : "District"} Choropleth — {mMeta.label}
               </div>
               {level === "DIVISION" ? (
-                <svg viewBox="0 0 440 325" className="w-full h-auto rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border">
+                <svg viewBox="0 0 460 540" className="w-full max-h-[500px] h-auto rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border">
                   <defs>
                     <pattern id="noDataHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                       <rect width="8" height="8" fill="#cbd5e1" />
                       <line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" strokeWidth="2" />
                     </pattern>
                   </defs>
-                  {regions.map((r) => {
-                    const box = divLayout[r.nameEn] || { x: 10, y: 10, w: 90, h: 60 };
-                    const val = r[metric];
+                  {divFeatures.map((feat) => {
+                    const key = normalizeGeoName(feat.properties.name_en);
+                    const matched = regions.find((r) => normalizeGeoName(r.nameEn) === key);
+                    const val = matched ? matched[metric] : null;
                     const style = getBandColor(val, mMeta.higherBetter);
-                    const active = selected?.id === r.id;
+                    const active = matched && selected?.id === matched.id;
+                    const d = projector.geometryToPath(feat.geometry);
+                    const b = projector.featureBounds(feat.geometry);
+                    const cx = (b.minX + b.maxX) / 2;
+                    const cy = (b.minY + b.maxY) / 2;
                     return (
-                      <g key={r.id} onClick={() => setSelectedId(r.id)} className="cursor-pointer">
-                        <rect
-                          x={box.x}
-                          y={box.y}
-                          width={box.w}
-                          height={box.h}
-                          rx="12"
+                      <g
+                        key={feat.properties.pcode}
+                        onClick={() => matched && setSelectedId(matched.id)}
+                        className="cursor-pointer transition-opacity hover:opacity-90"
+                      >
+                        <path
+                          d={d}
                           fill={style.bg}
                           stroke={active ? "#0f172a" : "#ffffff"}
-                          strokeWidth={active ? 3 : 1.5}
+                          strokeWidth={active ? 2.5 : 1.2}
+                          strokeLinejoin="round"
                         />
-                        <text x={box.x + box.w / 2} y={box.y + box.h / 2 - 4} textAnchor="middle" fill={style.text} fontSize="11" fontWeight="800">
-                          {r.nameEn}
+                        <text x={cx} y={cy - 3} textAnchor="middle" fill={style.text} fontSize="10" fontWeight="800" className="pointer-events-none">
+                          {feat.properties.name_en}
                         </text>
-                        <text x={box.x + box.w / 2} y={box.y + box.h / 2 + 12} textAnchor="middle" fill={style.text} fontSize="10" fontWeight="700">
+                        <text x={cx} y={cy + 10} textAnchor="middle" fill={style.text} fontSize="9.5" fontWeight="700" className="pointer-events-none">
                           {val === null ? "No Data" : `${val.toFixed(1)}%`}
                         </text>
                       </g>
