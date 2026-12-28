@@ -43,6 +43,8 @@ import { LandLegalPage, type LandLegalMode } from "@/modules/land-property/pages
 import { LandAcquisitionPage, type LandAcqMode } from "@/modules/land-property/pages/LandAcquisitionPage";
 import { LandTaxPage, type LandTaxMode } from "@/modules/land-property/pages/LandTaxPage";
 import { LandSurveyPage, type LandSurveyMode } from "@/modules/land-property/pages/LandSurveyPage";
+import { LandReportsPage, type LandReportMode } from "@/modules/land-property/pages/LandReportsPage";
+import { LandSettingsPage, type LandSettingsMode } from "@/modules/land-property/pages/LandSettingsPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -512,6 +514,25 @@ export function App() {
     "/land-property/survey-map/mismatch": "MISMATCH",
   };
   const activeLandSurvey = landSurveyMap[cleanPath];
+  const landReportMap: Record<string, LandReportMode> = {
+    "/land-property/reports/portfolio": "PORTFOLIO",
+    "/land-property/reports/mutation-pendency": "MUTATION_PENDENCY",
+    "/land-property/reports/lease-rent": "LEASE_RENT",
+    "/land-property/reports/encroachment": "ENCROACHMENT",
+    "/land-property/reports/tax-dues": "TAX_DUES",
+    "/land-property/reports/audit-trail": "AUDIT_TRAIL",
+  };
+  const activeLandReport = landReportMap[cleanPath];
+  const landSettingsMap: Record<string, LandSettingsMode> = {
+    "/land-property/settings/offices": "OFFICES",
+    "/land-property/settings/mouza": "MOUZA",
+    "/land-property/settings/approval-chain": "APPROVAL_CHAIN",
+    "/land-property/settings/fee-sla": "FEE_SLA",
+    "/land-property/settings/land-class-tax": "LAND_CLASS_TAX",
+    "/land-property/settings/document-types": "DOCUMENT_TYPES",
+    "/land-property/settings/audit-log": "AUDIT_LOG",
+  };
+  const activeLandSettings = landSettingsMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -784,6 +805,10 @@ export function App() {
           <LandTaxPage mode={activeLandTax} onNavigate={handleNavigate} />
         ) : activeLandSurvey ? (
           <LandSurveyPage mode={activeLandSurvey} onNavigate={handleNavigate} />
+        ) : activeLandReport ? (
+          <LandReportsPage mode={activeLandReport} onNavigate={handleNavigate} />
+        ) : activeLandSettings ? (
+          <LandSettingsPage mode={activeLandSettings} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
