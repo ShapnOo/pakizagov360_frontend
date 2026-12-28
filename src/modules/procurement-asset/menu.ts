@@ -97,7 +97,7 @@ export const procurementAssetMenuGroups: SidebarSectionGroup[] = [
       {
         id: "proc-planning", labelEn: "Planning & Requisition", labelBn: "পরিকল্পনা ও চাহিদা", icon: CalendarRange, roles: [...PO, ...HOPE, ...FIN, ...ADMIN, ...AUD, ...REQ, ...STORE],
         subitems: [
-          { id: "proc-app-app-procurement-strategy-rul", labelEn: "APP & Procurement Strategy (Rule 24)", labelBn: "এপিপি ও ক্রয় কৌশল (বিধি ২৪)", to: "/procurement/planning/app", icon: CalendarRange, roles: [...PO, ...HOPE, ...FIN, ...ADMIN, ...AUD] },
+          { id: "proc-app-app-procurement-strategy-rul", labelEn: "APP & Strategy (Rule 24)", labelBn: "এপিপি ও ক্রয় কৌশল (বিধি ২৪)", to: "/procurement/planning/app", icon: CalendarRange, roles: [...PO, ...HOPE, ...FIN, ...ADMIN, ...AUD] },
           { id: "proc-requisitions-purchase-requisitions", labelEn: "Purchase Requisitions", labelBn: "ক্রয় চাহিদাপত্র", to: "/procurement/planning/requisitions", icon: FilePlus2, roles: [...REQ, ...PO, ...STORE, ...HOPE] },
           { id: "proc-consolidation-stock-check-consolidation", labelEn: "Stock Check & Consolidation", labelBn: "মজুত যাচাই ও একত্রীকরণ", to: "/procurement/planning/consolidation", icon: PackageSearch, roles: [...PO, ...STORE] },
           { id: "proc-estimate-specification-boq-cost-estim", labelEn: "Specification, BOQ & Cost Estimate", labelBn: "স্পেসিফিকেশন, বিওকিউ ও ব্যয় প্রাক্কলন", to: "/procurement/planning/estimate", icon: Calculator, roles: [...PO, ...REQ, ...HOPE, ...AUD] },
@@ -106,7 +106,7 @@ export const procurementAssetMenuGroups: SidebarSectionGroup[] = [
         ],
       },
       {
-        id: "proc-tendering", labelEn: "Tendering, Evaluation & Award", labelBn: "দরপত্র, মূল্যায়ন ও কার্যাদেশ", icon: Gavel, roles: [...PO, ...HOPE, ...FIN, ...LEGAL, ...AUD, ...TEC],
+        id: "proc-tendering", labelEn: "Tendering & Award", labelBn: "দরপত্র ও কার্যাদেশ", icon: Gavel, roles: [...PO, ...HOPE, ...FIN, ...LEGAL, ...AUD, ...TEC],
         subitems: [
           { id: "proc-packages-package-pipeline-all-package", labelEn: "Package Pipeline (All Packages)", labelBn: "প্যাকেজ পাইপলাইন (সব প্যাকেজ)", to: "/procurement/tendering/packages", icon: FolderKanban, roles: [...PO, ...HOPE, ...FIN, ...LEGAL, ...AUD] },
           { id: "proc-egp-sync-e-gp-publication-clarificati", labelEn: "e-GP Publication & Clarifications", labelBn: "ই-জিপি প্রকাশ ও স্পষ্টীকরণ", to: "/procurement/tendering/egp-sync", icon: Globe2, roles: [...PO, ...HOPE, ...AUD] },
