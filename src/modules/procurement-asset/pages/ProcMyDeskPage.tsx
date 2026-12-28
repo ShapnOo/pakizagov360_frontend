@@ -8,7 +8,9 @@ import {
   HelpCircle,
   Megaphone,
   Package,
+  Plus,
   ShieldCheck,
+  Trash2,
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +23,70 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
 import { createRequisition } from "../services/procService";
+import { getDofpApprovingTier } from "../utils/pprRulesEngine";
 import type { PurchaseRequisition } from "../types/procurement.types";
+
+const MINISTRY_UNITS = [
+  "Cabinet Oversight & Central IT",
+  "ICT & e-Governance Cell",
+  "Administration Wing",
+  "Accounts & Finance Section",
+  "Estate & Land Section",
+  "Transport & Fleet Cell",
+  "Library & Archive",
+  "Inspection & Audit Wing",
+  "Procurement Cell",
+  "Human Resource Wing",
+  "Legal & Litigation Cell",
+  "Regional Office — Chattogram",
+  "Regional Office — Rajshahi",
+];
+
+const IBAS_BUDGET_HEADS = [
+  { value: "4112201-ICT", label: "4112201 — Computer & ICT Equipment" },
+  { value: "4112202-SW", label: "4112202 — Software & Licensing" },
+  { value: "4112314-FURN", label: "4112314 — Office Furniture & Fixtures" },
+  { value: "4112101-VEHC", label: "4112101 — Motor Vehicles" },
+  { value: "3255101-STAT", label: "3255101 — Printing & Stationery" },
+  { value: "3256102-SECU", label: "3256102 — Security & Outsourcing" },
+  { value: "3257101-CONS", label: "3257101 — Consultancy Services" },
+  { value: "3258101-REPR", label: "3258101 — Repair & Maintenance" },
+];
+
+const ROOM_LOCATIONS = [
+  "Bldg 4 — Central Store (Ground)",
+  "Bldg 4 — Floor 3, ICT Cell",
+  "Bldg 4 — Floor 2, Admin Wing",
+  "Bldg 4 — Floor 4, Accounts Section",
+  "Bldg 4 — Conference Room",
+  "Estate Wing — Dhaka HQ",
+  "Regional Office — Chattogram",
+  "Regional Office — Rajshahi",
+];
+
+const UNIT_OPTIONS = ["Nos", "Set", "Lot", "Ream", "Box", "Bottle", "Can", "Packet", "Unit", "Meter"];
+
+const OFFICER_DIRECTORY = [
+  "Tahmid Afsar Shapno",
+  "Farhana Yasmin",
+  "Kamrul Islam",
+  "Salma Akter",
+  "Mahmudul Hasan",
+  "Ruhul Amin",
+  "Nadia Sultana",
+  "Dr. Farzana Karim",
+];
+
+const BRAND_KEYWORDS = ["hp ", "dell", "apple", "macbook", "cisco", "canon", "samsung", "toyota", "epson", "lenovo"];
+
+interface ReqLineItem {
+  id: string;
+  catalogId: string; // stockItem.id or "CUSTOM"
+  itemName: string;
+  qty: number;
+  unit: string;
+  unitRate: number;
+}
 
 const REQ_META: Record<
   PurchaseRequisition["reqType"],
@@ -29,19 +94,19 @@ const REQ_META: Record<
 > = {
   PURCHASE: {
     title: "Purchase Requisition",
-    subtitle: "Request new goods, works, or services to initiate APP/RFQ procurement.",
+    subtitle: "Select products from catalog or add custom lines — live stock & anti-splitting checks run automatically.",
     sla: "3–5 working days",
     icon: FilePlus2,
   },
   STORE_ISSUE: {
     title: "Store Issue Requisition",
-    subtitle: "Draw consumable items directly from available Central / Wing Store stock.",
+    subtitle: "Draw multiple consumable items directly from available Central / Wing Store stock.",
     sla: "Same day / 24h",
     icon: Package,
   },
   ASSET_EQUIPMENT: {
     title: "Asset / Equipment Requisition",
-    subtitle: "Request capital equipment (IT, furniture, machinery) subject to capitalization threshold.",
+    subtitle: "Request capital equipment (IT, furniture, machinery) subject to the ৳25,000 capitalization threshold.",
     sla: "5–7 working days",
     icon: ClipboardList,
   },
@@ -59,13 +124,13 @@ const REQ_META: Record<
   },
   CUSTODY_TRANSFER: {
     title: "Custody Transfer / Return",
-    subtitle: "Transfer an assigned asset to another officer or return it to Store.",
+    subtitle: "Transfer an assigned asset to another officer or return it to Store with optional HRMIS LPC.",
     sla: "1–2 working days",
     icon: ShieldCheck,
   },
   FRAMEWORK_CALL_OFF: {
     title: "Framework Call-Off Request",
-    subtitle: "Place a call-off order under an active approved Framework Agreement.",
+    subtitle: "Place a multi-item call-off order under an active approved Framework Agreement.",
     sla: "1–2 working days",
     icon: ClipboardList,
   },
@@ -100,24 +165,35 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
   const reqMeta = REQ_META[defaultReqType];
   const ReqIcon = reqMeta.icon;
 
-  // Shared fields
-  const [unit, setUnit] = useState(profile.sectionEn || "ICT Cell");
+  // Shared fields (dropdown-driven!)
+  const [unit, setUnit] = useState(MINISTRY_UNITS[0]);
   const [neededBy, setNeededBy] = useState(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  const [priority, setPriority] = useState("NORMAL");
+  const [budgetHead, setBudgetHead] = useState(IBAS_BUDGET_HEADS[0].value);
+  const [locationRoom, setLocationRoom] = useState(ROOM_LOCATIONS[0]);
   const [justification, setJustification] = useState("");
+  const [declared, setDeclared] = useState(false);
 
-  // PURCHASE / ASSET fields
-  const [itemSummary, setItemSummary] = useState("");
-  const [qty, setQty] = useState("1");
-  const [itemUnit, setItemUnit] = useState("Nos");
-  const [estAmount, setEstAmount] = useState("250000");
-  const [budgetHead, setBudgetHead] = useState("4112201-ICT");
+  // Multi-line Product Picker (used by PURCHASE, STORE_ISSUE, ASSET_EQUIPMENT, FRAMEWORK_CALL_OFF)
+  const usesLines =
+    defaultReqType === "PURCHASE" ||
+    defaultReqType === "STORE_ISSUE" ||
+    defaultReqType === "ASSET_EQUIPMENT" ||
+    defaultReqType === "FRAMEWORK_CALL_OFF";
+
+  const [lines, setLines] = useState<ReqLineItem[]>([
+    {
+      id: "ln-1",
+      catalogId: db.stockItems[0]?.id || "CUSTOM",
+      itemName: db.stockItems[0]?.name || "",
+      qty: 2,
+      unit: db.stockItems[0]?.unit || "Nos",
+      unitRate: db.stockItems[0]?.unitCostBdt || 520,
+    },
+  ]);
+
+  // ASSET_EQUIPMENT extra
   const [assetClass, setAssetClass] = useState("IT_EQUIPMENT");
-  const [locationRoom, setLocationRoom] = useState("Bldg 4, Floor 3, Rm 302");
-
-  // STORE_ISSUE fields
-  const [stockItemId, setStockItemId] = useState(db.stockItems[0]?.id || "");
-  const [storeQty, setStoreQty] = useState("5");
-  const selectedStock = db.stockItems.find((s) => s.id === stockItemId);
 
   // VEHICLE fields
   const [destination, setDestination] = useState("");
@@ -127,18 +203,18 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
 
   // MAINTENANCE_REPAIR fields
   const [repairAssetId, setRepairAssetId] = useState(db.assets[0]?.id || "");
-  const [urgency, setUrgency] = useState("MEDIUM");
+  const [issueText, setIssueText] = useState("");
+  const [repairEstCost, setRepairEstCost] = useState("15000");
 
   // CUSTODY_TRANSFER fields
   const [custodyAssetId, setCustodyAssetId] = useState(db.assets[0]?.id || "");
   const [transferAction, setTransferAction] = useState("HANDOVER");
-  const [newCustodian, setNewCustodian] = useState("");
+  const [newCustodian, setNewCustodian] = useState(OFFICER_DIRECTORY[1]);
   const [hrmisRef, setHrmisRef] = useState("");
   const selectedCustodyAsset = db.assets.find((a) => a.id === custodyAssetId);
 
-  // FRAMEWORK_CALL_OFF fields
+  // FRAMEWORK_CALL_OFF extra
   const [frameworkCntId, setFrameworkCntId] = useState(db.contracts[0]?.id || "");
-  const [callOffAmount, setCallOffAmount] = useState("120000");
 
   const isCustody = currentPath.includes("/my-desk/my-custody/");
   const isCommittee = currentPath.includes("/my-desk/committees");
@@ -167,6 +243,106 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                   : currentPath.endsWith("/my-requisitions")
                     ? "My Requisitions"
                     : "My Inbox & Follow-Ups";
+
+  // Product options dropdown (combining real catalog + custom option)
+  const productOptions = useMemo(() => {
+    const base = db.stockItems.map((s) => ({
+      value: s.id,
+      label: `${s.sku} — ${s.name} (${s.qtyOnHand} ${s.unit} in stock • ৳${s.unitCostBdt.toLocaleString()})`,
+    }));
+    if (defaultReqType === "STORE_ISSUE") return base;
+    return [{ value: "CUSTOM", label: "➕ Custom / New Unlisted Item" }, ...base];
+  }, [db.stockItems, defaultReqType]);
+
+  const updateLine = (id: string, patch: Partial<ReqLineItem>) => {
+    setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  };
+
+  const handleSelectCatalog = (lineId: string, catalogId: string) => {
+    if (catalogId === "CUSTOM") {
+      updateLine(lineId, { catalogId, itemName: "", unitRate: 0, unit: "Nos" });
+      return;
+    }
+    const found = db.stockItems.find((s) => s.id === catalogId);
+    if (found) {
+      updateLine(lineId, {
+        catalogId,
+        itemName: found.name,
+        unit: found.unit,
+        unitRate: found.unitCostBdt,
+      });
+    }
+  };
+
+  const addLine = () => {
+    setLines((prev) => [
+      ...prev,
+      {
+        id: `ln-${Date.now()}`,
+        catalogId: defaultReqType === "STORE_ISSUE" ? (db.stockItems[0]?.id || "CUSTOM") : "CUSTOM",
+        itemName: defaultReqType === "STORE_ISSUE" ? (db.stockItems[0]?.name || "") : "",
+        qty: 1,
+        unit: "Nos",
+        unitRate: defaultReqType === "STORE_ISSUE" ? (db.stockItems[0]?.unitCostBdt || 0) : 0,
+      },
+    ]);
+  };
+
+  const removeLine = (id: string) => {
+    setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.id !== id) : prev));
+  };
+
+  const totalLineAmount = useMemo(
+    () => lines.reduce((sum, l) => sum + Math.max(0, l.qty) * Math.max(0, l.unitRate), 0),
+    [lines],
+  );
+
+  // PPR 2025 brand-neutral spec check
+  const brandWarning = useMemo(() => {
+    if (defaultReqType !== "PURCHASE" && defaultReqType !== "ASSET_EQUIPMENT") return null;
+    const hit = lines.find((l) => {
+      const lower = l.itemName.toLowerCase();
+      return (
+        BRAND_KEYWORDS.some((kw) => lower.includes(kw)) &&
+        !lower.includes("equivalent")
+      );
+    });
+    return hit ? `"${hit.itemName}" names a brand. Under PPR 2025, add "or equivalent" for neutral competition.` : null;
+  }, [lines, defaultReqType]);
+
+  // Stock-available nudge when creating a PURCHASE request
+  const storeAvailableHint = useMemo(() => {
+    if (defaultReqType !== "PURCHASE") return [];
+    return lines
+      .map((l) => db.stockItems.find((s) => s.id === l.catalogId && s.qtyOnHand > 0))
+      .filter(Boolean);
+  }, [lines, db.stockItems, defaultReqType]);
+
+  const computedAmount = useMemo(() => {
+    if (usesLines) return Math.round(totalLineAmount);
+    if (defaultReqType === "MAINTENANCE_REPAIR") return Math.max(0, Number(repairEstCost) || 0);
+    return 0;
+  }, [usesLines, totalLineAmount, defaultReqType, repairEstCost]);
+
+  const dofpTier = useMemo(() => getDofpApprovingTier(computedAmount), [computedAmount]);
+
+  const computedSummaryText = useMemo(() => {
+    if (usesLines) {
+      const names = lines.filter((l) => l.itemName.trim()).map((l) => `${l.itemName} × ${l.qty} ${l.unit}`);
+      return names.join(", ");
+    }
+    if (defaultReqType === "VEHICLE") {
+      return destination.trim() ? `Vehicle (${vehicleClass}) → ${destination.trim()} (${passengers} pax)` : "";
+    }
+    if (defaultReqType === "CUSTODY_TRANSFER") {
+      return selectedCustodyAsset
+        ? `${transferAction}: ${selectedCustodyAsset.assetCode} → ${transferAction === "RETURN_TO_STORE" ? "Central Store" : newCustodian}`
+        : "";
+    }
+    const a = db.assets.find((x) => x.id === repairAssetId);
+    const v = db.vehicles.find((x) => x.id === repairAssetId);
+    return `${a?.assetCode || v?.regNo || repairAssetId} — ${issueText.trim() || "Repair request"}`;
+  }, [usesLines, lines, defaultReqType, destination, vehicleClass, passengers, selectedCustodyAsset, transferAction, newCustodian, db.assets, db.vehicles, repairAssetId, issueText]);
 
   const reqCols: DataTableColumn<PurchaseRequisition>[] = [
     { key: "reqNo", label: "Req No", sortable: true, accessor: (r) => r.reqNo, render: (r) => <span className="font-mono font-bold text-primary text-xs">{r.reqNo}</span> },
@@ -220,59 +396,31 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
     [db.requisitions, defaultReqType],
   );
 
-  const matchingStoreItems = useMemo(() => {
-    const q = itemSummary.trim().toLowerCase();
-    if (!q || defaultReqType !== "PURCHASE") return db.stockItems.filter((s) => s.qtyOnHand <= s.reorderLevel).slice(0, 3);
-    return db.stockItems.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 3);
-  }, [db.stockItems, itemSummary, defaultReqType]);
-
-  const computedSummaryText = useMemo(() => {
-    if (defaultReqType === "STORE_ISSUE") {
-      return selectedStock ? `${selectedStock.name} × ${storeQty} ${selectedStock.unit}` : "";
-    }
-    if (defaultReqType === "VEHICLE") {
-      return destination.trim() ? `Vehicle (${vehicleClass}) → ${destination.trim()} (${passengers} pax)` : "";
-    }
-    if (defaultReqType === "CUSTODY_TRANSFER") {
-      return selectedCustodyAsset
-        ? `${transferAction}: ${selectedCustodyAsset.assetCode} → ${transferAction === "RETURN_TO_STORE" ? "Central Store" : newCustodian || "TBD"}`
-        : "";
-    }
-    if (defaultReqType === "MAINTENANCE_REPAIR") {
-      const a = db.assets.find((x) => x.id === repairAssetId);
-      const v = db.vehicles.find((x) => x.id === repairAssetId);
-      return `${a?.assetCode || v?.regNo || repairAssetId} [${urgency}] — ${itemSummary.trim() || "Repair request"}`;
-    }
-    if (defaultReqType === "FRAMEWORK_CALL_OFF") {
-      const c = db.contracts.find((x) => x.id === frameworkCntId);
-      return `Call-Off (${c?.contractNo || "Framework"}) — ${itemSummary.trim() || "Supply order"}`;
-    }
-    return itemSummary.trim() ? `${itemSummary.trim()} (${qty} ${itemUnit})` : "";
-  }, [defaultReqType, selectedStock, storeQty, destination, vehicleClass, passengers, selectedCustodyAsset, transferAction, newCustodian, repairAssetId, urgency, db.assets, db.vehicles, db.contracts, frameworkCntId, itemSummary, qty, itemUnit]);
-
-  const computedAmount = useMemo(() => {
-    if (defaultReqType === "STORE_ISSUE") return selectedStock ? Math.round(selectedStock.unitCostBdt * (Number(storeQty) || 0)) : 0;
-    if (defaultReqType === "VEHICLE" || defaultReqType === "CUSTODY_TRANSFER") return 0;
-    if (defaultReqType === "FRAMEWORK_CALL_OFF") return Math.max(0, Number(callOffAmount) || 0);
-    return Math.max(0, Number(estAmount) || 0);
-  }, [defaultReqType, selectedStock, storeQty, callOffAmount, estAmount]);
-
   const handleSubmitReq = (e: React.FormEvent) => {
     e.preventDefault();
-    if (defaultReqType === "STORE_ISSUE" && selectedStock && Number(storeQty) > selectedStock.qtyOnHand) {
-      toast.error(`Only ${selectedStock.qtyOnHand} ${selectedStock.unit} available in store.`);
-      return;
+    if (usesLines) {
+      const invalidLine = lines.find((l) => !l.itemName.trim() || l.qty <= 0);
+      if (invalidLine) {
+        toast.error("Please select or enter a valid product and quantity (> 0) for every row.");
+        return;
+      }
+      if (defaultReqType === "STORE_ISSUE") {
+        const over = lines.find((l) => {
+          const stk = db.stockItems.find((s) => s.id === l.catalogId);
+          return stk && l.qty > stk.qtyOnHand;
+        });
+        if (over) {
+          toast.error(`Requested quantity for "${over.itemName}" exceeds available store stock.`);
+          return;
+        }
+      }
     }
     if (defaultReqType === "VEHICLE" && !destination.trim()) {
       toast.error("Please enter destination / route.");
       return;
     }
-    if (defaultReqType === "CUSTODY_TRANSFER" && transferAction === "HANDOVER" && !newCustodian.trim()) {
-      toast.error("Please enter the receiving custodian's name.");
-      return;
-    }
-    if (!computedSummaryText.trim()) {
-      toast.error("Please fill in the required item or request details.");
+    if (!declared) {
+      toast.error("Please confirm the accuracy declaration before submitting.");
       return;
     }
 
@@ -281,7 +429,7 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
         reqType: defaultReqType,
         requestingUnit: unit,
         requestedBy: profile.nameEn,
-        itemSummary: computedSummaryText,
+        itemSummary: computedSummaryText || reqMeta.title,
         estimatedAmountBdt: computedAmount,
         neededByDate: neededBy,
       },
@@ -293,12 +441,11 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
       return;
     }
     if (res.data.splittingWarning) {
-      toast.warning(`${res.data.reqNo} submitted with Package Splitting Alert! Consolidate with PO.`);
+      toast.warning(`${res.data.reqNo} submitted with Package Splitting Alert!`);
     } else {
       toast.success(`Requisition ${res.data.reqNo} submitted successfully!`);
     }
-    setItemSummary("");
-    setDestination("");
+    setDeclared(false);
     setJustification("");
     onNavigate("/procurement/my-desk/my-requisitions");
   };
@@ -337,8 +484,8 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
               </span>
             </div>
 
-            {/* Common Header Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {/* Common Header Dropdowns */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <FormSelect
                 label="Requisition Type"
                 value={defaultReqType}
@@ -353,64 +500,177 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                   { value: "FRAMEWORK_CALL_OFF", label: "Framework Call-Off" },
                 ]}
               />
-              <FormInput label="Requesting Unit *" value={unit} onChange={(e) => setUnit(e.target.value)} />
+              <FormSelect
+                label="Requesting Unit *"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                options={MINISTRY_UNITS.map((u) => ({ value: u, label: u }))}
+              />
               <FormInput label={defaultReqType === "VEHICLE" ? "Departure Date *" : "Needed By Date *"} type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
+              <FormSelect
+                label="Priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                options={[
+                  { value: "NORMAL", label: "Normal" },
+                  { value: "URGENT", label: "Urgent" },
+                  { value: "TOP_PRIORITY", label: "Top Priority" },
+                ]}
+              />
             </div>
 
-            {/* TYPE-SPECIFIC FIELDS */}
-            {defaultReqType === "STORE_ISSUE" && (
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div className="sm:col-span-2">
-                    <FormSelect
-                      label="Select Store Item *"
-                      value={stockItemId}
-                      onChange={(e) => setStockItemId(e.target.value)}
-                      options={db.stockItems.map((s) => ({
-                        value: s.id,
-                        label: `${s.sku} — ${s.name} (${s.qtyOnHand} ${s.unit} in stock)`,
-                      }))}
-                    />
-                  </div>
-                  <FormInput label={`Issue Quantity (${selectedStock?.unit || "Units"}) *`} type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} />
+            {/* Multi-line Product / Item Picker (Dropdown!) */}
+            {usesLines && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                    Products / Line Items ({lines.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addLine}
+                    className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Plus className="size-3" /> Add Product Row
+                  </button>
                 </div>
-                {selectedStock && (
-                  <div className="rounded-xl bg-muted/40 border border-border/70 p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div><span className="text-[10px] uppercase text-muted-foreground font-bold block">Store</span><strong>{selectedStock.storeName}</strong></div>
-                    <div><span className="text-[10px] uppercase text-muted-foreground font-bold block">Available</span><strong className={selectedStock.qtyOnHand <= selectedStock.reorderLevel ? "text-destructive" : "text-success"}>{selectedStock.qtyOnHand} {selectedStock.unit}</strong></div>
-                    <div><span className="text-[10px] uppercase text-muted-foreground font-bold block">Unit Cost</span><strong>৳{selectedStock.unitCostBdt.toLocaleString()}</strong></div>
-                    <div><span className="text-[10px] uppercase text-muted-foreground font-bold block">Est. Issue Value</span><strong className="text-primary">৳{computedAmount.toLocaleString()}</strong></div>
-                  </div>
-                )}
+
+                <div className="space-y-2.5">
+                  {lines.map((line, idx) => {
+                    const stk = db.stockItems.find((s) => s.id === line.catalogId);
+                    const overStock = defaultReqType === "STORE_ISSUE" && stk && line.qty > stk.qtyOnHand;
+                    return (
+                      <div key={line.id} className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2.5">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                          <div className="md:col-span-5">
+                            <FormSelect
+                              label={`#${idx + 1} Select Product *`}
+                              value={line.catalogId}
+                              onChange={(e) => handleSelectCatalog(line.id, e.target.value)}
+                              options={productOptions}
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <FormInput
+                              label="Qty *"
+                              type="number"
+                              min="1"
+                              value={String(line.qty)}
+                              onChange={(e) => updateLine(line.id, { qty: Math.max(0, Number(e.target.value) || 0) })}
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <FormSelect
+                              label="Unit"
+                              value={line.unit}
+                              onChange={(e) => updateLine(line.id, { unit: e.target.value })}
+                              options={UNIT_OPTIONS.map((u) => ({ value: u, label: u }))}
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <FormInput
+                              label="Unit Rate (৳)"
+                              type="number"
+                              min="0"
+                              value={String(line.unitRate)}
+                              disabled={defaultReqType === "STORE_ISSUE" && Boolean(stk)}
+                              onChange={(e) => updateLine(line.id, { unitRate: Math.max(0, Number(e.target.value) || 0) })}
+                            />
+                          </div>
+                          <div className="md:col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              disabled={lines.length <= 1}
+                              onClick={() => removeLine(line.id)}
+                              className="h-10 w-10 rounded-xl border border-border hover:bg-destructive/10 hover:text-destructive flex items-center justify-center cursor-pointer disabled:opacity-35"
+                              title="Remove row"
+                            >
+                              <Trash2 className="size-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {line.catalogId === "CUSTOM" && (
+                          <FormInput
+                            label="Custom Product / Specification *"
+                            value={line.itemName}
+                            onChange={(e) => updateLine(line.id, { itemName: e.target.value })}
+                            placeholder="e.g. Core i7 Business Laptop or equivalent"
+                          />
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                          <div className="text-muted-foreground">
+                            {stk ? (
+                              <>
+                                Store: <strong className="text-foreground">{stk.storeName}</strong> • Available:{" "}
+                                <strong className={stk.qtyOnHand <= stk.reorderLevel ? "text-destructive" : "text-success"}>
+                                  {stk.qtyOnHand} {stk.unit}
+                                </strong>
+                                {overStock && <span className="ml-2 font-bold text-destructive">⚠ Exceeds stock!</span>}
+                              </>
+                            ) : (
+                              "Unlisted / custom item — requires Market Survey rate basis."
+                            )}
+                          </div>
+                          <div className="font-bold text-foreground tabular-nums">
+                            Line Total: ৳{(line.qty * line.unitRate).toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Extra Dropdowns per type */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  {defaultReqType === "PURCHASE" && (
+                    <FormSelect label="iBAS++ Budget Head" value={budgetHead} onChange={(e) => setBudgetHead(e.target.value)} options={IBAS_BUDGET_HEADS} />
+                  )}
+                  {defaultReqType === "ASSET_EQUIPMENT" && (
+                    <FormSelect
+                      label="Asset Class"
+                      value={assetClass}
+                      onChange={(e) => setAssetClass(e.target.value)}
+                      options={[
+                        { value: "IT_EQUIPMENT", label: "IT Equipment" },
+                        { value: "FURNITURE", label: "Furniture" },
+                        { value: "OFFICE_APPLIANCE", label: "Office Appliance" },
+                        { value: "MACHINERY", label: "Machinery" },
+                      ]}
+                    />
+                  )}
+                  {defaultReqType === "FRAMEWORK_CALL_OFF" && (
+                    <FormSelect
+                      label="Active Framework Contract"
+                      value={frameworkCntId}
+                      onChange={(e) => setFrameworkCntId(e.target.value)}
+                      options={db.contracts.map((c) => ({ value: c.id, label: `${c.contractNo} — ${c.title}` }))}
+                    />
+                  )}
+                  <FormSelect
+                    label="Delivery / Room Location"
+                    value={locationRoom}
+                    onChange={(e) => setLocationRoom(e.target.value)}
+                    options={ROOM_LOCATIONS.map((r) => ({ value: r, label: r }))}
+                  />
+                </div>
               </div>
             )}
 
-            {(defaultReqType === "PURCHASE" || defaultReqType === "ASSET_EQUIPMENT") && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="sm:col-span-2">
-                  <FormInput label="Item / Service Description *" value={itemSummary} onChange={(e) => setItemSummary(e.target.value)} placeholder="e.g. Core i7 Business Laptops (Brand-neutral spec)" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <FormInput label="Qty *" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
-                  <FormInput label="Unit" value={itemUnit} onChange={(e) => setItemUnit(e.target.value)} />
-                </div>
-                <FormInput label="Estimated Value (BDT, Excl. VAT) *" type="number" value={estAmount} onChange={(e) => setEstAmount(e.target.value)} />
-                {defaultReqType === "PURCHASE" ? (
-                  <FormInput label="Budget Head Code" value={budgetHead} onChange={(e) => setBudgetHead(e.target.value)} />
-                ) : (
-                  <FormSelect
-                    label="Asset Class"
-                    value={assetClass}
-                    onChange={(e) => setAssetClass(e.target.value)}
-                    options={[
-                      { value: "IT_EQUIPMENT", label: "IT Equipment" },
-                      { value: "FURNITURE", label: "Furniture" },
-                      { value: "OFFICE_APPLIANCE", label: "Office Appliance" },
-                      { value: "MACHINERY", label: "Machinery" },
-                    ]}
-                  />
-                )}
-                <FormInput label="Delivery / Room Location" value={locationRoom} onChange={(e) => setLocationRoom(e.target.value)} />
+            {/* Brand-neutral & Stock-available Warnings */}
+            {brandWarning && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-warning font-semibold flex items-center gap-2">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>{brandWarning}</span>
+              </div>
+            )}
+            {storeAvailableHint.length > 0 && (
+              <div className="rounded-xl border border-info/30 bg-info/10 px-3.5 py-2.5 text-xs text-info font-semibold flex items-center gap-2">
+                <Package className="size-4 shrink-0" />
+                <span>
+                  Store check: <strong>{storeAvailableHint.length}</strong> selected product(s) are already in stock — consider using <strong>Store Issue</strong> first!
+                </span>
               </div>
             )}
 
@@ -420,7 +680,7 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                   <FormInput label="Destination / Route *" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. Bangladesh Secretariat → Rajshahi DC Office" />
                 </div>
                 <FormInput label="Return Date" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
-                <FormInput label="Number of Passengers" type="number" min="1" value={passengers} onChange={(e) => setPassengers(e.target.value)} />
+                <FormInput label="Passengers" type="number" min="1" value={passengers} onChange={(e) => setPassengers(e.target.value)} />
                 <FormSelect
                   label="Vehicle Class"
                   value={vehicleClass}
@@ -445,19 +705,10 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                     ...db.vehicles.map((v) => ({ value: v.id, label: `${v.regNo} — ${v.model}` })),
                   ]}
                 />
-                <FormSelect
-                  label="Urgency Level"
-                  value={urgency}
-                  onChange={(e) => setUrgency(e.target.value)}
-                  options={[
-                    { value: "LOW", label: "Low (Routine)" },
-                    { value: "MEDIUM", label: "Medium" },
-                    { value: "HIGH", label: "High (Operational Impact)" },
-                    { value: "EMERGENCY", label: "Emergency" },
-                  ]}
-                />
-                <FormInput label="Issue / Fault Summary *" value={itemSummary} onChange={(e) => setItemSummary(e.target.value)} placeholder="e.g. Cooling failure / brake pad replacement" />
-                <FormInput label="Estimated Repair Cost (BDT)" type="number" value={estAmount} onChange={(e) => setEstAmount(e.target.value)} />
+                <FormInput label="Estimated Repair Cost (BDT)" type="number" value={repairEstCost} onChange={(e) => setRepairEstCost(e.target.value)} />
+                <div className="sm:col-span-2">
+                  <FormInput label="Fault / Issue Summary *" value={issueText} onChange={(e) => setIssueText(e.target.value)} placeholder="e.g. AC compressor noise / vehicle brake pad replacement" />
+                </div>
               </div>
             )}
 
@@ -470,33 +721,23 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                   options={db.assets.map((a) => ({ value: a.id, label: `${a.assetCode} — ${a.name} (${a.custodianName})` }))}
                 />
                 <FormSelect
-                  label="Action Type"
+                  label="Transfer Action"
                   value={transferAction}
                   onChange={(e) => setTransferAction(e.target.value)}
                   options={[
-                    { value: "HANDOVER", label: "Handover to Another Officer" },
+                    { value: "HANDOVER", label: "Handover to Officer" },
                     { value: "RETURN_TO_STORE", label: "Return to Central Store" },
                   ]}
                 />
                 {transferAction === "HANDOVER" && (
-                  <FormInput label="Receiving Officer / Custodian *" value={newCustodian} onChange={(e) => setNewCustodian(e.target.value)} placeholder="e.g. Farhana Yasmin" />
+                  <FormSelect
+                    label="Receiving Officer *"
+                    value={newCustodian}
+                    onChange={(e) => setNewCustodian(e.target.value)}
+                    options={OFFICER_DIRECTORY.map((o) => ({ value: o, label: o }))}
+                  />
                 )}
-                <FormInput label="HRMIS Transfer LPC Ref (if transfer)" value={hrmisRef} onChange={(e) => setHrmisRef(e.target.value)} placeholder="e.g. HR-LPC-2026-44" />
-              </div>
-            )}
-
-            {defaultReqType === "FRAMEWORK_CALL_OFF" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <FormSelect
-                  label="Active Contract / Framework *"
-                  value={frameworkCntId}
-                  onChange={(e) => setFrameworkCntId(e.target.value)}
-                  options={db.contracts.map((c) => ({ value: c.id, label: `${c.contractNo} — ${c.title}` }))}
-                />
-                <FormInput label="Call-Off Amount (BDT)" type="number" value={callOffAmount} onChange={(e) => setCallOffAmount(e.target.value)} />
-                <div className="sm:col-span-2">
-                  <FormInput label="Supply Summary *" value={itemSummary} onChange={(e) => setItemSummary(e.target.value)} placeholder="e.g. 200 Reams A4 Paper & 15 Toner Cartridges" />
-                </div>
+                <FormInput label="HRMIS Transfer LPC Ref" value={hrmisRef} onChange={(e) => setHrmisRef(e.target.value)} placeholder="e.g. HR-LPC-2026-44" />
               </div>
             )}
 
@@ -504,8 +745,13 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
               label="Official Justification / Remarks"
               value={justification}
               onChange={(e) => setJustification(e.target.value)}
-              placeholder="Explain the operational need, urgency, or delivery instructions..."
+              placeholder="Explain operational need, urgency, or delivery instructions..."
             />
+
+            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+              <input type="checkbox" checked={declared} onChange={(e) => setDeclared(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+              <span>I certify that this request is for genuine official use and complies with PPR 2025 / government austerity rules.</span>
+            </label>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/70">
               <div className="text-[11px] text-muted-foreground">
@@ -522,7 +768,7 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
             </div>
           </form>
 
-          {/* RIGHT: Live Summary, Stock & Policy Sidebar */}
+          {/* RIGHT: Live Summary, DOFP Tier & Recent */}
           <aside className="xl:col-span-4 space-y-4">
             <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3 text-xs">
               <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
@@ -530,43 +776,23 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
               </div>
               <div className="space-y-1.5 rounded-xl bg-muted/35 border border-border/60 p-3">
                 <div className="flex justify-between gap-2"><span className="text-muted-foreground">Type</span><strong className="text-right">{reqMeta.title}</strong></div>
-                <div className="flex justify-between gap-2"><span className="text-muted-foreground">Unit</span><strong className="text-right">{unit}</strong></div>
-                <div className="flex justify-between gap-2"><span className="text-muted-foreground">Target Date</span><strong className="tabular-nums">{neededBy}</strong></div>
+                <div className="flex justify-between gap-2"><span className="text-muted-foreground">Unit</span><strong className="text-right truncate max-w-[180px]">{unit}</strong></div>
+                <div className="flex justify-between gap-2"><span className="text-muted-foreground">Priority</span><strong className={priority === "TOP_PRIORITY" ? "text-destructive" : "text-foreground"}>{priority}</strong></div>
+                {usesLines && <div className="flex justify-between gap-2"><span className="text-muted-foreground">Line Items</span><strong>{lines.length} product(s)</strong></div>}
                 {computedAmount > 0 && (
-                  <div className="flex justify-between gap-2 pt-1.5 border-t border-border/60"><span className="text-muted-foreground">Est. Value</span><strong className="text-primary tabular-nums">৳{computedAmount.toLocaleString()}</strong></div>
+                  <>
+                    <div className="flex justify-between gap-2 pt-1.5 border-t border-border/60">
+                      <span className="text-muted-foreground">Grand Total</span>
+                      <strong className="text-primary tabular-nums text-sm">৳{computedAmount.toLocaleString()}</strong>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">DOFP Approving Tier</span>
+                      <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-extrabold">{dofpTier}</span>
+                    </div>
+                  </>
                 )}
               </div>
-              {defaultReqType === "ASSET_EQUIPMENT" && computedAmount >= db.settings.capitalizationThresholdBdt && (
-                <div className="rounded-lg bg-violet/10 border border-violet/25 px-3 py-2 text-[11px] font-semibold text-violet">
-                  Above ৳{db.settings.capitalizationThresholdBdt.toLocaleString()} — will be QR-tagged & capitalized on GRN.
-                </div>
-              )}
-              {defaultReqType === "PURCHASE" && (
-                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-warning flex items-start gap-1.5">
-                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
-                  <span>Anti-Splitting Engine automatically checks similar FY requisitions crossing ৳10 Lakh RFQ cap.</span>
-                </div>
-              )}
             </div>
-
-            {matchingStoreItems.length > 0 && (
-              <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-2.5 text-xs">
-                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                  {itemSummary.trim() && defaultReqType === "PURCHASE" ? "Matching Stock Available" : "Low Stock Watch"}
-                </div>
-                {matchingStoreItems.map((s) => (
-                  <div key={s.id} className="rounded-lg border border-border/70 px-3 py-2 flex justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-bold text-foreground truncate">{s.name}</div>
-                      <div className="text-[10px] text-muted-foreground">{s.storeName}</div>
-                    </div>
-                    <span className={`font-bold tabular-nums shrink-0 ${s.qtyOnHand <= s.reorderLevel ? "text-destructive" : "text-success"}`}>
-                      {s.qtyOnHand} {s.unit}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
 
             <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-2.5 text-xs">
               <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground">
