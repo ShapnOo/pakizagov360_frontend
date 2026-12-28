@@ -3,6 +3,7 @@ import { AlertTriangle, BadgeCheck, Eye, Globe2, MessageSquareWarning, Scale } f
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -27,6 +28,7 @@ interface ProcTenderingPageProps {
 
 export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -376,9 +378,11 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
             <button type="button" onClick={() => setNoaTarget(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (!noaTarget) return;
                 if (!boName.trim() || !boNid.trim()) { toast.error("Beneficial Owner name & NID are required."); return; }
+                const ok = await confirm({ title: `Issue NOA for ${noaTarget.packageCode}?`, description: "Verifies Beneficial Owner disclosure and locks award decision.", confirmLabel: "Yes, Issue NOA" });
+                if (!ok) return;
                 const res = issueNoa({
                   packageId: noaTarget.id,
                   awardedVendorId: noaVendorId,
