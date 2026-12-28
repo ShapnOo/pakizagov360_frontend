@@ -8,6 +8,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { BangladeshLandMap } from "../components/BangladeshLandMap";
+import { RealParcelSatelliteMap } from "../components/RealParcelSatelliteMap";
 import { useLandDb } from "../hooks/useLandDb";
 import { reconcileSurveyMismatch } from "../services/landService";
 import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
@@ -58,33 +59,8 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
 
   const [selectedLandId, setSelectedLandId] = useState<string>(db.lands[0]?.id || "");
   const [mapViewMode, setMapViewMode] = useState<"BD_MAP" | "MOUZA_PARCELS">("BD_MAP");
-  const [mouzaZoom, setMouzaZoom] = useState(1);
   const [selectedRegion, setSelectedRegion] = useState<{ label: string; lands: LandRecord[] } | null>(null);
   const selectedLand = db.lands.find((l) => l.id === selectedLandId) || db.lands[0];
-
-  // Realistic contiguous irregular RS/BS cadastral Dag polygons (fits up to 20 plots seamlessly)
-  const CADASTRAL_SLOTS: string[] = [
-    "34,76 168,68 182,162 46,174",
-    "172,68 318,74 308,166 186,162",
-    "322,74 446,66 458,158 312,166",
-    "460,66 576,78 564,174 462,158",
-    "48,182 178,170 192,262 60,278",
-    "182,170 306,174 294,258 196,262",
-    "310,174 454,166 442,266 298,258",
-    "458,166 566,182 552,272 446,266",
-    // Below main horizontal Mouza Road (y = 290..312)
-    "36,320 144,316 154,398 44,404",
-    "148,316 258,322 246,404 158,398",
-    "262,322 368,318 358,408 250,404",
-    "372,318 468,324 458,402 362,408",
-    "472,324 574,318 562,406 462,402",
-    // Southern block
-    "42,410 154,404 166,486 52,494",
-    "158,404 248,410 238,492 170,486",
-    "252,410 358,414 348,496 242,492",
-    "362,414 458,408 448,492 352,496",
-    "462,408 564,412 552,496 452,492",
-  ];
 
   // Form #9: Log Survey / Demarcation
   const [surveyOpen, setSurveyOpen] = useState(false);
@@ -198,7 +174,7 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
                 }`}
               >
                 <Map className="size-3.5" />
-                <span>{isBn ? "মৌজা দাগ লেআউট" : "Mouza Parcel Layout"}</span>
+                <span>{isBn ? "স্যাটেলাইট প্লট ম্যাপ" : "Satellite Parcel Map"}</span>
               </button>
             </div>
           </div>
@@ -217,186 +193,11 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
                   }}
                 />
               ) : (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <div className="font-extrabold text-foreground">
-                        {isBn ? "ক্যাডাস্ট্রাল মৌজা নকশা (আরএস / বিএস শিট)" : "Cadastral Mouza Sheet (RS / BS Survey Map)"}
-                      </div>
-                      <div className="text-[10.5px] text-muted-foreground">
-                        {selectedLand ? `${selectedLand.geo.mouza} • JL ${selectedLand.geo.jlNo} • Scale 16" = 1 Mile` : "Scale 16\" = 1 Mile"}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-                        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[#bbf7d0] border border-[#15803d]" /> Mutated</span>
-                        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[#fde68a] border border-[#d97706]" /> Pending</span>
-                        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[#fecaca] border border-[#dc2626]" /> Encroached</span>
-                        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[#bfdbfe] border border-[#2563eb]" /> Vacant</span>
-                        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[#ddd6fe] border border-[#7c3aed]" /> Leased</span>
-                      </div>
-                      <div className="inline-flex items-center rounded-lg border border-border bg-muted/30 text-[10.5px] font-bold">
-                        <button type="button" onClick={() => setMouzaZoom((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))} className="h-6 px-2 hover:bg-muted cursor-pointer">−</button>
-                        <span className="px-1.5 tabular-nums">{Math.round(mouzaZoom * 100)}%</span>
-                        <button type="button" onClick={() => setMouzaZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))} className="h-6 px-2 hover:bg-muted cursor-pointer">+</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border-2 border-[#c8bfa6] bg-[#f6f2e4] p-2 overflow-auto max-h-[560px] shadow-inner">
-                    <div style={{ transform: `scale(${mouzaZoom})`, transformOrigin: "top left", width: mouzaZoom > 1 ? `${mouzaZoom * 100}%` : "100%" }}>
-                      <svg viewBox="0 0 640 530" className="w-full min-w-[520px] h-auto select-none">
-                        <defs>
-                          <pattern id="mouzaChainGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-                            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(120,105,75,0.13)" strokeWidth="0.6" />
-                          </pattern>
-                          <pattern id="encroachedHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                            <rect width="7" height="7" fill="#fee2e2" />
-                            <line x1="0" y1="0" x2="0" y2="7" stroke="#dc2626" strokeWidth="1.4" strokeOpacity="0.45" />
-                          </pattern>
-                          <pattern id="khalWater" width="12" height="12" patternUnits="userSpaceOnUse">
-                            <rect width="12" height="12" fill="#dbeafe" />
-                            <path d="M 0 6 Q 3 4 6 6 T 12 6" fill="none" stroke="#60a5fa" strokeWidth="0.7" />
-                          </pattern>
-                        </defs>
-
-                        {/* Survey Sheet Frame & Chain Grid */}
-                        <rect x="4" y="4" width="632" height="522" fill="#faf7ec" stroke="#8b7d5b" strokeWidth="1.8" rx="4" />
-                        <rect x="9" y="9" width="622" height="512" fill="url(#mouzaChainGrid)" stroke="#b3a582" strokeWidth="0.8" />
-
-                        {/* Official Sheet Title Stamp */}
-                        <g transform="translate(22, 18)">
-                          <text x="0" y="13" fill="#443b29" fontSize="11" fontWeight="800" letterSpacing="0.5">
-                            MOUZA CADASTRAL SHEET — {selectedLand?.geo.mouza?.toUpperCase() || "PORTFOLIO"} (JL {selectedLand?.geo.jlNo || "01"})
-                          </text>
-                          <text x="0" y="25" fill="#6b5e42" fontSize="8" fontWeight="600">
-                            RS / BS Composite Plot Index • Department of Land Records &amp; Survey Standard
-                          </text>
-                        </g>
-
-                        {/* North Arrow Compass */}
-                        <g transform="translate(596, 36)">
-                          <circle cx="0" cy="0" r="18" fill="#fdfbf2" stroke="#5c5037" strokeWidth="1.2" />
-                          <polygon points="0,-13 4.5,3 0,0 -4.5,3" fill="#1e293b" />
-                          <polygon points="0,13 4,3 0,0 -4,3" fill="#cbd5e1" stroke="#475569" strokeWidth="0.5" />
-                          <text x="0" y="-14.5" textAnchor="middle" fill="#0f172a" fontSize="7" fontWeight="900">N</text>
-                        </g>
-
-                        {/* Eastern Khal / Canal Feature */}
-                        <path
-                          d="M 590,74 C 608,160 582,250 598,340 C 612,415 588,465 596,512 L 624,512 L 624,74 Z"
-                          fill="url(#khalWater)"
-                          stroke="#3b82f6"
-                          strokeWidth="1"
-                        />
-                        <text transform="translate(612, 290) rotate(90)" textAnchor="middle" fill="#1d4ed8" fontSize="8.5" fontWeight="700" letterSpacing="1.5">
-                          GOVT. KHAL / CANAL
-                        </text>
-
-                        {/* Main Horizontal Public Road (20ft–40ft) */}
-                        <path
-                          d="M 16,294 L 588,286 L 588,308 L 16,314 Z"
-                          fill="#e7e5e0"
-                          stroke="#78716c"
-                          strokeWidth="1"
-                        />
-                        <line x1="20" y1="304" x2="584" y2="297" stroke="#57534e" strokeWidth="0.9" strokeDasharray="8 6" />
-                        <text x="302" y="303" textAnchor="middle" fill="#44403c" fontSize="7.5" fontWeight="800" letterSpacing="2">
-                          PUBLIC ACCESS ROAD (40 FT) — সরকারি সড়ক
-                        </text>
-
-                        {/* Secondary Vertical Lane */}
-                        <path d="M 18,74 L 30,74 L 38,504 L 22,504 Z" fill="#ebe8e1" stroke="#a8a29e" strokeWidth="0.7" />
-
-                        {/* Contiguous Irregular Cadastral Dag Plots */}
-                        {db.lands.slice(0, CADASTRAL_SLOTS.length).map((l, idx) => {
-                          const poly = CADASTRAL_SLOTS[idx];
-                          const style = getPlotFill(l);
-                          const isSelected = l.id === selectedLand?.id;
-                          const isEncroached = l.possessionStatus === "ENCROACHED" || l.hasActiveStay;
-                          const pts = poly.split(" ").map((p) => p.split(",").map(Number));
-                          const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
-                          const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-                          return (
-                            <g
-                              key={l.id}
-                              onClick={() => setSelectedLandId(l.id)}
-                              className="cursor-pointer group"
-                            >
-                              <polygon
-                                points={poly}
-                                fill={isEncroached ? "url(#encroachedHatch)" : style.fill}
-                                fillOpacity={isSelected ? 0.96 : 0.78}
-                                stroke={isSelected ? "#0f172a" : style.stroke}
-                                strokeWidth={isSelected ? 3 : 1.3}
-                                strokeLinejoin="round"
-                                className="transition-all group-hover:fill-opacity-95"
-                              />
-                              {/* Survey Corner Pillars */}
-                              {pts.map(([px, py], pi) => (
-                                <circle
-                                  key={`${l.id}-p-${pi}`}
-                                  cx={px}
-                                  cy={py}
-                                  r={isSelected ? 2.6 : 1.5}
-                                  fill={isSelected ? "#0f172a" : "#78716c"}
-                                  stroke="#ffffff"
-                                  strokeWidth="0.5"
-                                  className="pointer-events-none"
-                                />
-                              ))}
-                              {/* Dag Number & Area */}
-                              <text
-                                x={cx}
-                                y={cy - 4}
-                                textAnchor="middle"
-                                fill="#0f172a"
-                                fontSize={isSelected ? "11" : "10"}
-                                fontWeight="800"
-                                className="pointer-events-none"
-                              >
-                                {l.dags[0]?.dagNo || `D-${idx + 1}`}
-                              </text>
-                              <text
-                                x={cx}
-                                y={cy + 8}
-                                textAnchor="middle"
-                                fill="#334155"
-                                fontSize="8"
-                                fontWeight="700"
-                                className="pointer-events-none"
-                              >
-                                {l.totalAreaDecimal} dec
-                              </text>
-                              <text
-                                x={cx}
-                                y={cy + 18}
-                                textAnchor="middle"
-                                fill="#475569"
-                                fontSize="6.8"
-                                fontWeight="600"
-                                className="pointer-events-none"
-                              >
-                                {l.surveyType} KH-{l.khatianNo}
-                              </text>
-                            </g>
-                          );
-                        })}
-
-                        {/* Official Scale Bar */}
-                        <g transform="translate(22, 507)">
-                          <line x1="0" y1="4" x2="100" y2="4" stroke="#334155" strokeWidth="2" />
-                          <line x1="0" y1="0" x2="0" y2="8" stroke="#334155" strokeWidth="1.5" />
-                          <line x1="50" y1="1" x2="50" y2="7" stroke="#334155" strokeWidth="1.2" />
-                          <line x1="100" y1="0" x2="100" y2="8" stroke="#334155" strokeWidth="1.5" />
-                          <text x="110" y="7" fill="#475569" fontSize="7.5" fontWeight="700">
-                            0 — 50 — 100 ft (Survey Scale 16&quot; = 1 Mile)
-                          </text>
-                        </g>
-                      </svg>
-                    </div>
-                  </div>
-                </>
+                <RealParcelSatelliteMap
+                  lands={db.lands}
+                  selectedLandId={selectedLand?.id || ""}
+                  onSelectLand={(id) => setSelectedLandId(id)}
+                />
               )}
             </div>
 
