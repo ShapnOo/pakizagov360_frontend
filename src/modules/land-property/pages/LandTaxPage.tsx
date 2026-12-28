@@ -54,6 +54,8 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
   const [payTarget, setPayTarget] = useState<TaxRecord | null>(null);
   const [dakhilaNo, setDakhilaNo] = useState("");
   const [viewingTax, setViewingTax] = useState<TaxRecord | null>(null);
+  const [viewingVal, setViewingVal] = useState<ValuationRecord | null>(null);
+  const [viewingMnt, setViewingMnt] = useState<MaintenanceRecord | null>(null);
 
   // Form #15: Valuation modal
   const [valOpen, setValOpen] = useState(false);
@@ -185,9 +187,19 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
             { key: "org", label: "Valuer Org", accessor: (v) => v.valuerOrg, render: (v) => <span className="text-xs">{v.valuerOrg}</span> },
             { key: "total", label: "Total Value", accessor: (v) => v.totalValueBdt, render: (v) => <span className="font-bold tabular-nums text-xs">৳{v.totalValueBdt.toLocaleString()}</span> },
             { key: "valid", label: "Valid Until", accessor: (v) => v.validUntil, render: (v) => <span className="tabular-nums text-xs">{v.validUntil}</span> },
+            {
+              key: "view",
+              label: "View",
+              render: (v) => (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewingVal(v); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
+              ),
+            },
           ]}
           data={db.valuations}
           exportFilename="land-valuation"
+          onRowClick={(v) => setViewingVal(v)}
         />
       ) : mode === "MAINTENANCE" ? (
         <DataTable
@@ -197,9 +209,19 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
             { key: "work", label: "Description", accessor: (m) => m.workDescription, render: (m) => <span className="text-xs">{m.workDescription}</span> },
             { key: "cost", label: "Est. Cost", accessor: (m) => m.estimatedCostBdt, render: (m) => <span className="tabular-nums font-bold text-xs">৳{m.estimatedCostBdt.toLocaleString()}</span> },
             { key: "next", label: "Next Inspection", accessor: (m) => m.nextInspectionDate, render: (m) => <span className="tabular-nums text-xs">{m.nextInspectionDate}</span> },
+            {
+              key: "view",
+              label: "View",
+              render: (m) => (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewingMnt(m); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
+              ),
+            },
           ]}
           data={db.maintenance}
           exportFilename="land-maintenance"
+          onRowClick={(m) => setViewingMnt(m)}
         />
       ) : (
         <DataTable columns={taxCols} data={taxRows} exportFilename={`land-tax-${mode.toLowerCase()}`} />
@@ -471,6 +493,36 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
             <FormInput label="Work Description" required value={mntDesc} onChange={(e) => setMntDesc(e.target.value)} placeholder="Describe boundary wall, roof, drainage, or structural work..." />
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Valuation Details Modal */}
+      <ViewModal open={Boolean(viewingVal)} onOpenChange={(o) => !o && setViewingVal(null)} title="Asset Valuation Details" size="md">
+        {viewingVal && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Property</span><strong className="font-mono text-primary">{db.lands.find((l) => l.id === viewingVal.landId)?.propertyNo || viewingVal.landId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Purpose</span><strong>{viewingVal.purpose}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Valuer Organization</span><strong>{viewingVal.valuerOrg}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Land Value</span><strong className="tabular-nums">৳{viewingVal.landValueBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Building Value</span><strong className="tabular-nums">৳{viewingVal.buildingValueBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Total Value</span><strong className="tabular-nums text-primary">৳{viewingVal.totalValueBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Valid Until</span><strong className="tabular-nums">{viewingVal.validUntil}</strong></div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View Maintenance Inspection Modal */}
+      <ViewModal open={Boolean(viewingMnt)} onOpenChange={(o) => !o && setViewingMnt(null)} title="Maintenance & Inspection Details" size="md">
+        {viewingMnt && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Asset</span><strong className="font-mono text-primary">{viewingMnt.landOrBuildingId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Condition</span><strong>{viewingMnt.condition}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Inspector</span><strong>{viewingMnt.inspectorName}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Inspection Date</span><strong className="tabular-nums">{viewingMnt.inspectionDate}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Est. Cost</span><strong className="tabular-nums">৳{viewingMnt.estimatedCostBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Next Inspection</span><strong className="tabular-nums">{viewingMnt.nextInspectionDate}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Description</span><p className="text-foreground">{viewingMnt.workDescription}</p></div>
+          </div>
+        )}
       </ViewModal>
 
       {/* View Tax Assessment / Printable e-Dakhila Receipt Modal */}
