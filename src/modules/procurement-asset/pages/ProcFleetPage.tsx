@@ -11,7 +11,7 @@ import { useProcDb } from "../hooks/useProcDb";
 import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { closeVehicleRepair, issueVehicleFuel, logVehicleTrip } from "../services/procService";
 import { getEffectiveFuelCeiling } from "../utils/fuelCeilingCalc";
-import type { VehicleMaintenanceRecord, VehicleRecord } from "../types/vehicle.types";
+import type { FuelIssueRecord, TripLogEntry, VehicleMaintenanceRecord, VehicleRecord } from "../types/vehicle.types";
 
 interface ProcFleetPageProps {
   currentPath: string;
@@ -44,6 +44,9 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
 
   // View & Edit Vehicle modals
   const [viewingVeh, setViewingVeh] = useState<VehicleRecord | null>(null);
+  const [viewingTrip, setViewingTrip] = useState<TripLogEntry | null>(null);
+  const [viewingFuel, setViewingFuel] = useState<FuelIssueRecord | null>(null);
+  const [viewingRepair, setViewingRepair] = useState<VehicleMaintenanceRecord | null>(null);
   const [editingVeh, setEditingVeh] = useState<VehicleRecord | null>(null);
   const [eDriver, setEDriver] = useState("");
   const [eStatus, setEStatus] = useState<VehicleRecord["status"]>("ACTIVE");
@@ -130,9 +133,11 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
             { key: "driver", label: "Driver", accessor: (t) => t.driverName, render: (t) => <span className="text-xs font-semibold">{t.driverName}</span> },
             { key: "purpose", label: "Purpose", accessor: (t) => t.purpose, render: (t) => <span className="text-xs">{t.purpose}</span> },
             { key: "km", label: "Distance", accessor: (t) => t.distanceKm, render: (t) => <span className="tabular-nums font-bold text-xs">{t.distanceKm} km</span> },
+            { key: "view", label: "View", render: (t) => <button type="button" onClick={(e) => { e.stopPropagation(); setViewingTrip(t); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Eye className="size-3" /> View</button> },
           ]}
           data={db.trips}
           exportFilename="proc-fleet-logbook"
+          onRowClick={(t) => setViewingTrip(t)}
         />
       ) : sub === "fuel" ? (
         <DataTable
@@ -142,9 +147,11 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
             { key: "flag", label: "MoPA Status", accessor: (f) => (f.overCeiling ? "OVER" : "OK"), render: (f) => f.overCeiling ? <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">Over Ceiling (Memo)</span> : <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Compliant</span> },
             { key: "memo", label: "Approval Memo", accessor: (f) => f.approvalMemo || "—", render: (f) => <span className="font-mono text-xs">{f.approvalMemo || "—"}</span> },
             { key: "date", label: "Date", accessor: (f) => f.issuedAt, render: (f) => <span className="tabular-nums text-xs">{f.issuedAt}</span> },
+            { key: "view", label: "View", render: (f) => <button type="button" onClick={(e) => { e.stopPropagation(); setViewingFuel(f); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Eye className="size-3" /> View</button> },
           ]}
           data={db.fuelIssues}
           exportFilename="proc-fleet-fuel"
+          onRowClick={(f) => setViewingFuel(f)}
         />
       ) : sub === "maintenance" ? (
         <DataTable
@@ -155,19 +162,24 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
             { key: "parts", label: "Old Parts Returned", accessor: (r) => (r.oldPartsReturnedToStore ? "YES" : "NO"), render: (r) => r.oldPartsReturnedToStore ? <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Returned</span> : <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">Pending Gate</span> },
             {
               key: "action",
-              label: "Action",
-              render: (r) =>
-                r.status === "OPEN" && canWrite ? (
-                  <button type="button" onClick={(e) => { e.stopPropagation(); setRepTarget(r); setOldPartsReturned(false); }} className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-                    <CheckCircle2 className="size-3" /> Close Bill
-                  </button>
-                ) : (
-                  <span className="text-[10.5px] font-bold text-muted-foreground">{r.status}</span>
-                ),
+              label: "Actions",
+              render: (r) => (
+                <div className="inline-flex items-center gap-1">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setViewingRepair(r); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Eye className="size-3" /> View</button>
+                  {r.status === "OPEN" && canWrite ? (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setRepTarget(r); setOldPartsReturned(false); }} className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <CheckCircle2 className="size-3" /> Close Bill
+                    </button>
+                  ) : (
+                    <span className="text-[10.5px] font-bold text-muted-foreground">{r.status}</span>
+                  )}
+                </div>
+              ),
             },
           ]}
           data={db.vehicleRepairs}
           exportFilename="proc-fleet-repairs"
+          onRowClick={(r) => setViewingRepair(r)}
         />
       ) : (
         <DataTable columns={vehCols} data={db.vehicles} exportFilename="proc-fleet-vehicles" />
@@ -290,6 +302,43 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
             </div>
           );
         })()}
+      </ViewModal>
+
+      {/* View Trip, Fuel & Repair Modals */}
+      <ViewModal open={Boolean(viewingTrip)} onOpenChange={(o) => !o && setViewingTrip(null)} title="Trip Log Details" size="md">
+        {viewingTrip && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Vehicle</span><strong className="font-mono text-primary">{db.vehicles.find((v) => v.id === viewingTrip.vehicleId)?.regNo || viewingTrip.vehicleId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Date</span><strong className="tabular-nums">{viewingTrip.tripDate}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Driver</span><strong>{viewingTrip.driverName}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Distance</span><strong className="tabular-nums">{viewingTrip.distanceKm} km</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Purpose</span><strong>{viewingTrip.purpose}</strong></div>
+          </div>
+        )}
+      </ViewModal>
+
+      <ViewModal open={Boolean(viewingFuel)} onOpenChange={(o) => !o && setViewingFuel(null)} title="Fuel Issue Voucher Details" size="md">
+        {viewingFuel && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Vehicle</span><strong className="font-mono text-primary">{viewingFuel.regNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Issued Date</span><strong className="tabular-nums">{viewingFuel.issuedAt}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Issued / Ceiling</span><strong className="tabular-nums">{viewingFuel.quantityIssued} / {viewingFuel.monthlyCeiling}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Compliance</span><strong>{viewingFuel.overCeiling ? "Over Ceiling (Memo)" : "Compliant"}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Approval Memo</span><strong className="font-mono">{viewingFuel.approvalMemo || "N/A"}</strong></div>
+          </div>
+        )}
+      </ViewModal>
+
+      <ViewModal open={Boolean(viewingRepair)} onOpenChange={(o) => !o && setViewingRepair(null)} title="Vehicle Repair Details" size="md">
+        {viewingRepair && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Vehicle</span><strong className="font-mono text-primary">{viewingRepair.regNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Status</span><strong>{viewingRepair.status}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Work Summary</span><strong>{viewingRepair.workSummary}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Cost</span><strong className="tabular-nums">৳{viewingRepair.costBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Old Parts Returned</span><strong>{viewingRepair.oldPartsReturnedToStore ? "Yes (Verified)" : "Pending"}</strong></div>
+          </div>
+        )}
       </ViewModal>
 
       {/* Edit Vehicle Modal */}
