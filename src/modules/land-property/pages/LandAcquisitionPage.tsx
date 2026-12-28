@@ -1,0 +1,196 @@
+import { useMemo, useState } from "react";
+import { FolderSync } from "lucide-react";
+import { toast } from "sonner";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+import { useLandDb } from "../hooks/useLandDb";
+import { createAcquisitionCase } from "../services/landService";
+import { calculateAcquisitionAward } from "../utils/acquisitionCalc";
+import type { AcquisitionCase } from "../types/landTypes";
+
+export type LandAcqMode =
+  | "CASES"
+  | "AWARD_PAYMENT"
+  | "HANDOVER"
+  | "OFFICE_TRANSFER"
+  | "GAZETTE";
+
+const META: Record<LandAcqMode, { en: string; bn: string }> = {
+  CASES: { en: "Acquisition Cases (Act 2017)", bn: "অধিগ্রহণ মামলা" },
+  AWARD_PAYMENT: { en: "Award & Compensation", bn: "ক্ষতিপূরণ ও অর্থপ্রদান" },
+  HANDOVER: { en: "Handover & Takeover", bn: "হস্তান্তর ও গ্রহণ" },
+  OFFICE_TRANSFER: { en: "Transfer Between Offices", bn: "দপ্তরান্তরে স্থানান্তর" },
+  GAZETTE: { en: "Gazette & Record Update", bn: "গেজেট ও রেকর্ড হালনাগাদ" },
+};
+
+interface LandAcquisitionPageProps {
+  mode: LandAcqMode;
+  onNavigate: (to: string) => void;
+}
+
+export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPageProps) {
+  const { activeRole, language } = useAppStore();
+  const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+  const canWrite = activeRole !== "AUD";
+  const { db } = useLandDb();
+  const meta = META[mode];
+
+  const [open, setOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [reqOffice, setReqOffice] = useState("off-dhk");
+  const [entityType, setEntityType] = useState<AcquisitionCase["acquiringEntityType"]>("GOVT_200_PREMIUM");
+  const [mouza, setMouza] = useState("Joydebpur");
+  const [summary, setSummary] = useState("");
+  const [area, setArea] = useState("50");
+  const [dcOffice, setDcOffice] = useState("DC Dhaka");
+  const [baseVal, setBaseVal] = useState("10000000");
+  const [structVal, setStructVal] = useState("0");
+  const [cropVal, setCropVal] = useState("0");
+  const [sevVal, setSevVal] = useState("0");
+
+  const liveCalc = useMemo(
+    () =>
+      calculateAcquisitionAward({
+        acquiringEntityType: entityType,
+        baseMarketValueBdt: Number(baseVal) || 0,
+        structuresValueBdt: Number(structVal) || 0,
+        treesCropsValueBdt: Number(cropVal) || 0,
+        severanceDamagesBdt: Number(sevVal) || 0,
+        awardDateIso: new Date().toISOString().slice(0, 10),
+      }),
+    [entityType, baseVal, structVal, cropVal, sevVal],
+  );
+
+  const acqRows = useMemo(() => {
+    if (mode === "AWARD_PAYMENT") return db.acquisitions.filter((a) => a.stage === "AWARD" || a.stage === "GAZETTE");
+    if (mode === "GAZETTE") return db.acquisitions.filter((a) => a.stage === "GAZETTE" || a.stage === "ADDED_TO_REGISTER");
+    return db.acquisitions;
+  }, [db.acquisitions, mode]);
+
+  const handoverRows = useMemo(() => {
+    if (mode === "OFFICE_TRANSFER") return db.handovers.filter((h) => h.direction === "INTER_OFFICE");
+    return db.handovers;
+  }, [db.handovers, mode]);
+
+  const acqCols: DataTableColumn<AcquisitionCase>[] = [
+    { key: "caseNo", label: "Case No", accessor: (a) => a.caseNo, render: (a) => <span className="font-mono font-bold text-primary text-xs">{a.caseNo}</span> },
+    {
+      key: "project",
+      label: "Project & Mouza",
+      accessor: (a) => `${a.projectName} ${a.mouza}`,
+      render: (a) => (
+        <div>
+          <div className="font-bold text-xs">{a.projectName}</div>
+          <div className="text-[10.5px] text-muted-foreground">{a.mouza} • {a.khatianDagSummary} • {a.areaDecimal} dec</div>
+        </div>
+      ),
+    },
+    { key: "stage", label: "Stage", accessor: (a) => a.stage, render: (a) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">{a.stage.replace(/_/g, " ")}</span> },
+    { key: "award", label: "Total Award (Sec 9)", accessor: (a) => a.totalAwardBdt, render: (a) => <span className="font-bold tabular-nums text-xs">৳{a.totalAwardBdt.toLocaleString()}</span> },
+    { key: "sec28", label: "Sec 28 Deadline", accessor: (a) => a.sec28ArbitratorDeadline || "—", render: (a) => <span className="text-xs tabular-nums text-muted-foreground">{a.sec28ArbitratorDeadline || "—"}</span> },
+  ];
+
+  const handleSave = () => {
+    if (!projectName.trim() || !summary.trim()) {
+      toast.error("Project name and Khatian/Dag summary are required.");
+      return;
+    }
+    const res = createAcquisitionCase({
+      projectName,
+      requestingOffice: reqOffice,
+      acquiringEntityType: entityType,
+      mouza,
+      khatianDagSummary: summary,
+      areaDecimal: Number(area) || 1,
+      dcOffice,
+      baseMarketValueBdt: Number(baseVal) || 0,
+      structuresValueBdt: Number(structVal) || 0,
+      treesCropsValueBdt: Number(cropVal) || 0,
+      severanceDamagesBdt: Number(sevVal) || 0,
+      actorName: profile.nameEn,
+      actorRole: activeRole,
+    });
+    if (res.ok && res.data) {
+      toast.success(`Created ${res.data.caseNo} (Award ৳${res.data.totalAwardBdt.toLocaleString()}).`);
+      setOpen(false);
+      setProjectName("");
+      setSummary("");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "ভূমি ও সম্পত্তি" : "Land & Property", onClick: () => onNavigate("/land-property/dashboard") },
+          { label: isBn ? "অধিগ্রহণ ও হস্তান্তর" : "Acquisition & Handover" },
+          { label: isBn ? meta.bn : meta.en },
+        ]}
+        primaryAction={
+          canWrite && mode !== "HANDOVER" && mode !== "OFFICE_TRANSFER"
+            ? { label: "+ New Acquisition Case", icon: FolderSync, onClick: () => setOpen(true) }
+            : undefined
+        }
+      />
+
+      {mode === "HANDOVER" || mode === "OFFICE_TRANSFER" ? (
+        <DataTable
+          columns={[
+            { key: "orderNo", label: "Order No", accessor: (h) => h.orderNo, render: (h) => <span className="font-mono font-bold text-primary">{h.orderNo}</span> },
+            { key: "dir", label: "Direction", accessor: (h) => h.direction, render: (h) => <span className="text-xs font-semibold">{h.direction}</span> },
+            { key: "cp", label: "Counterparty Office", accessor: (h) => h.counterpartyOffice, render: (h) => <span className="font-bold text-xs">{h.counterpartyOffice}</span> },
+            { key: "date", label: "Joint Inspection", accessor: (h) => h.jointInspectionDate, render: (h) => <span className="text-xs tabular-nums">{h.jointInspectionDate}</span> },
+            { key: "status", label: "Status", accessor: (h) => h.status, render: (h) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${h.status === "COMPLETED" ? "bg-success/15 text-success" : "bg-warning/15 text-amber-800"}`}>{h.status}</span> },
+          ]}
+          data={handoverRows}
+          exportFilename={`land-${mode.toLowerCase()}`}
+        />
+      ) : (
+        <DataTable columns={acqCols} data={acqRows} exportFilename={`land-acq-${mode.toLowerCase()}`} />
+      )}
+
+      {/* Form #12: Acquisition Case w/ Live Sec 9 Compensation Calculator */}
+      <ViewModal
+        open={open}
+        onOpenChange={(o) => !o && setOpen(false)}
+        title="New Acquisition Case — Act 2017 Sec 9 Calculator"
+        subtitle="Govt projects: +200% premium (300% total) • Private public-benefit: +300% (400% total)"
+        size="xl"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleSave} className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">Create Case</button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormInput label="Project Name" required value={projectName} onChange={(e) => setProjectName(e.target.value)} />
+            <FormSelect label="Acquiring Entity (Sec 9)" value={entityType} onChange={(e) => setEntityType(e.target.value as AcquisitionCase["acquiringEntityType"])} options={[{ value: "GOVT_200_PREMIUM", label: "Government Project (+200% Premium)" }, { value: "PRIVATE_300_PREMIUM", label: "Private Public-Benefit (+300% Premium)" }]} />
+            <FormSelect label="Requesting Office" value={reqOffice} onChange={(e) => setReqOffice(e.target.value)} options={db.offices.map((o) => ({ value: o.id, label: o.name }))} />
+            <FormInput label="DC Office" value={dcOffice} onChange={(e) => setDcOffice(e.target.value)} />
+            <FormInput label="Mouza" value={mouza} onChange={(e) => setMouza(e.target.value)} />
+            <FormInput label="Khatian / Dag Summary" required value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. KH-881 / Dag 305" />
+            <FormInput label="Area (Decimal)" type="number" value={area} onChange={(e) => setArea(e.target.value)} />
+            <FormInput label="12-Mo Avg Market Value (BDT)" type="number" value={baseVal} onChange={(e) => setBaseVal(e.target.value)} />
+            <FormInput label="Structures Value (BDT)" type="number" value={structVal} onChange={(e) => setStructVal(e.target.value)} />
+            <FormInput label="Trees / Crops Value (BDT)" type="number" value={cropVal} onChange={(e) => setCropVal(e.target.value)} />
+            <FormInput label="Severance / Displacement (BDT)" type="number" value={sevVal} onChange={(e) => setSevVal(e.target.value)} />
+          </div>
+
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div><span className="text-muted-foreground block text-[10px]">Premium ({liveCalc.premiumRatePct}%)</span><strong className="tabular-nums">৳{liveCalc.premiumBdt.toLocaleString()}</strong></div>
+            <div><span className="text-muted-foreground block text-[10px]">Non-Land Subtotal</span><strong className="tabular-nums">৳{liveCalc.nonLandSubtotalBdt.toLocaleString()}</strong></div>
+            <div><span className="text-muted-foreground block text-[10px]">Total Award</span><strong className="text-sm text-primary tabular-nums">৳{liveCalc.totalAwardBdt.toLocaleString()}</strong></div>
+            <div><span className="text-muted-foreground block text-[10px]">Sec 28 Deadline (+45d)</span><strong className="tabular-nums">{liveCalc.sec28ArbitratorDeadline}</strong></div>
+          </div>
+        </div>
+      </ViewModal>
+    </div>
+  );
+}
