@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Building2, Eye, Plus, Upload } from "lucide-react";
+import { Building2, Eye, Pencil, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { LandAreaInput } from "@/components/shared/area-input/LandAreaInput";
 import { CsvImportModal } from "@/components/shared/csv-import/CsvImportModal";
@@ -19,6 +19,7 @@ import {
 } from "../constants/landConstants";
 import { useLandDb } from "../hooks/useLandDb";
 import { createBuildingRecord, createLandRecord } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import type { BuildingRecord, LandRecord } from "../types/landTypes";
 
 export type LandRegisterMode =
@@ -82,6 +83,27 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
 
   // CSV Import Modal
   const [csvOpen, setCsvOpen] = useState(false);
+
+  // Edit Land Plot Modal
+  const [editingLand, setEditingLand] = useState<LandRecord | null>(null);
+  const [eLandName, setELandName] = useState("");
+  const [eKhatianNo, setEKhatianNo] = useState("");
+  const [eLandClass, setELandClass] = useState("INSTITUTIONAL");
+  const [eMutStatus, setEMutStatus] = useState<LandRecord["mutationStatus"]>("PENDING");
+  const [eMutKhatian, setEMutKhatian] = useState("");
+  const [ePossStatus, setEPossStatus] = useState<LandRecord["possessionStatus"]>("OWN");
+  const [eCurrentUse, setECurrentUse] = useState("");
+
+  const openEditLand = (l: LandRecord) => {
+    setEditingLand(l);
+    setELandName(l.name);
+    setEKhatianNo(l.khatianNo);
+    setELandClass(l.landClass);
+    setEMutStatus(l.mutationStatus);
+    setEMutKhatian(l.mutatedKhatianNo || "");
+    setEPossStatus(l.possessionStatus);
+    setECurrentUse(l.currentUse);
+  };
 
   const lands = useMemo(() => {
     if (mode === "MUTATION_PENDING") return db.lands.filter((l) => l.mutationStatus !== "COMPLETED");
@@ -174,17 +196,32 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
       label: "Action",
       accessor: (l) => l.id,
       render: (l) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigate(`/land-property/land-register/${l.id}`);
-          }}
-          className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
-        >
-          <Eye className="size-3" />
-          360°
-        </button>
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate(`/land-property/land-register/${l.id}`);
+            }}
+            className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <Eye className="size-3" />
+            360°
+          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEditLand(l);
+              }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" />
+              Edit
+            </button>
+          )}
+        </div>
       ),
     },
   ];
@@ -461,6 +498,75 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
           });
         }}
       />
+
+      {/* Edit Land Plot Modal */}
+      <ViewModal
+        open={Boolean(editingLand)}
+        onOpenChange={(o) => !o && setEditingLand(null)}
+        title={editingLand ? `Edit Land Plot — ${editingLand.propertyNo}` : "Edit Land Plot"}
+        size="lg"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" onClick={() => setEditingLand(null)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editingLand) return;
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    {
+                      ...curr,
+                      lands: curr.lands.map((x) =>
+                        x.id === editingLand.id
+                          ? {
+                              ...x,
+                              name: eLandName.trim() || x.name,
+                              khatianNo: eKhatianNo.trim() || x.khatianNo,
+                              landClass: eLandClass,
+                              mutationStatus: eMutStatus,
+                              mutatedKhatianNo: eMutStatus === "COMPLETED" ? eMutKhatian.trim() || x.mutatedKhatianNo : x.mutatedKhatianNo,
+                              possessionStatus: ePossStatus,
+                              currentUse: eCurrentUse.trim() || x.currentUse,
+                            }
+                          : x,
+                      ),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "LAND_UPDATED",
+                      entityType: "LAND",
+                      entityRef: editingLand.propertyNo,
+                      summary: `Updated plot ${editingLand.propertyNo} (${eMutStatus}, ${ePossStatus}).`,
+                    },
+                  ),
+                );
+                toast.success(`Updated ${editingLand.propertyNo}.`);
+                setEditingLand(null);
+              }}
+              className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        }
+      >
+        {editingLand && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormInput label="Land / Plot Name *" value={eLandName} onChange={(e) => setELandName(e.target.value)} />
+            <FormInput label="Khatian No *" value={eKhatianNo} onChange={(e) => setEKhatianNo(e.target.value)} />
+            <FormSelect label="Land Class" value={eLandClass} onChange={(e) => setELandClass(e.target.value)} options={LAND_CLASSES.map((c) => ({ value: c.value, label: c.labelEn }))} />
+            <FormSelect label="Mutation Status" value={eMutStatus} onChange={(e) => setEMutStatus(e.target.value as LandRecord["mutationStatus"])} options={[{ value: "PENDING", label: "Pending" }, { value: "IN_PROGRESS", label: "In Progress" }, { value: "COMPLETED", label: "Completed" }]} />
+            {eMutStatus === "COMPLETED" && (
+              <FormInput label="Mutated Khatian No" value={eMutKhatian} onChange={(e) => setEMutKhatian(e.target.value)} />
+            )}
+            <FormSelect label="Possession Status" value={ePossStatus} onChange={(e) => setEPossStatus(e.target.value as LandRecord["possessionStatus"])} options={[{ value: "OWN", label: "Own Use" }, { value: "VACANT", label: "Vacant" }, { value: "LEASED", label: "Leased" }, { value: "OTHER_OFFICE", label: "Other Office" }, { value: "ENCROACHED", label: "Encroached" }]} />
+            <FormInput label="Current Use" value={eCurrentUse} onChange={(e) => setECurrentUse(e.target.value)} />
+          </div>
+        )}
+      </ViewModal>
     </div>
   );
 }
