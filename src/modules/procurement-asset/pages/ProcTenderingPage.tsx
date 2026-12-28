@@ -68,6 +68,10 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
   const [cmpGrounds, setCmpGrounds] = useState("");
   const [cmpPause, setCmpPause] = useState(true);
 
+  // View Bid & Complaint modals
+  const [viewingBid, setViewingBid] = useState<BidEntry | null>(null);
+  const [viewingCmp, setViewingCmp] = useState<BidderComplaint | null>(null);
+
   const visiblePackages = useMemo(() => {
     if (sub === "consultant") return db.packages.filter((p) => p.category === "CONSULTANT");
     if (sub === "award") return db.packages.filter((p) => ["AWARD_APPROVED", "NOA_ISSUED", "CONTRACT_SIGNED", "IN_EXECUTION"].includes(p.stage));
@@ -160,12 +164,19 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
     { key: "resp", label: "Status", accessor: (b) => b.responsiveness, render: (b) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.responsiveness === "RESPONSIVE" ? "bg-success/15 text-success" : b.responsiveness === "NON_RESPONSIVE" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground"}`}>{b.responsiveness}</span> },
     {
       key: "eval",
-      label: "Evaluate",
-      render: (b) => canWrite ? (
-        <button type="button" onClick={(e) => { e.stopPropagation(); setEvalTarget(b); setCoiSigned(false); }} className="h-7 px-2 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-          <Scale className="size-3" /> TEC Eval
-        </button>
-      ) : null,
+      label: "Actions",
+      render: (b) => (
+        <div className="inline-flex items-center gap-1">
+          <button type="button" onClick={(e) => { e.stopPropagation(); setViewingBid(b); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setEvalTarget(b); setCoiSigned(false); }} className="h-7 px-2 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <Scale className="size-3" /> TEC Eval
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -175,6 +186,15 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
     { key: "grounds", label: "Grounds", accessor: (c) => c.grounds, render: (c) => <span className="text-xs text-muted-foreground">{c.grounds}</span> },
     { key: "pause", label: "Award Gate", accessor: (c) => (c.pausesAward ? "PAUSED" : "ACTIVE"), render: (c) => c.pausesAward ? <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">Paused</span> : <span className="text-xs">Active</span> },
     { key: "status", label: "Status", accessor: (c) => c.status, render: (c) => <span className="text-xs font-bold">{c.status}</span> },
+    {
+      key: "view",
+      label: "View",
+      render: (c) => (
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingCmp(c); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -386,6 +406,33 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
             </button>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Bid Details Modal */}
+      <ViewModal open={Boolean(viewingBid)} onOpenChange={(o) => !o && setViewingBid(null)} title="Bid Submission Details" size="md">
+        {viewingBid && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Package</span><strong className="font-mono text-primary">{db.packages.find((p) => p.id === viewingBid.packageId)?.packageCode || viewingBid.packageId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Bidder</span><strong>{db.vendors.find((v) => v.id === viewingBid.vendorId)?.vendorName || viewingBid.vendorId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Read-Out Price</span><strong className="tabular-nums">৳{viewingBid.readOutPriceBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Responsiveness</span><strong>{viewingBid.responsiveness}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Tender Security</span><strong>{viewingBid.tenderSecurityPresent ? "Verified" : "Missing"}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">ALT Flag (&lt;80%)</span><strong>{viewingBid.isAbnormallyLow ? "Yes — Requires Justification" : "No"}</strong></div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View Complaint Details Modal */}
+      <ViewModal open={Boolean(viewingCmp)} onOpenChange={(o) => !o && setViewingCmp(null)} title={viewingCmp ? `${viewingCmp.complaintNo} — Complaint Details` : "Complaint Details"} size="md">
+        {viewingCmp && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Complaint No</span><strong className="font-mono text-destructive">{viewingCmp.complaintNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Forum</span><strong>{viewingCmp.stage}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Status</span><strong>{viewingCmp.status}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Award Gate</span><strong>{viewingCmp.pausesAward ? "Paused" : "Active"}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Grounds</span><p className="text-foreground leading-relaxed">{viewingCmp.grounds}</p></div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
