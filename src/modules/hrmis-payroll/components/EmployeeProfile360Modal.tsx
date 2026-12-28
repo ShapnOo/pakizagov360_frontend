@@ -197,25 +197,81 @@ export function EmployeeProfile360Modal({
 
           <div className="flex-1 overflow-y-auto pr-1 space-y-3 text-xs">
             {tab === "overview" && (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
-                  <h4 className="text-[11px] font-extrabold uppercase text-muted-foreground">Personal & Identity (Masked)</h4>
-                  <div><span className="text-muted-foreground">NID: </span><MaskedPiiField value={live.nid} maskText="[MASKED NID]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "nid")} /></div>
-                  <div><span className="text-muted-foreground">Mobile: </span><MaskedPiiField value={live.mobile} maskText="[MASKED MOBILE]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "mobile")} /></div>
-                  <div><span className="text-muted-foreground">Bank A/C: </span><MaskedPiiField value={live.bankAccount.accountNo} maskText="[MASKED BANK A/C]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "bankAccount")} /></div>
-                  <p><span className="text-muted-foreground">DOB / Retirement:</span> <strong>{live.dob}</strong> → <strong className="text-primary">{live.retirementDate}</strong> {live.isFreedomFighter ? "(FF Age 60)" : ""}</p>
-                  <p><span className="text-muted-foreground">FTC / Dept Exam:</span> <strong>{live.ftcCompleted ? `FTC ✓ (${live.ftcBatch})` : "Pending"}</strong> • {live.deptExamPassed ? "Dept Exam ✓" : "Pending"}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
-                  <h4 className="text-[11px] font-extrabold uppercase text-muted-foreground">Nominees (Must Sum 100%)</h4>
-                  {live.nominees.map((n) => (
-                    <div key={n.id} className="flex justify-between rounded-lg bg-card px-3 py-2 border border-border/60">
-                      <span className="font-bold">{n.name} ({n.relation})</span>
-                      <span className="font-mono font-extrabold text-emerald-700">{n.sharePct}%</span>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-1.5">
+                    <div className="flex items-center gap-3 pb-2 border-b border-border/60">
+                      {live.photoUrl ? (
+                        <img src={live.photoUrl} alt={live.fullNameEn} className="size-14 rounded-xl object-cover border border-border" />
+                      ) : (
+                        <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-base font-extrabold text-primary">
+                          {live.fullNameEn.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs font-extrabold">{live.fullNameEn}</p>
+                        <p className="text-[11px] text-muted-foreground">{live.fullNameBn}</p>
+                        <p className="font-mono text-[10px] text-primary">{live.gemsId ?? live.employeeCode}</p>
+                      </div>
                     </div>
-                  ))}
-                  <p className="text-[10.5px] font-bold text-emerald-700">Total Share: {live.nominees.reduce((s, n) => s + n.sharePct, 0)}% ✓</p>
+                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground pt-1">Identity & Personal</h4>
+                    <div><span className="text-muted-foreground">NID: </span><MaskedPiiField value={live.nid} maskText="[MASKED NID]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "nid")} /></div>
+                    <div><span className="text-muted-foreground">Mobile: </span><MaskedPiiField value={live.mobile} maskText="[MASKED MOBILE]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "mobile")} /></div>
+                    <div><span className="text-muted-foreground">Bank A/C: </span><MaskedPiiField value={live.bankAccount.accountNo} maskText="[MASKED BANK A/C]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "bankAccount")} /></div>
+                    <p><span className="text-muted-foreground">Blood / Gender / Religion:</span> <strong>{live.bloodGroup ?? "—"}</strong> • {live.gender} • {live.religion}</p>
+                    <p><span className="text-muted-foreground">TIN / Birth Reg:</span> <span className="font-mono">{live.tin ?? "—"} / {live.birthRegNo ?? "—"}</span></p>
+                    <p><span className="text-muted-foreground">Passport:</span> <span className="font-mono">{live.passportNo ?? "—"}</span> {live.passportExpiry ? `(Exp: ${live.passportExpiry})` : ""}</p>
+                    <p><span className="text-muted-foreground">Quota:</span> <strong>{live.recruitmentQuota ?? "MERIT"}</strong></p>
+                    <p><span className="text-muted-foreground">DOB → Retire:</span> <strong>{live.dob}</strong> → <strong className="text-primary">{live.retirementDate}</strong> {live.isFreedomFighter ? "(FF 60)" : ""}</p>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-1.5">
+                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Parents, Spouse & Address</h4>
+                    <p><span className="text-muted-foreground">Father:</span> <strong>{live.fatherNameEn ?? "—"}</strong> {live.fatherNameBn ? `(${live.fatherNameBn})` : ""}</p>
+                    <p><span className="text-muted-foreground">Mother:</span> <strong>{live.motherNameEn ?? "—"}</strong> {live.motherNameBn ? `(${live.motherNameBn})` : ""}</p>
+                    <p><span className="text-muted-foreground">Marital / Spouse:</span> <strong>{live.maritalStatus ?? "—"}</strong> {live.spouseNameEn ? `• ${live.spouseNameEn}` : ""}</p>
+                    {live.spouseOccupation && <p><span className="text-muted-foreground">Spouse Occupation:</span> {live.spouseOccupation}</p>}
+                    <p><span className="text-muted-foreground">Home District:</span> <strong>{live.homeDistrict ?? "—"}</strong> {live.homeUpazila ? `(${live.homeUpazila})` : ""}</p>
+                    <p><span className="text-muted-foreground">Present:</span> {live.presentAddress} {live.presentDistrict ? `• ${live.presentDistrict}` : ""}</p>
+                    <p><span className="text-muted-foreground">Permanent:</span> {live.permanentAddress} {live.permanentDistrict ? `• ${live.permanentDistrict}` : ""}</p>
+                    <p><span className="text-muted-foreground">Emergency Contact:</span> <strong>{live.emergencyContactName ?? "—"}</strong> {live.emergencyContactPhone ? `(${live.emergencyContactPhone})` : ""}</p>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
+                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Nominees (Must Sum 100%)</h4>
+                    {live.nominees.map((n) => (
+                      <div key={n.id} className="flex justify-between rounded-lg bg-card px-3 py-1.5 border border-border/60">
+                        <span className="font-bold">{n.name} ({n.relation})</span>
+                        <span className="font-mono font-extrabold text-emerald-700">{n.sharePct}%</span>
+                      </div>
+                    ))}
+                    <p className="text-[10.5px] font-bold text-emerald-700">Total Share: {live.nominees.reduce((s, n) => s + n.sharePct, 0)}% ✓</p>
+                    {live.childrenDetails && live.childrenDetails.length > 0 && (
+                      <div className="pt-2 border-t border-border/60 space-y-1">
+                        <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Children ({live.childrenDetails.length})</h4>
+                        {live.childrenDetails.map((c) => (
+                          <p key={c.id} className="text-[11px]">{c.name} • {c.dob} ({c.gender}){c.isDisabled ? " • Disabled" : ""}</p>
+                        ))}
+                      </div>
+                    )}
+                    <p className="pt-1 border-t border-border/60"><span className="text-muted-foreground">FTC / Dept Exam:</span> <strong>{live.ftcCompleted ? `FTC ✓ (${live.ftcBatch ?? "Done"})` : "Pending"}</strong> • {live.deptExamPassed ? "Exam ✓" : "Pending"}</p>
+                  </div>
                 </div>
+
+                {live.education.length > 0 && (
+                  <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
+                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Academic Qualifications</h4>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {live.education.map((ed) => (
+                        <div key={ed.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5">
+                          <p className="font-bold">{ed.examTitle} ({ed.passingYear})</p>
+                          <p className="text-muted-foreground">{ed.institution} • {ed.subject}</p>
+                          <p className="font-mono text-[11px] font-bold text-primary">Result: {ed.resultGpa}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -417,19 +473,23 @@ export function EmployeeProfile360Modal({
           date={new Date().toISOString().slice(0, 10)}
           wingName="Personal Data Sheet (PDS) • Ministry of Public Infrastructure & Estates"
           sections={[
-            {
-              title: "Core Identification & Cadre",
-              fields: [
-                { label: "GEMS ID", value: live.gemsId ?? "—", mono: true },
-                { label: "Employee Code", value: live.employeeCode, mono: true },
-                { label: "Full Name (EN / BN)", value: `${live.fullNameEn} / ${live.fullNameBn}` },
-                { label: "Designation", value: `${live.designationEn} (${live.designationBn})` },
-                { label: "Grade / Cadre / Batch", value: `Grade ${live.grade} • ${live.cadreType} ${live.batchLabel ? `• ${live.batchLabel}` : ""}` },
-                { label: "Current Office", value: live.currentOfficeId, mono: true },
-                { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
-                { label: "PSR Status (Sec 264)", value: live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"})` : "Pending" },
-              ],
-            },
+              {
+                title: "Core Identification & Family",
+                fields: [
+                  { label: "GEMS ID", value: live.gemsId ?? "—", mono: true },
+                  { label: "Employee Code", value: live.employeeCode, mono: true },
+                  { label: "Full Name (EN / BN)", value: `${live.fullNameEn} / ${live.fullNameBn}` },
+                  { label: "Father / Mother", value: `${live.fatherNameEn ?? "—"} / ${live.motherNameEn ?? "—"}` },
+                  { label: "Blood Group / Quota", value: `${live.bloodGroup ?? "—"} / ${live.recruitmentQuota ?? "MERIT"}` },
+                  { label: "Home District / Upazila", value: `${live.homeDistrict ?? "—"} ${live.homeUpazila ? `(${live.homeUpazila})` : ""}` },
+                  { label: "Designation", value: `${live.designationEn} (${live.designationBn})` },
+                  { label: "Grade / Cadre / Batch", value: `Grade ${live.grade} • ${live.cadreType} ${live.batchLabel ? `• ${live.batchLabel}` : ""}` },
+                  { label: "Current Office", value: live.currentOfficeId, mono: true },
+                  { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
+                  { label: "Emergency Contact", value: `${live.emergencyContactName ?? "—"} ${live.emergencyContactPhone ? `(${live.emergencyContactPhone})` : ""}` },
+                  { label: "PSR Status (Sec 264)", value: live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"})` : "Pending" },
+                ],
+              },
           ]}
         />
       )}
