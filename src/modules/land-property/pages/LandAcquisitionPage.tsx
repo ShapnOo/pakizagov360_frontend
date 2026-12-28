@@ -3,6 +3,7 @@ import { AlertTriangle, Eye, FolderSync, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -35,6 +36,7 @@ interface LandAcquisitionPageProps {
 
 export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -132,11 +134,13 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
     },
   ];
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!projectName.trim() || !summary.trim()) {
       toast.error("Project name and Khatian/Dag summary are required.");
       return;
     }
+    const ok = await confirm({ title: `Save acquisition case "${projectName.trim()}"?`, confirmLabel: "Yes, Save" });
+    if (!ok) return;
     const res = createAcquisitionCase({
       projectName,
       requestingOffice: reqOffice,
