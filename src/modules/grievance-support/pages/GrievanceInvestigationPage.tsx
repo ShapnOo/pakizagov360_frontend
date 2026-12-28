@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -41,6 +42,7 @@ const META: Record<InvestigationSection, { en: string; bn: string }> = {
 export function GrievanceInvestigationPage({ section }: { section: InvestigationSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [profileItem, setProfileItem] = useState<ComplaintRecord | null>(null);
@@ -86,11 +88,13 @@ export function GrievanceInvestigationPage({ section }: { section: Investigation
 
   const selectedComplaint = db.complaints.find((c) => c.id === complaintId);
 
-  const handleSaveSiteVisit = () => {
+  const handleSaveSiteVisit = async () => {
     if (!selectedComplaint || !location.trim()) {
       toast.error("Location is required.");
       return;
     }
+    const ok = await confirm({ title: "Save site visit record?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     addSiteVisit({
       complaintId: selectedComplaint.id,
       trackingNo: selectedComplaint.trackingNo,
@@ -111,11 +115,13 @@ export function GrievanceInvestigationPage({ section }: { section: Investigation
     setFindings("");
   };
 
-  const handleSaveEvidence = () => {
+  const handleSaveEvidence = async () => {
     if (!selectedComplaint || !fileName.trim()) {
       toast.error("File name is required.");
       return;
     }
+    const ok = await confirm({ title: `Upload "${fileName}" to case vault?`, confirmLabel: "Yes, Upload" });
+    if (!ok) return;
     addEvidence({
       complaintId: selectedComplaint.id,
       fileName,
@@ -138,11 +144,13 @@ export function GrievanceInvestigationPage({ section }: { section: Investigation
     setEvDesc("");
   };
 
-  const handleSaveHearing = () => {
+  const handleSaveHearing = async () => {
     if (!selectedComplaint || !agenda.trim()) {
       toast.error("Agenda is required.");
       return;
     }
+    const ok = await confirm({ title: `Schedule hearing for ${selectedComplaint.trackingNo}?`, confirmLabel: "Yes, Schedule" });
+    if (!ok) return;
     addHearing({
       complaintId: selectedComplaint.id,
       trackingNo: selectedComplaint.trackingNo,
@@ -161,11 +169,13 @@ export function GrievanceInvestigationPage({ section }: { section: Investigation
     setAgenda("");
   };
 
-  const handleSaveReport = () => {
+  const handleSaveReport = async () => {
     if (!selectedComplaint || !repSummary.trim()) {
       toast.error("Report summary is required.");
       return;
     }
+    const ok = await confirm({ title: `Submit investigation report for ${selectedComplaint.trackingNo}?`, confirmLabel: "Yes, Submit Report" });
+    if (!ok) return;
     addInvestigationReport({
       complaintId: selectedComplaint.id,
       trackingNo: selectedComplaint.trackingNo,
@@ -383,7 +393,9 @@ export function GrievanceInvestigationPage({ section }: { section: Investigation
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const ok = await confirm({ title: `Save hearing minutes for ${minuteTarget.trackingNo}?`, confirmLabel: "Yes, Save Minutes" });
+                  if (!ok) return;
                   updateHearingMinutes(minuteTarget.id, minutesText, outcomeText, "HELD");
                   toast.success("Hearing minutes saved.");
                   setMinuteTarget(null);
