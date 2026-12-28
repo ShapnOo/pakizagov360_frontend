@@ -74,6 +74,10 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
   const [expTarget, setExpTarget] = useState<ReportDefinition | null>(null);
   const [expPurpose, setExpPurpose] = useState("");
 
+  // Mark External Submission as Submitted modal
+  const [markSubTarget, setMarkSubTarget] = useState<ExternalSubmission | null>(null);
+  const [markSubMemo, setMarkSubMemo] = useState("");
+
   const previewData = useMemo(
     () =>
       rbKpiIds.map((id) => {
@@ -273,7 +277,29 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
             { key: "freq", label: "Schedule", accessor: (s) => s.frequency, render: (s) => <span className="text-xs font-semibold">{s.frequency} @ {s.deliveryTimeBst} BST</span> },
             { key: "fmt", label: "Format", accessor: (s) => s.format, render: (s) => <span className="px-2 py-0.5 rounded bg-muted text-[10px] font-bold">{s.format}</span> },
             { key: "trig", label: "Trigger", accessor: (s) => s.triggerCondition, render: (s) => <span className="text-xs">{s.triggerCondition}</span> },
-            { key: "act", label: "Active", accessor: (s) => (s.active ? "YES" : "NO"), render: (s) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.active ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{s.active ? "Active" : "Paused"}</span> },
+            { key: "act", label: "Active", accessor: (s) => (s.active ? "YES" : "NO"), render: (s) => (
+              <div className="inline-flex items-center gap-1.5">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.active ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{s.active ? "Active" : "Paused"}</span>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateMisDb((curr) =>
+                        appendMisAuditLog(
+                          { ...curr, scheduledReports: curr.scheduledReports.map((x) => (x.id === s.id ? { ...x, active: !x.active } : x)) },
+                          { actorName: profile.nameEn, actorRole: activeRole, action: "SCHEDULE_TOGGLED", category: "EXPORT", entityRef: s.reportId, summary: `${!s.active ? "Resumed" : "Paused"} scheduled report.` },
+                        ),
+                      );
+                      toast.success(`Schedule ${!s.active ? "resumed" : "paused"}.`);
+                    }}
+                    className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold cursor-pointer"
+                  >
+                    {s.active ? "Pause" : "Resume"}
+                  </button>
+                )}
+              </div>
+            ) },
           ]}
           data={db.scheduledReports}
           exportFilename="mis-scheduled-reports"
@@ -285,7 +311,24 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
             { key: "body", label: "Recipient Body", accessor: (s) => s.recipientBody, render: (s) => <span className="text-xs">{s.recipientBody}</span> },
             { key: "due", label: "Due Date", accessor: (s) => s.dueDate, render: (s) => <span className="tabular-nums text-xs">{s.dueDate}</span> },
             { key: "ref", label: "Memo Ref", accessor: (s) => s.memoRefNo || "—", render: (s) => <span className="font-mono text-xs">{s.memoRefNo || "—"}</span> },
-            { key: "status", label: "Status", accessor: (s) => s.status, render: (s) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === "SUBMITTED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{s.status}</span> },
+            { key: "status", label: "Status / Action", accessor: (s) => s.status, render: (s) => (
+              <div className="inline-flex items-center gap-1.5">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === "SUBMITTED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{s.status}</span>
+                {canWrite && s.status !== "SUBMITTED" && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMarkSubTarget(s);
+                      setMarkSubMemo("");
+                    }}
+                    className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Mark Submitted
+                  </button>
+                )}
+              </div>
+            ) },
           ]}
           data={db.submissions}
           exportFilename="mis-external-submissions"
@@ -364,6 +407,33 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
               className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
             >
               Confirm &amp; Export
+            </button>
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Mark External Submission as Submitted Modal */}
+      <ViewModal open={Boolean(markSubTarget)} onOpenChange={(o) => !o && setMarkSubTarget(null)} title="Mark External Submission Submitted">
+        <div className="space-y-3 text-xs">
+          <FormInput label="Official Memo / Dispatch Ref No *" value={markSubMemo} onChange={(e) => setMarkSubMemo(e.target.value)} placeholder="e.g. CAB-GPMS-2026-402" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setMarkSubTarget(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!markSubTarget || !markSubMemo.trim()) { toast.error("Memo reference number is required."); return; }
+                updateMisDb((curr) =>
+                  appendMisAuditLog(
+                    { ...curr, submissions: curr.submissions.map((x) => (x.id === markSubTarget.id ? { ...x, status: "SUBMITTED", memoRefNo: markSubMemo.trim(), submittedDate: new Date().toISOString().slice(0, 10) } : x)) },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "SUBMISSION_COMPLETED", category: "GOVERNANCE", entityRef: markSubMemo.trim(), summary: `Marked "${markSubTarget.submissionTitle}" submitted.` },
+                  ),
+                );
+                toast.success("Submission marked as submitted.");
+                setMarkSubTarget(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+            >
+              Confirm Submitted
             </button>
           </div>
         </div>
