@@ -376,10 +376,10 @@ export function LandProfilePage({ landId, onNavigate }: LandProfilePageProps) {
               <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-muted/15 p-3 space-y-2">
                 <div className="flex items-center justify-between px-1">
                   <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
-                    {isBn ? "বাংলাদেশ অবস্থান মানচিত্র" : "Bangladesh Location"}
+                    {isBn ? "বাংলাদেশ অবস্থান মানচিত্র" : "Exact Plot Location"}
                   </span>
-                  <span className="text-[10.5px] font-semibold text-muted-foreground">
-                    {land.geo.division} → {land.geo.district}
+                  <span className="text-[10px] font-semibold text-muted-foreground">
+                    {land.geo.district} → {land.geo.upazila} → {land.geo.mouza}
                   </span>
                 </div>
                 <BangladeshLandMap
@@ -388,6 +388,8 @@ export function LandProfilePage({ landId, onNavigate }: LandProfilePageProps) {
                   compact
                   focusDivision={land.geo.division}
                   focusDistrict={land.geo.district}
+                  focusUpazila={land.geo.upazila}
+                  focusMouza={land.geo.mouza}
                 />
               </div>
 
