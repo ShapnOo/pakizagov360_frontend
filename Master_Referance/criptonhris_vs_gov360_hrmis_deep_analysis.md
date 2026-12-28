@@ -200,3 +200,41 @@ This document analyzes **EVERY single HR, Payroll, Attendance, Leave, Recruitmen
 | **U-4** | **Attendance, Job Card & Leave** | Add **Employee Monthly Job Card** calendar/matrix, Manual Attendance Entry & Approval queue, Bulk Leave, **Maternity 6-mo verification stages**, and **EL Accrual/Encashment batch workflow** |
 | **U-5** | **ACR, Increment & Recruitment** | Multi-criteria **ACR/APAR scorecard** (3-part Self→RO→CS), **Single/Multi/Queue Increment w/ 3-tier approval**, and **Recruitment Evaluation Scorecard** (w/ Police/Medical checklist before GO) |
 | **U-6** | **Clearance, Disciplinary & Reports** | **Multi-Wing Exit Clearance Checklist**, full Show-Cause/Warning/Case File 360, **Centralized Approvals Hub**, **Field/Column Permission Matrix**, and full **HR + Payroll Reports Suite** |
+
+---
+
+## 5. UI/UX & Design System Reconciliation (`criptonhris` vs. `PakizaGov360`)
+
+### 5.1 Design Token Comparison (Direct CSS Audit)
+
+Both projects share the **exact same `oklch` design token foundation**:
+
+| Token | `criptonhris/src/styles.css` | `PakizaGov360/src/styles/index.css` | Status |
+| :--- | :--- | :--- | :---: |
+| `--radius` | `0.75rem` | `0.75rem` | **Exact Match** |
+| `--primary` | `oklch(0.48 0.19 255)` (Deep Blue) | `oklch(0.48 0.19 255)` (Deep Blue) | **Exact Match** |
+| `--background` | `oklch(0.965 0.01 250)` | `oklch(0.965 0.01 250)` | **Exact Match** |
+| `--card` / `--sidebar` | `oklch(1 0 0)` | `oklch(1 0 0)` | **Exact Match** |
+| `--border` / `--input` | `oklch(0.92 0.008 250)` | `oklch(0.92 0.008 250)` | **Exact Match** |
+| `--success` / `--warning` / `--info` / `--destructive` | Identical `oklch` values | Identical `oklch` values + `--violet`, `--rose` | **Exact Match** |
+| Fonts | `Inter` only | `Inter`, **`Hind Siliguri`**, **`Noto Sans Bengali`** | **Gov360 Stronger (Bilingual)** |
+
+### 5.2 Visual & Ergonomic Gaps to Reconcile (Why `criptonhris` Looks Sharper)
+
+| UI Surface | `criptonhris` Visual Standard | What Went Wrong in `PakizaGov360` HRMIS | Reconciled Standard to Enforce Everywhere |
+| :--- | :--- | :--- | :--- |
+| **Form Canvas** | **Dedicated Full-Page Form** with sticky top progress bar, clean card sections, generous padding, and bottom action bar | Multi-tab forms stuffed inside `ViewModal` | Dedicated full-page routes for large entries (`/hrmis/employees/new`, `/hrmis/employees/:id/edit`, Pay Fixation, Monthly Pay Bill) |
+| **Detail 360 Header & Palette** | Clean **Card + Primary Deep Blue** accents, pill tabs (`bg-card/60 backdrop-blur-md border rounded-xl p-1.5`), clear icon badges | Inconsistent ad-hoc dark-emerald gradient inside Profile 360 modal | Keep **100% consistent Gov360 Deep Blue (`--primary`) + White Card** aesthetic across Officer ERP; reserve green-emerald govt header **only** for A4 Official Print Views & Citizen/ESS portals |
+| **KPI Cards** | Tinted light cards (`tintMap`: `primary`, `success`, `warning`, `info`, `violet`, `rose`) with **solid shadow icon box + sparkline + delta + subText** | Plain bordered KPI boxes with zero sparkline or semantic tint | Always reuse `PakizaGov360` shared `StatCard` / `KpiGrid` with sparklines, deltas & clickable drilldowns |
+| **Tabs (Desktop vs Mobile)** | Horizontal **pill tab strip** (`rounded-xl`, crisp active state, icons) on desktop + **searchable dropdown switcher** on mobile | Plain tiny rectangular buttons that wrap awkwardly | Single shared **Pill Tab Strip** inside Detail 360 & full-page forms (zero top-level tabs on list pages) |
+| **Data Display Density** | Structured icon-headed cards, **label/value aligned rows** (never `—` blank dashes everywhere), clear badges & status pills | Sparse tables & raw `<p>Label: Value</p>` blocks | Populate **100% realistic seed data**, align every field with structured `KvRow` / tables, add clear status & completion pills |
+| **Form Inputs & Sub-Sections** | `h-10 rounded-xl bg-muted/20`, crisp uppercase tracking labels, **collapsible accordions**, **per-section completion %** badges, **inline upload progress bars** | Compact ungrouped grids with no visual section rhythm | Wrap every form group in a clean `FormSectionCard` with section icon, description, and live completion indicator |
+| **Action Buttons & Tables** | Photo/Initials avatar + Bold Name + Mono Code, light-blue `Eye` / `Pencil` icon buttons, overflow actions, Excel/Print/PDF toolbar | Missing `Pencil` / workflow actions on several HRMIS tables | Consistent `DataTable` toolbar + `Eye` (View 360) + `Pencil` (Edit) + contextual action menu on every HRMIS register |
+| **Official Print vs App UI** | Distinct clean A4 printable layout (`Salary Slip`, `Job Card`, `ID Card`, `Exit Docs`) with QR | Mixes print feel inside standard modal | App UI stays modern deep-blue ERP; **`GovRecordViewModal`** renders crisp `গণপ্রজাতন্ত্রী বাংলাদেশ সরকার` A4 official prints |
+
+### 5.3 Concrete Reconciliation Rule Going Forward
+1. **Keep `PakizaGov360`'s shared token system & shared components** (`DataTable`, `PageHeader`, `FormSelect`, `StatCard`, `ViewModal`, `GovRecordViewModal`, `useConfirm()`) — **zero duplicate CSS or parallel UI libraries**.
+2. **Apply `criptonhris`'s layout ergonomics** — dedicated full-page forms & Profile 360, pill tabs with icons, collapsible accordions, completion % meters, rich semantic KPI cards, clean deep-blue visual hierarchy, and realistic fully-populated mock data.
+3. **Strict Color Discipline:**
+   - **Officer ERP (`/hrmis/*`):** Deep Blue (`--primary`) + White Card + subtle semantic tints (`success`/`warning`/`info`/`violet`/`rose`).
+   - **ESS Portal (`/ess/*`) & Official A4 Print (`GovRecordViewModal`):** Bangladesh Government Emerald/Monochrome Official identity.
