@@ -57,6 +57,9 @@ import { ProcAssetsPage } from "@/modules/procurement-asset/pages/ProcAssetsPage
 import { ProcFleetPage } from "@/modules/procurement-asset/pages/ProcFleetPage";
 import { ProcDisposalPage } from "@/modules/procurement-asset/pages/ProcDisposalPage";
 import { ProcVendorsPage } from "@/modules/procurement-asset/pages/ProcVendorsPage";
+import { ProcReportsPage } from "@/modules/procurement-asset/pages/ProcReportsPage";
+import { ProcSettingsPage } from "@/modules/procurement-asset/pages/ProcSettingsPage";
+import { VendorPortalPage } from "@/modules/procurement-asset/pages/VendorPortalPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -222,6 +225,17 @@ export function App() {
     [activeModuleId],
   );
   const activeRoute = flattened.find((item) => item.to === cleanPath);
+
+  if (cleanPath.startsWith("/vendor")) {
+    return (
+      <VendorPortalPage
+        currentPath={cleanPath}
+        onNavigate={(to) => {
+          handleNavigate(to);
+        }}
+      />
+    );
+  }
 
   if (cleanPath.startsWith("/portal/land")) {
     return (
@@ -633,6 +647,10 @@ export function App() {
                 <ProcDisposalPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : cleanPath.startsWith("/procurement/vendors") ? (
                 <ProcVendorsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/reports") ? (
+                <ProcReportsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/settings") ? (
+                <ProcSettingsPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
