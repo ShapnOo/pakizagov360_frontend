@@ -52,6 +52,14 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
   const [mushakBill, setMushakBill] = useState<VendorBill | null>(null);
   const [viewingVar, setViewingVar] = useState<ContractVariation | null>(null);
 
+  // Form #12: New Variation / Measurement / Time Extension modal
+  const [varOpen, setVarOpen] = useState(false);
+  const [varCntId, setVarCntId] = useState(db.contracts[0]?.id || "");
+  const [varType, setVarType] = useState<ContractVariation["entryType"]>("VARIATION");
+  const [varDesc, setVarDesc] = useState("");
+  const [varDelta, setVarDelta] = useState("0");
+  const [varExtDate, setVarExtDate] = useState("");
+
   // View & Edit Contract modals
   const [viewingCnt, setViewingCnt] = useState<Contract | null>(null);
   const [editingCnt, setEditingCnt] = useState<Contract | null>(null);
@@ -188,10 +196,12 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
         ]}
         primaryAction={
           canWrite && sub === "bills"
-            ? { label: "+ Process Bill (3-Way Match)", icon: ReceiptText, onClick: () => setBillOpen(true) }
-            : canWrite && sub === "active"
-              ? { label: "+ Register Contract (Form #11)", icon: Plus, onClick: () => setCntOpen(true) }
-              : undefined
+            ? { label: "Process Bill (3-Way Match)", icon: ReceiptText, onClick: () => setBillOpen(true) }
+            : canWrite && sub === "variations"
+              ? { label: "Log Variation (Form #12)", icon: Plus, onClick: () => setVarOpen(true) }
+              : canWrite && sub === "active"
+                ? { label: "Register Contract (Form #11)", icon: Plus, onClick: () => setCntOpen(true) }
+                : undefined
         }
       />
 
@@ -401,6 +411,57 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
             </div>
           </div>
         )}
+      </ViewModal>
+
+      {/* Form #12: New Variation / Time Extension / Measurement Modal */}
+      <ViewModal open={varOpen} onOpenChange={(o) => !o && setVarOpen(false)} title="Progress, Measurement & Variation (Form #12)">
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect label="Contract *" value={varCntId} onChange={(e) => setVarCntId(e.target.value)} options={db.contracts.map((c) => ({ value: c.id, label: `${c.contractNo} — ${c.title}` }))} />
+            <FormSelect label="Entry Type *" value={varType} onChange={(e) => setVarType(e.target.value as ContractVariation["entryType"])} options={[{ value: "VARIATION", label: "Variation Order" }, { value: "TIME_EXTENSION", label: "Time Extension" }, { value: "MEASUREMENT", label: "Work Measurement" }]} />
+            <FormInput label="Value Delta (BDT)" type="number" value={varDelta} onChange={(e) => setVarDelta(e.target.value)} />
+            <FormInput label="Extended Completion Date" type="date" value={varExtDate} onChange={(e) => setVarExtDate(e.target.value)} />
+          </div>
+          <FormInput label="Justification & Proof *" value={varDesc} onChange={(e) => setVarDesc(e.target.value)} placeholder="Explain variation scope, site measurement, or delay justification..." />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setVarOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!varDesc.trim()) { toast.error("Justification description is required."); return; }
+                const entry: ContractVariation = {
+                  id: `var-${Date.now()}`,
+                  contractId: varCntId,
+                  entryType: varType,
+                  description: varDesc.trim(),
+                  valueDeltaBdt: Number(varDelta) || 0,
+                  extendedDate: varExtDate || undefined,
+                  status: "PENDING",
+                  createdAt: new Date().toISOString().slice(0, 10),
+                };
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    { ...curr, variations: [entry, ...curr.variations] },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "CONTRACT_VARIATION_LOGGED",
+                      category: "GENERAL",
+                      entityRef: db.contracts.find((c) => c.id === varCntId)?.contractNo || varCntId,
+                      summary: `Logged ${varType}: ${entry.description}.`,
+                    },
+                  ),
+                );
+                toast.success(`${varType} entry saved.`);
+                setVarOpen(false);
+                setVarDesc("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Entry
+            </button>
+          </div>
+        </div>
       </ViewModal>
 
       {/* View Variation / Time Extension Modal */}
