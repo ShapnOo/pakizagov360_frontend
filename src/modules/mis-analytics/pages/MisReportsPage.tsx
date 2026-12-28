@@ -20,6 +20,7 @@ import {
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -47,6 +48,7 @@ interface MisReportsPageProps {
 
 export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -334,8 +336,10 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
                 {canWrite && (
                   <button
                     type="button"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
+                      const ok = await confirm({ title: `${s.active ? "Pause" : "Resume"} scheduled report?`, confirmLabel: s.active ? "Yes, Pause" : "Yes, Resume" });
+                      if (!ok) return;
                       updateMisDb((curr) =>
                         appendMisAuditLog(
                           { ...curr, scheduledReports: curr.scheduledReports.map((x) => (x.id === s.id ? { ...x, active: !x.active } : x)) },
@@ -474,8 +478,10 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
             <button type="button" onClick={() => setMarkSubTarget(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (!markSubTarget || !markSubMemo.trim()) { toast.error("Memo reference number is required."); return; }
+                const ok = await confirm({ title: `Mark "${markSubTarget.submissionTitle}" as submitted?`, confirmLabel: "Yes, Confirm Submitted" });
+                if (!ok) return;
                 updateMisDb((curr) =>
                   appendMisAuditLog(
                     { ...curr, submissions: curr.submissions.map((x) => (x.id === markSubTarget.id ? { ...x, status: "SUBMITTED", memoRefNo: markSubMemo.trim(), submittedDate: new Date().toISOString().slice(0, 10) } : x)) },
