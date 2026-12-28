@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import admin1Raw from "@/modules/land-property/data/maps/bd-admin1.geojson?raw";
 import {
   createBdProjector,
@@ -216,6 +217,33 @@ export function MisGisPage({ currentPath, onNavigate }: MisGisPageProps) {
               <DataTable columns={cols} data={regions} exportFilename={`mis-gis-${level.toLowerCase()}`} onRowClick={(r) => setSelectedId(r.id)} />
             </div>
           </div>
+        </div>
+      ) : sub === "coverage" ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3">
+            <div className="text-sm font-extrabold text-foreground">
+              Field Office Reporting Coverage (%) — 8 Divisions
+            </div>
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={db.gisRegions
+                    .filter((r) => r.level === "DIVISION")
+                    .map((r) => ({
+                      name: r.nameEn,
+                      pct: r.totalOffices > 0 ? Math.round((r.reportedOffices / r.totalOffices) * 100) : 0,
+                    }))}
+                >
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="pct" name="Coverage %" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <DataTable columns={cols} data={db.gisRegions} exportFilename="mis-gis-coverage" />
         </div>
       ) : (
         <DataTable columns={cols} data={regions} exportFilename={`mis-gis-${sub}`} />
