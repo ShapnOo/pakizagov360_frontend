@@ -38,6 +38,7 @@ import { LandProfilePage } from "@/modules/land-property/pages/LandProfilePage";
 import { LandDocumentsPage, type LandDocMode } from "@/modules/land-property/pages/LandDocumentsPage";
 import { LandMutationPage, type LandMutationMode } from "@/modules/land-property/pages/LandMutationPage";
 import { LandCorrespondencePage, type LandCorrMode } from "@/modules/land-property/pages/LandCorrespondencePage";
+import { LandLeasePage, type LandLeaseMode } from "@/modules/land-property/pages/LandLeasePage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -468,6 +469,14 @@ export function App() {
     "/land-property/correspondence/register": "REGISTER",
   };
   const activeLandCorr = landCorrMap[cleanPath];
+  const landLeaseMap: Record<string, LandLeaseMode> = {
+    "/land-property/lease-allotment/applications": "APPLICATIONS",
+    "/land-property/lease-allotment/active": "ACTIVE",
+    "/land-property/lease-allotment/allotments": "ALLOTMENTS",
+    "/land-property/lease-allotment/rent-dues": "RENT_DUES",
+    "/land-property/lease-allotment/expiry-renewal": "EXPIRY_RENEWAL",
+  };
+  const activeLandLease = landLeaseMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -730,6 +739,8 @@ export function App() {
           <LandMutationPage mode={activeLandMutation} onNavigate={handleNavigate} />
         ) : activeLandCorr ? (
           <LandCorrespondencePage mode={activeLandCorr} onNavigate={handleNavigate} />
+        ) : activeLandLease ? (
+          <LandLeasePage mode={activeLandLease} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
