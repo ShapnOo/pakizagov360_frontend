@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table/
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -22,6 +23,7 @@ interface MisPerformancePageProps {
 
 export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -177,8 +179,10 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
                   <>
                     <button
                       type="button"
-                      onClick={(ev) => {
+                      onClick={async (ev) => {
                         ev.stopPropagation();
+                        const ok = await confirm({ title: `Verify ${e.quarter} evidence?`, confirmLabel: "Yes, Verify" });
+                        if (!ok) return;
                         updateMisDb((curr) =>
                           appendMisAuditLog(
                             { ...curr, evidences: curr.evidences.map((x) => (x.id === e.id ? { ...x, status: "VERIFIED" } : x)) },
@@ -193,8 +197,10 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
                     </button>
                     <button
                       type="button"
-                      onClick={(ev) => {
+                      onClick={async (ev) => {
                         ev.stopPropagation();
+                        const ok = await confirm({ title: `Return ${e.quarter} evidence for revision?`, confirmLabel: "Yes, Return", variant: "destructive" });
+                        if (!ok) return;
                         updateMisDb((curr) =>
                           appendMisAuditLog(
                             { ...curr, evidences: curr.evidences.map((x) => (x.id === e.id ? { ...x, status: "RETURNED" } : x)) },
@@ -338,7 +344,9 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
             <button type="button" onClick={() => setEvOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const ok = await confirm({ title: `Submit ${evQuarter} evidence?`, confirmLabel: "Yes, Submit" });
+                if (!ok) return;
                 const entry: QuarterlyEvidence = {
                   id: `ev-${Date.now()}`,
                   planItemId: evPlanId,
