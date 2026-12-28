@@ -3,6 +3,7 @@ import { Eye, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { SensitivityBadge, type SensitivityLevel } from "@/components/shared/feedback/SensitivityBadge";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -40,6 +41,7 @@ const META: Record<IntakeSection, { en: string; bn: string }> = {
 export function GrievanceIntakePage({ section }: { section: IntakeSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [subject, setSubject] = useState("");
@@ -80,11 +82,19 @@ export function GrievanceIntakePage({ section }: { section: IntakeSection }) {
     return [];
   }, [db.complaints, section]);
 
-  const handleSubmit = (saveAsDraft = false) => {
+  const handleSubmit = async (saveAsDraft = false) => {
     if (!subject.trim() || !description.trim()) {
       toast.error("Subject and description are required.");
       return;
     }
+    const ok = await confirm({
+      title: saveAsDraft ? "Save this complaint as draft?" : "Submit this complaint officially?",
+      description: saveAsDraft
+        ? "You can review and submit it later from Draft Entries."
+        : "A tracking number (and 6-digit PIN if anonymous) will be generated and SLA clock started.",
+      confirmLabel: saveAsDraft ? "Yes, Save Draft" : "Yes, Submit",
+    });
+    if (!ok) return;
     const accused = GRIEVANCE_OFFICERS.find((o) => o.id === accusedOfficerId);
     const res = createComplaint({
       subject,
@@ -184,7 +194,13 @@ export function GrievanceIntakePage({ section }: { section: IntakeSection }) {
           {section === "drafts" && (
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `Submit draft ${r.trackingNo}?`,
+                  description: "This moves the complaint into the active intake queue.",
+                  confirmLabel: "Yes, Submit",
+                });
+                if (!ok) return;
                 updateComplaintStatus(r.id, "SUBMITTED", "Submitted from draft queue.");
                 toast.success(`${r.trackingNo} submitted.`);
               }}
