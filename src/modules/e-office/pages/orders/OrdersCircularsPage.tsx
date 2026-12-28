@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -35,6 +36,7 @@ interface OrdersCircularsPageProps {
 
 export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
@@ -46,7 +48,7 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
   const [newSignatoryId, setNewSignatoryId] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
 
-  const handleCreateOrder = () => {
+  const handleCreateOrder = async () => {
     if (activeRole === "AUD") {
       toast.error(isBn ? "Viewer / Auditor রোল নতুন আদেশ তৈরি করতে পারবেন না।" : "Read-only role: Auditors cannot create orders or circulars.");
       return;
@@ -59,6 +61,11 @@ export function OrdersCircularsPage({ potroType, onNavigate }: OrdersCircularsPa
       );
       return;
     }
+    const ok = await confirm({
+      title: isBn ? "নতুন আদেশ/প্রজ্ঞাপন তৈরি করতে নিশ্চিত?" : "Create this official order / circular?",
+      confirmLabel: isBn ? "হ্যাঁ, তৈরি করুন" : "Yes, Create",
+    });
+    if (!ok) return;
     const linkedNothi = db.nothis.find((n) => n.id === newNothiId);
     const created: PotroItem = {
       id: `ord-${Date.now()}`,
