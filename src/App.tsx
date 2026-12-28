@@ -821,6 +821,16 @@ export function App() {
           <LandReportsPage mode={activeLandReport} onNavigate={handleNavigate} />
         ) : activeLandSettings ? (
           <LandSettingsPage mode={activeLandSettings} onNavigate={handleNavigate} />
+        ) : activeLandAcq ? (
+          <LandAcquisitionPage mode={activeLandAcq} onNavigate={handleNavigate} />
+        ) : activeLandTax ? (
+          <LandTaxPage mode={activeLandTax} onNavigate={handleNavigate} />
+        ) : activeLandSurvey ? (
+          <LandSurveyPage mode={activeLandSurvey} onNavigate={handleNavigate} />
+        ) : activeLandReport ? (
+          <LandReportsPage mode={activeLandReport} onNavigate={handleNavigate} />
+        ) : activeLandSettings ? (
+          <LandSettingsPage mode={activeLandSettings} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
