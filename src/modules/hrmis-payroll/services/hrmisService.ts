@@ -6,12 +6,14 @@ import { getHrmisDb, updateHrmisDb } from "../data/mockHrmisDb";
 import type {
   AcrRecord,
   AssetDeclarationRecord,
+  AttendanceRecord,
   CandidateRecord,
   DepartmentalProceeding,
   EmployeeRecord,
   GpfAdvanceRequest,
   HrmisAuditEntry,
   HrmisDbState,
+  HrmisHoliday,
   InstitutionProfile,
   LeaveApplication,
   LeaveType,
@@ -594,6 +596,58 @@ export function saveProxyDelegation(p: Omit<ProxyDelegation, "id">): ServiceResu
     proxyDelegations: [{ ...p, id: uid("px") }, ...curr.proxyDelegations],
   }));
   return { ok: true };
+}
+
+export function saveManualAttendance(input: Omit<AttendanceRecord, "id">): ServiceResult {
+  const rec: AttendanceRecord = { ...input, id: uid("att") };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    attendance: [rec, ...curr.attendance],
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "MANUAL_ATTENDANCE_LOGGED",
+      entityRef: rec.employeeId,
+      category: "LEAVE",
+      details: `${rec.employeeName} — ${rec.date} (${rec.status}, ${rec.checkIn ?? "—"}–${rec.checkOut ?? "—"})`,
+    }),
+  }));
+  return { ok: true };
+}
+
+export function saveHrmisHoliday(input: Omit<HrmisHoliday, "id">): ServiceResult {
+  const rec: HrmisHoliday = { ...input, id: uid("hol") };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    holidays: [...curr.holidays, rec].sort((a, b) => a.date.localeCompare(b.date)),
+  }));
+  return { ok: true };
+}
+
+export function runMonthlyEarnedLeaveAccrual(fullDaysToAdd = 3, halfDaysToAdd = 2): ServiceResult<number> {
+  const db = getHrmisDb();
+  const activeCount = db.employees.filter((e) => e.status === "ACTIVE").length;
+  updateHrmisDb((curr) => ({
+    ...curr,
+    employees: curr.employees.map((e) =>
+      e.status === "ACTIVE"
+        ? {
+            ...e,
+            earnedLeaveFullDays: e.earnedLeaveFullDays + fullDaysToAdd,
+            earnedLeaveHalfDays: e.earnedLeaveHalfDays + halfDaysToAdd,
+          }
+        : e,
+    ),
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "EL_ACCRUAL_BATCH",
+      entityRef: `EL-${today().slice(0, 7)}`,
+      category: "LEAVE",
+      details: `Credited +${fullDaysToAdd}d Full EL (1/11) & +${halfDaysToAdd}d Half EL (1/12) to ${activeCount} active officers.`,
+    }),
+  }));
+  return { ok: true, data: activeCount };
 }
 
 // ---------------------------------------------------------------------------
