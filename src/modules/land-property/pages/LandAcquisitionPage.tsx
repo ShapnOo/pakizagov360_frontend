@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, FolderSync, Plus } from "lucide-react";
+import { AlertTriangle, Eye, FolderSync, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -53,6 +53,7 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
   const [structVal, setStructVal] = useState("0");
   const [cropVal, setCropVal] = useState("0");
   const [sevVal, setSevVal] = useState("0");
+  const [viewingAcq, setViewingAcq] = useState<AcquisitionCase | null>(null);
 
   // Form #13 & #16: Handover / Takeover / Disposal modal
   const [handoverOpen, setHandoverOpen] = useState(false);
@@ -115,6 +116,19 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
     { key: "stage", label: "Stage", accessor: (a) => a.stage, render: (a) => <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">{a.stage.replace(/_/g, " ")}</span> },
     { key: "award", label: "Total Award (Sec 9)", accessor: (a) => a.totalAwardBdt, render: (a) => <span className="font-bold tabular-nums text-xs">৳{a.totalAwardBdt.toLocaleString()}</span> },
     { key: "sec28", label: "Sec 28 Deadline", accessor: (a) => a.sec28ArbitratorDeadline || "—", render: (a) => <span className="text-xs tabular-nums text-muted-foreground">{a.sec28ArbitratorDeadline || "—"}</span> },
+    {
+      key: "actions",
+      label: "Action",
+      render: (a) => (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setViewingAcq(a); }}
+          className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Eye className="size-3" /> View
+        </button>
+      ),
+    },
   ];
 
   const handleSave = () => {
@@ -323,6 +337,30 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
             <div><span className="text-muted-foreground block text-[10px]">Sec 28 Deadline (+45d)</span><strong className="tabular-nums">{liveCalc.sec28ArbitratorDeadline}</strong></div>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Acquisition Case Breakdown Modal */}
+      <ViewModal open={Boolean(viewingAcq)} onOpenChange={(o) => !o && setViewingAcq(null)} title={viewingAcq ? `${viewingAcq.caseNo} — Acquisition Case (Sec 9 Breakdown)` : "Acquisition Case"} size="md">
+        {viewingAcq && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Case No</span><strong className="font-mono text-primary">{viewingAcq.caseNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Stage</span><strong>{viewingAcq.stage.replace(/_/g, " ")}</strong></div>
+              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Project Name</span><strong>{viewingAcq.projectName}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Mouza / Area</span><strong>{viewingAcq.mouza} • {viewingAcq.areaDecimal} dec</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">DC Office</span><strong>{viewingAcq.dcOffice}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Khatian / Dag</span><strong className="font-mono">{viewingAcq.khatianDagSummary}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Entity Rate</span><strong>{viewingAcq.acquiringEntityType === "GOVT_200_PREMIUM" ? "Govt (+200%)" : "Private (+300%)"}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Base Market Value</span><strong className="tabular-nums">৳{viewingAcq.baseMarketValueBdt.toLocaleString()}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Premium Amount</span><strong className="tabular-nums">৳{viewingAcq.premiumBdt.toLocaleString()}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Total Award (Sec 9)</span><strong className="tabular-nums text-primary">৳{viewingAcq.totalAwardBdt.toLocaleString()}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Sec 28 Deadline</span><strong className="tabular-nums">{viewingAcq.sec28ArbitratorDeadline || "—"}</strong></div>
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setViewingAcq(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
