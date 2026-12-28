@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import {
   DataTable,
   type DataTableColumn,
@@ -40,6 +41,7 @@ interface CommunicationPageProps {
 
 export function CommunicationPage({ mode }: CommunicationPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canEdit =
@@ -68,12 +70,14 @@ export function CommunicationPage({ mode }: CommunicationPageProps) {
   const [faqAEn, setFaqAEn] = useState("");
   const [faqCat, setFaqCat] = useState("General");
 
-  const handleSendNotification = () => {
+  const handleSendNotification = async () => {
     if (!canEdit) return;
     if (!notifRecipient.trim() || notifMsg.trim().length < 5) {
       toast.error("Recipient and message (min 5 chars) are required.");
       return;
     }
+    const ok = await confirm({ title: `Send ${notifChannel} notification to ${notifRecipient.trim()}?`, confirmLabel: "Yes, Send" });
+    if (!ok) return;
     const entry: SmsEmailLog = {
       id: `cl-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -103,12 +107,14 @@ export function CommunicationPage({ mode }: CommunicationPageProps) {
     setNotifTrackingNo("");
   };
 
-  const handleAddNotice = () => {
+  const handleAddNotice = async () => {
     if (!canEdit) return;
     if (!noticeTitleEn.trim() || !noticeBodyEn.trim()) {
       toast.error("Notice title and body are required.");
       return;
     }
+    const ok = await confirm({ title: `Publish notice "${noticeTitleEn.trim()}"?`, confirmLabel: "Yes, Publish" });
+    if (!ok) return;
     const item: NoticeItem = {
       id: `ntc-${Date.now()}`,
       titleEn: noticeTitleEn.trim(),
