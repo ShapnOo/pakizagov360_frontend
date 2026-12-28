@@ -5,6 +5,7 @@ import { LandAreaInput } from "@/components/shared/area-input/LandAreaInput";
 import { CsvImportModal } from "@/components/shared/csv-import/CsvImportModal";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -44,6 +45,7 @@ interface LandRegisterPageProps {
 
 export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -241,7 +243,7 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
     },
   ];
 
-  const handleSaveLand = () => {
+  const handleSaveLand = async () => {
     const mz = db.mouzas.find((m) => m.id === mouzaId) || db.mouzas[0];
     const parsedShare = Number(share);
     if (!landName.trim() || !khatianNo.trim() || !dagNo.trim() || areaDecimal <= 0) {
@@ -252,6 +254,8 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
       setLandErr("Share must be between 0.01 and 1.0000.");
       return;
     }
+    const ok = await confirm({ title: `Save land plot "${landName.trim()}"?`, confirmLabel: "Yes, Save Plot" });
+    if (!ok) return;
     setLandErr("");
     const res = createLandRecord({
       name: landName,
@@ -293,7 +297,9 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
     setCurrentUse("");
   };
 
-  const handleSaveBuilding = () => {
+  const handleSaveBuilding = async () => {
+    const ok = await confirm({ title: `Save building record "${bldName.trim()}"?`, confirmLabel: "Yes, Save Building" });
+    if (!ok) return;
     const land = db.lands.find((l) => l.id === bldLandId);
     const res = createBuildingRecord(
       {
