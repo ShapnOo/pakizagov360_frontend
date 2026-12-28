@@ -30,6 +30,7 @@ import type { PotroType } from "@/modules/e-office/types/eOfficeTypes";
 import { PublicDakTrackPage } from "@/modules/e-office/pages/PublicDakTrackPage";
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
+import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -73,6 +74,7 @@ export function App() {
   const { activeRole, language } = useAppStore();
   const { badgeCounts } = useEOfficeDb();
   const { badgeCounts: cspBadgeCounts } = useCspDb();
+  const { badgeCounts: landBadgeCounts } = useLandDb();
   const profile = DEMO_ROLE_PROFILES[activeRole];
 
   const [stage, setStage] = useState<AuthStage>(() => {
@@ -456,9 +458,11 @@ export function App() {
       badgeCounts={
         isCitizenModule
           ? cspBadgeCounts
-          : isLandModule || isGrievanceModule || isHrmisModule || isMisModule || isProcurementModule
-            ? {}
-            : badgeCounts
+          : isLandModule
+            ? landBadgeCounts
+            : isGrievanceModule || isHrmisModule || isMisModule || isProcurementModule
+              ? {}
+              : badgeCounts
       }
       currentPath={cleanPath}
       onNavigate={handleNavigate}
