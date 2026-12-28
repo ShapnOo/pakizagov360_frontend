@@ -49,6 +49,8 @@ import { LandPortalPage } from "@/modules/land-property/pages/LandPortalPage";
 import { ProcurementDashboardPage } from "@/modules/procurement-asset/pages/ProcurementDashboardPage";
 import { ProcMyDeskPage } from "@/modules/procurement-asset/pages/ProcMyDeskPage";
 import { ProcPlanningPage } from "@/modules/procurement-asset/pages/ProcPlanningPage";
+import { PackageProfilePage } from "@/modules/procurement-asset/pages/PackageProfilePage";
+import { ProcTenderingPage } from "@/modules/procurement-asset/pages/ProcTenderingPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -606,6 +608,13 @@ export function App() {
                 <ProcMyDeskPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : cleanPath.startsWith("/procurement/planning") ? (
                 <ProcPlanningPage currentPath={cleanPath} onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/tendering/packages/") ? (
+                <PackageProfilePage
+                  packageId={cleanPath.replace("/procurement/tendering/packages/", "")}
+                  onNavigate={handleNavigate}
+                />
+              ) : cleanPath.startsWith("/procurement/tendering") ? (
+                <ProcTenderingPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
