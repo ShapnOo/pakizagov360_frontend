@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -38,6 +39,7 @@ const META: Record<TriageSection, { en: string; bn: string }> = {
 export function GrievanceTriagePage({ section }: { section: TriageSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [profileItem, setProfileItem] = useState<ComplaintRecord | null>(null);
@@ -70,8 +72,14 @@ export function GrievanceTriagePage({ section }: { section: TriageSection }) {
     return checkCoiConflict(assignTarget, selectedOfficerId);
   }, [assignTarget, selectedOfficerId]);
 
-  const handleConfirmAssign = () => {
+  const handleConfirmAssign = async () => {
     if (!assignTarget || !selectedOfficerId) return;
+    const ok = await confirm({
+      title: `Assign officer to ${assignTarget.trackingNo}?`,
+      description: "Assignment will be logged to the case timeline and immutable audit trail.",
+      confirmLabel: "Yes, Assign",
+    });
+    if (!ok) return;
     const res = assignComplaint(assignTarget.id, selectedOfficerId);
     if (res.ok) {
       toast.success(`Assigned ${assignTarget.trackingNo}`);
@@ -82,11 +90,17 @@ export function GrievanceTriagePage({ section }: { section: TriageSection }) {
     }
   };
 
-  const handleConfirmTransfer = () => {
+  const handleConfirmTransfer = async () => {
     if (!transferTarget || !transferReason.trim()) {
       toast.error("Transfer reason is required.");
       return;
     }
+    const ok = await confirm({
+      title: `Transfer ${transferTarget.trackingNo} to ${targetOfficeId}?`,
+      description: "Jurisdiction of this complaint will shift to the selected office.",
+      confirmLabel: "Yes, Transfer",
+    });
+    if (!ok) return;
     const res = transferComplaint(transferTarget.id, targetOfficeId, transferReason);
     if (res.ok) {
       toast.success(`Transferred ${transferTarget.trackingNo} to ${targetOfficeId}`);
@@ -95,12 +109,17 @@ export function GrievanceTriagePage({ section }: { section: TriageSection }) {
     }
   };
 
-  const handleCreateOpinion = () => {
+  const handleCreateOpinion = async () => {
     const c = db.complaints.find((x) => x.id === opComplaintId);
     if (!c || !opQuestion.trim()) {
       toast.error("Select complaint and enter question.");
       return;
     }
+    const ok = await confirm({
+      title: `Send opinion request for ${c.trackingNo}?`,
+      confirmLabel: "Yes, Send",
+    });
+    if (!ok) return;
     addOpinionRequest({
       complaintId: c.id,
       trackingNo: c.trackingNo,
@@ -214,7 +233,12 @@ export function GrievanceTriagePage({ section }: { section: TriageSection }) {
         r.status === "PENDING" ? (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const ok = await confirm({
+                title: `Record opinion response for ${r.trackingNo}?`,
+                confirmLabel: "Yes, Save Response",
+              });
+              if (!ok) return;
               respondOpinionRequest(r.id, "Reviewed and verified against official records.");
               toast.success("Opinion recorded.");
             }}
@@ -370,7 +394,14 @@ export function GrievanceTriagePage({ section }: { section: TriageSection }) {
         onClose={() => setMergePair(null)}
         primary={mergePair?.primary ?? null}
         duplicate={mergePair?.duplicate ?? null}
-        onConfirmMerge={(p, d) => {
+        onConfirmMerge={async (p, d) => {
+          const ok = await confirm({
+            title: "Confirm merging these duplicate complaints?",
+            description: "The duplicate record will be marked MERGED_DUPLICATE and linked under the primary case.",
+            confirmLabel: "Yes, Merge",
+            variant: "destructive",
+          });
+          if (!ok) return;
           const res = mergeDuplicateComplaints(p, d);
           if (res.ok) toast.success("Duplicate merged successfully.");
           else toast.error(res.error ?? "Merge failed");
