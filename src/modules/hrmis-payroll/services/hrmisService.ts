@@ -563,6 +563,28 @@ export function savePromotionProposal(p: Omit<PromotionProposal, "id">): Service
   return { ok: true };
 }
 
+export function applyAnnualIncrementBatch(incrementPct = 5): ServiceResult<number> {
+  const db = getHrmisDb();
+  const eligible = db.employees.filter((e) => e.status === "ACTIVE" && e.grade > 1);
+  updateHrmisDb((curr) => ({
+    ...curr,
+    employees: curr.employees.map((e) => {
+      if (e.status !== "ACTIVE" || e.grade <= 1) return e;
+      const nextBasic = Math.round(e.basicPay * (1 + incrementPct / 100) / 10) * 10;
+      return { ...e, basicPay: nextBasic, step: e.step + 1, updatedAt: nowIso() };
+    }),
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "ANNUAL_INCREMENT_APPLIED",
+      entityRef: `INC-${new Date().getFullYear()}-07`,
+      category: "PAYROLL",
+      details: `Applied ${incrementPct}% annual increment to ${eligible.length} active employees.`,
+    }),
+  }));
+  return { ok: true, data: eligible.length };
+}
+
 export function saveProxyDelegation(p: Omit<ProxyDelegation, "id">): ServiceResult {
   if (p.principalOfficerName === p.delegateOfficerName) {
     return { ok: false, error: "Delegate officer cannot be the same as principal officer." };
