@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { Download, FileText, Plus, Printer, Save } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  FileText,
+  GraduationCap,
+  HeartHandshake,
+  MapPin,
+  Plus,
+  Printer,
+  Save,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
@@ -44,6 +56,17 @@ const SERVICE_BOOK_TYPES: Array<{ value: ServiceBookEntry["entryType"]; label: s
   { value: "PRL", label: "PRL / Retirement" },
 ];
 
+function KvRow({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b border-border/50 py-1.5 last:border-b-0">
+      <dt className="shrink-0 text-[11px] font-medium text-muted-foreground">{label}</dt>
+      <dd className={`text-right text-[11.5px] font-semibold text-foreground ${mono ? "font-mono" : ""}`}>
+        {value || "—"}
+      </dd>
+    </div>
+  );
+}
+
 export function EmployeeProfile360Modal({
   employee,
   open,
@@ -72,8 +95,11 @@ export function EmployeeProfile360Modal({
 
   if (!employee) return null;
   const live = db.employees.find((e) => e.id === employee.id) ?? employee;
+  const office = db.offices.find((o) => o.id === live.currentOfficeId);
   const canSeeSensitive = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN" || activeRole === "LEGAL" || activeRole === "SO";
   const gpfProj = computeGpfSlabProfit(live.gpfBalance, db.institution.gpfProfitSlabs);
+  const retireYearsLeft = Math.max(0, Number(live.retirementDate.slice(0, 4)) - new Date().getFullYear());
+  const serviceYears = Math.max(0, new Date().getFullYear() - Number(live.joiningDate.slice(0, 4)));
 
   const handleAddServiceBook = async () => {
     if (!sbMemo.trim() || !sbDesc.trim()) {
@@ -130,9 +156,13 @@ export function EmployeeProfile360Modal({
       employeeCode: live.employeeCode,
       nameEn: live.fullNameEn,
       nameBn: live.fullNameBn,
+      fatherName: live.fatherNameEn,
+      motherName: live.motherNameEn,
+      bloodGroup: live.bloodGroup,
       grade: live.grade,
       cadreType: live.cadreType,
       batch: live.batchLabel,
+      homeDistrict: live.homeDistrict,
       officeId: live.currentOfficeId,
       joiningDate: live.joiningDate,
       retirementDate: live.retirementDate,
@@ -154,8 +184,8 @@ export function EmployeeProfile360Modal({
         open={open}
         onOpenChange={(o) => !o && onClose()}
         title={`${language === "bn" ? live.fullNameBn : live.fullNameEn} — ${live.employeeCode}`}
-        subtitle={`${live.designationEn} • ${live.currentOfficeId} • GEMS: ${live.gemsId ?? "—"}`}
-        size="xl"
+        subtitle={`${live.designationEn} • ${office?.nameEn ?? live.currentOfficeId} • GEMS: ${live.gemsId ?? "—"}`}
+        size="2xl"
         fixedHeight
         badge={<GradeBadge grade={live.grade} cadreType={live.cadreType} showClass compact />}
         footer={
@@ -165,29 +195,72 @@ export function EmployeeProfile360Modal({
               <LpcLockBadge status={live.lpcStatus} />
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={handleExportGems} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold cursor-pointer">
+              <button type="button" onClick={handleExportGems} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold hover:bg-muted cursor-pointer">
                 <Download className="size-3.5" /> GEMS JSON
               </button>
-              <button type="button" onClick={() => setGemsPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold cursor-pointer">
+              <button type="button" onClick={() => setGemsPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold hover:bg-muted cursor-pointer">
                 <FileText className="size-3.5" /> GEMS A4
               </button>
-              <button type="button" onClick={() => setPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white cursor-pointer">
+              <button type="button" onClick={() => setPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer">
                 <Printer className="size-3.5" /> Service Book A4
               </button>
-              <button type="button" onClick={onClose} className="h-9 rounded-lg border border-border px-3.5 text-xs font-bold cursor-pointer">Close</button>
+              <button type="button" onClick={onClose} className="h-9 rounded-lg border border-border px-3.5 text-xs font-bold hover:bg-muted cursor-pointer">Close</button>
             </div>
           </div>
         }
       >
         <div className="flex h-full flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5 border-b border-border pb-2.5">
+          {/* Executive Hero Profile Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-gradient-to-r from-[#043b2a] via-[#06523a] to-[#0b3a4a] p-4 text-white">
+            <div className="flex items-center gap-3.5 min-w-[240px]">
+              {live.photoUrl ? (
+                <img src={live.photoUrl} alt={live.fullNameEn} className="size-14 rounded-xl object-cover ring-2 ring-white/30" />
+              ) : (
+                <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-white/15 text-lg font-extrabold tracking-tight ring-2 ring-white/25">
+                  {live.fullNameEn.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                </div>
+              )}
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-extrabold leading-tight">{live.fullNameEn}</h3>
+                  <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-bold">{live.gemsId}</span>
+                </div>
+                <p className="text-xs text-emerald-100/90">{live.fullNameBn} • {live.designationEn}</p>
+                <p className="mt-0.5 text-[11px] text-emerald-200/80">
+                  {office?.nameEn ?? live.currentOfficeId} {live.batchLabel ? `• ${live.batchLabel}` : ""} • Joined {live.joiningDate}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-lg bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <p className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-200">Basic Pay</p>
+                <p className="font-mono text-sm font-extrabold">৳{live.basicPay.toLocaleString("en-IN")}</p>
+              </div>
+              <div className="rounded-lg bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <p className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-200">GPF Corpus</p>
+                <p className="font-mono text-sm font-extrabold">৳{(live.gpfBalance / 100000).toFixed(2)}L</p>
+              </div>
+              <div className="rounded-lg bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <p className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-200">Service</p>
+                <p className="font-mono text-sm font-extrabold">{serviceYears} yrs</p>
+              </div>
+              <div className="rounded-lg bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <p className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-200">Retires In</p>
+                <p className="font-mono text-sm font-extrabold">{retireYearsLeft} yrs</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Tab Bar */}
+          <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`h-8 rounded-lg px-2.5 text-[11px] font-bold cursor-pointer ${
-                  tab === t.id ? "bg-primary text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted"
+                className={`h-8 rounded-lg px-3 text-[11px] font-bold cursor-pointer transition-colors ${
+                  tab === t.id ? "bg-primary text-primary-foreground shadow-xs" : "bg-muted/60 text-muted-foreground hover:bg-muted"
                 }`}
               >
                 {t.label}
@@ -195,89 +268,117 @@ export function EmployeeProfile360Modal({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto pr-1 space-y-3 text-xs">
+          <div className="flex-1 overflow-y-auto pr-1 space-y-3">
             {tab === "overview" && (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-1.5">
-                    <div className="flex items-center gap-3 pb-2 border-b border-border/60">
-                      {live.photoUrl ? (
-                        <img src={live.photoUrl} alt={live.fullNameEn} className="size-14 rounded-xl object-cover border border-border" />
-                      ) : (
-                        <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-base font-extrabold text-primary">
-                          {live.fullNameEn.split(" ").map((w) => w[0]).slice(0, 2).join("")}
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-xs font-extrabold">{live.fullNameEn}</p>
-                        <p className="text-[11px] text-muted-foreground">{live.fullNameBn}</p>
-                        <p className="font-mono text-[10px] text-primary">{live.gemsId ?? live.employeeCode}</p>
-                      </div>
-                    </div>
-                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground pt-1">Identity & Personal</h4>
-                    <div><span className="text-muted-foreground">NID: </span><MaskedPiiField value={live.nid} maskText="[MASKED NID]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "nid")} /></div>
-                    <div><span className="text-muted-foreground">Mobile: </span><MaskedPiiField value={live.mobile} maskText="[MASKED MOBILE]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "mobile")} /></div>
-                    <div><span className="text-muted-foreground">Bank A/C: </span><MaskedPiiField value={live.bankAccount.accountNo} maskText="[MASKED BANK A/C]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "bankAccount")} /></div>
-                    <p><span className="text-muted-foreground">Blood / Gender / Religion:</span> <strong>{live.bloodGroup ?? "—"}</strong> • {live.gender} • {live.religion}</p>
-                    <p><span className="text-muted-foreground">TIN / Birth Reg:</span> <span className="font-mono">{live.tin ?? "—"} / {live.birthRegNo ?? "—"}</span></p>
-                    <p><span className="text-muted-foreground">Passport:</span> <span className="font-mono">{live.passportNo ?? "—"}</span> {live.passportExpiry ? `(Exp: ${live.passportExpiry})` : ""}</p>
-                    <p><span className="text-muted-foreground">Quota:</span> <strong>{live.recruitmentQuota ?? "MERIT"}</strong></p>
-                    <p><span className="text-muted-foreground">DOB → Retire:</span> <strong>{live.dob}</strong> → <strong className="text-primary">{live.retirementDate}</strong> {live.isFreedomFighter ? "(FF 60)" : ""}</p>
+                {/* Structured 2-column Official Dossier Grid */}
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  {/* Personal & Identity */}
+                  <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
+                    <h4 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                      <User className="size-3.5" /> Personal & Statutory Identity
+                    </h4>
+                    <dl>
+                      <KvRow label="NID Number" value={<MaskedPiiField value={live.nid} maskText="[MASKED NID]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "nid")} />} />
+                      <KvRow label="Mobile Number" value={<MaskedPiiField value={live.mobile} maskText="[MASKED MOBILE]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "mobile")} />} />
+                      <KvRow label="Bank A/C (EFT)" value={<MaskedPiiField value={live.bankAccount.accountNo} maskText="[MASKED BANK A/C]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "bankAccount")} />} />
+                      <KvRow label="Official Email" value={live.email} />
+                      <KvRow label="Blood Group / Gender" value={`${live.bloodGroup ?? "—"} • ${live.gender} • ${live.religion}`} />
+                      <KvRow label="Date of Birth → Retire" value={`${live.dob} → ${live.retirementDate}${live.isFreedomFighter ? " (FF 60)" : ""}`} mono />
+                      <KvRow label="TIN / Birth Reg. No" value={`${live.tin ?? "—"} / ${live.birthRegNo ?? "—"}`} mono />
+                      <KvRow label="Passport / Expiry" value={live.passportNo ? `${live.passportNo} (Exp: ${live.passportExpiry ?? "—"})` : "—"} mono />
+                      <KvRow label="Recruitment Quota" value={live.recruitmentQuota ?? "MERIT"} />
+                    </dl>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-1.5">
-                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Parents, Spouse & Address</h4>
-                    <p><span className="text-muted-foreground">Father:</span> <strong>{live.fatherNameEn ?? "—"}</strong> {live.fatherNameBn ? `(${live.fatherNameBn})` : ""}</p>
-                    <p><span className="text-muted-foreground">Mother:</span> <strong>{live.motherNameEn ?? "—"}</strong> {live.motherNameBn ? `(${live.motherNameBn})` : ""}</p>
-                    <p><span className="text-muted-foreground">Marital / Spouse:</span> <strong>{live.maritalStatus ?? "—"}</strong> {live.spouseNameEn ? `• ${live.spouseNameEn}` : ""}</p>
-                    {live.spouseOccupation && <p><span className="text-muted-foreground">Spouse Occupation:</span> {live.spouseOccupation}</p>}
-                    <p><span className="text-muted-foreground">Home District:</span> <strong>{live.homeDistrict ?? "—"}</strong> {live.homeUpazila ? `(${live.homeUpazila})` : ""}</p>
-                    <p><span className="text-muted-foreground">Present:</span> {live.presentAddress} {live.presentDistrict ? `• ${live.presentDistrict}` : ""}</p>
-                    <p><span className="text-muted-foreground">Permanent:</span> {live.permanentAddress} {live.permanentDistrict ? `• ${live.permanentDistrict}` : ""}</p>
-                    <p><span className="text-muted-foreground">Emergency Contact:</span> <strong>{live.emergencyContactName ?? "—"}</strong> {live.emergencyContactPhone ? `(${live.emergencyContactPhone})` : ""}</p>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
-                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Nominees (Must Sum 100%)</h4>
-                    {live.nominees.map((n) => (
-                      <div key={n.id} className="flex justify-between rounded-lg bg-card px-3 py-1.5 border border-border/60">
-                        <span className="font-bold">{n.name} ({n.relation})</span>
-                        <span className="font-mono font-extrabold text-emerald-700">{n.sharePct}%</span>
-                      </div>
-                    ))}
-                    <p className="text-[10.5px] font-bold text-emerald-700">Total Share: {live.nominees.reduce((s, n) => s + n.sharePct, 0)}% ✓</p>
-                    {live.childrenDetails && live.childrenDetails.length > 0 && (
-                      <div className="pt-2 border-t border-border/60 space-y-1">
-                        <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Children ({live.childrenDetails.length})</h4>
-                        {live.childrenDetails.map((c) => (
-                          <p key={c.id} className="text-[11px]">{c.name} • {c.dob} ({c.gender}){c.isDisabled ? " • Disabled" : ""}</p>
-                        ))}
-                      </div>
-                    )}
-                    <p className="pt-1 border-t border-border/60"><span className="text-muted-foreground">FTC / Dept Exam:</span> <strong>{live.ftcCompleted ? `FTC ✓ (${live.ftcBatch ?? "Done"})` : "Pending"}</strong> • {live.deptExamPassed ? "Exam ✓" : "Pending"}</p>
+                  {/* Parents, Spouse, Address & Emergency */}
+                  <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
+                    <h4 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                      <MapPin className="size-3.5" /> Parents, Spouse, Address & Emergency
+                    </h4>
+                    <dl>
+                      <KvRow label="Father's Name" value={`${live.fatherNameEn ?? "—"}${live.fatherNameBn ? ` (${live.fatherNameBn})` : ""}`} />
+                      <KvRow label="Mother's Name" value={`${live.motherNameEn ?? "—"}${live.motherNameBn ? ` (${live.motherNameBn})` : ""}`} />
+                      <KvRow label="Marital Status / Spouse" value={`${live.maritalStatus ?? "—"}${live.spouseNameEn ? ` • ${live.spouseNameEn}` : ""}`} />
+                      <KvRow label="Spouse Occupation" value={live.spouseOccupation} />
+                      <KvRow label="Home District / Upazila" value={`${live.homeDistrict ?? "—"}${live.homeUpazila ? `, ${live.homeUpazila}` : ""}`} />
+                      <KvRow label="Present Address" value={`${live.presentAddress}${live.presentDistrict ? `, ${live.presentDistrict}` : ""}${live.presentPostCode ? `-${live.presentPostCode}` : ""}`} />
+                      <KvRow label="Permanent Address" value={`${live.permanentAddress}${live.permanentDistrict ? `, ${live.permanentDistrict}` : ""}${live.permanentPostCode ? `-${live.permanentPostCode}` : ""}`} />
+                      <KvRow label="Emergency Contact" value={live.emergencyContactName ? `${live.emergencyContactName} (${live.emergencyContactRelation ?? "Family"}) • ${live.emergencyContactPhone ?? ""}` : "—"} />
+                      <KvRow label="FTC / Dept Exam" value={<span className="text-emerald-700">{live.ftcCompleted ? `FTC ✓ (${live.ftcBatch ?? "Done"})` : "FTC Pending"} • {live.deptExamPassed ? "Exam ✓" : "Exam Pending"}</span>} />
+                    </dl>
                   </div>
                 </div>
 
-                {live.education.length > 0 && (
-                  <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
-                    <h4 className="text-[10.5px] font-extrabold uppercase text-muted-foreground">Academic Qualifications</h4>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {live.education.map((ed) => (
-                        <div key={ed.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5">
-                          <p className="font-bold">{ed.examTitle} ({ed.passingYear})</p>
-                          <p className="text-muted-foreground">{ed.institution} • {ed.subject}</p>
-                          <p className="font-mono text-[11px] font-bold text-primary">Result: {ed.resultGpa}</p>
+                {/* Bottom Row: Nominees + Children + Academic Qualifications */}
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                        <HeartHandshake className="size-3.5" /> Nominees & Children
+                      </h4>
+                      <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        {live.nominees.reduce((s, n) => s + n.sharePct, 0)}% Total ✓
+                      </span>
+                    </div>
+                    {live.nominees.map((n) => (
+                      <div key={n.id} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs">
+                        <div>
+                          <p className="font-bold">{n.name}</p>
+                          <p className="text-[10.5px] text-muted-foreground">{n.relation}{n.nid ? ` • NID: ${n.nid}` : ""}</p>
                         </div>
-                      ))}
+                        <span className="font-mono text-xs font-extrabold text-emerald-700">{n.sharePct}%</span>
+                      </div>
+                    ))}
+                    {live.childrenDetails && live.childrenDetails.length > 0 && (
+                      <div className="pt-2 border-t border-border/60 space-y-1">
+                        <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Children ({live.childrenDetails.length})</p>
+                        {live.childrenDetails.map((c) => (
+                          <div key={c.id} className="flex justify-between text-[11px]">
+                            <span className="font-semibold">{c.name} ({c.gender})</span>
+                            <span className="font-mono text-muted-foreground">{c.dob}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-2 rounded-xl border border-border bg-card p-4 shadow-2xs space-y-2.5">
+                    <h4 className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                      <GraduationCap className="size-3.5" /> Academic Qualifications ({live.education.length})
+                    </h4>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border text-left text-[10.5px] uppercase text-muted-foreground">
+                            <th className="py-1.5 pr-3 font-bold">Degree / Exam</th>
+                            <th className="py-1.5 pr-3 font-bold">Institution / Board</th>
+                            <th className="py-1.5 pr-3 font-bold">Subject / Group</th>
+                            <th className="py-1.5 pr-3 font-bold text-center">Year</th>
+                            <th className="py-1.5 font-bold text-right">Result</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {live.education.map((ed) => (
+                            <tr key={ed.id} className="border-b border-border/50 last:border-b-0">
+                              <td className="py-2 pr-3 font-bold">{ed.examTitle}</td>
+                              <td className="py-2 pr-3">{ed.institution}</td>
+                              <td className="py-2 pr-3 text-muted-foreground">{ed.subject}</td>
+                              <td className="py-2 pr-3 text-center font-mono">{ed.passingYear}</td>
+                              <td className="py-2 text-right font-mono font-bold text-primary">{ed.resultGpa}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             )}
 
             {tab === "service-book" && (
-              <div className="space-y-3">
-                <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2.5">
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2.5">
                   <h4 className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-muted-foreground">
                     <Plus className="size-3.5 text-primary" /> Record Service Book Entry (Form #3)
                   </h4>
@@ -306,7 +407,7 @@ export function EmployeeProfile360Modal({
                 </div>
 
                 {db.serviceBook.filter((s) => s.employeeId === live.id).map((s) => (
-                  <div key={s.id} className="rounded-xl border border-border bg-card p-3">
+                  <div key={s.id} className="rounded-xl border border-border bg-card p-3.5">
                     <div className="flex justify-between">
                       <span className="font-bold text-primary">{s.entryType} • {s.memoNo}</span>
                       <span className="font-mono text-[11px] text-muted-foreground">{s.entryDate}</span>
@@ -322,7 +423,7 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "leave" && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-[10.5px] font-bold uppercase text-emerald-800">Full Avg Pay EL (1/11)</p>
                   <p className="mt-1 text-2xl font-extrabold text-emerald-950">{live.earnedLeaveFullDays}d</p>
@@ -333,16 +434,19 @@ export function EmployeeProfile360Modal({
                 </div>
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                   <p className="text-[10.5px] font-bold uppercase text-amber-800">Casual Leave Used</p>
-                  <p className="mt-1 text-2xl font-extrabold text-amber-950">{live.casualLeaveUsedThisYear} / 20d</p>
+                  <p className="mt-1 text-2xl font-extrabold text-amber-950">{live.casualLeaveUsedThisYear} / {live.isChtPosted ? 15 : 20}d</p>
                 </div>
               </div>
             )}
 
             {tab === "acr" && (
-              <div className="space-y-2">
+              <div className="space-y-2 text-xs">
                 {db.acrRecords.filter((a) => a.employeeId === live.id).map((a) => (
                   <div key={a.id} className="rounded-xl border border-border bg-card p-3 flex justify-between">
-                    <div><p className="font-bold">ACR {a.assessmentYear} — {a.overallGrade} ({a.scoreNumeric}/100)</p><p className="text-muted-foreground">RO: {a.reportingOfficerName} • CS: {a.countersigningOfficerName}</p></div>
+                    <div>
+                      <p className="font-bold">ACR {a.assessmentYear} — {a.overallGrade} ({a.scoreNumeric}/100)</p>
+                      <p className="text-muted-foreground">RO: {a.reportingOfficerName} • CS: {a.countersigningOfficerName}</p>
+                    </div>
                     <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 h-fit">{a.status}</span>
                   </div>
                 ))}
@@ -355,12 +459,22 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "payroll" && (
-              <div className="space-y-3">
-                <div className="rounded-xl border border-border bg-card p-4 space-y-2">
-                  <p><span className="text-muted-foreground">Basic Pay:</span> <strong className="font-mono">৳{live.basicPay.toLocaleString("en-IN")}</strong> (Grade {live.grade}, Step {live.step})</p>
-                  <p><span className="text-muted-foreground">House Rent Tier:</span> <strong>{live.houseRentTier}</strong></p>
-                  <p><span className="text-muted-foreground">Bank:</span> {live.bankAccount.bankName} — {live.bankAccount.branchName} (Routing: {live.bankAccount.routingNo})</p>
-                  <p><span className="text-muted-foreground">PSR Tax Return (Sec 264):</span> <strong className={live.psrSubmitted ? "text-emerald-700" : "text-rose-700"}>{live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"} • FY ${live.psrFiscalYear ?? "2025-26"})` : "Pending"}</strong></p>
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <dl>
+                    <KvRow label="Basic Pay (NPS 2015)" value={`৳${live.basicPay.toLocaleString("en-IN")} (Grade ${live.grade}, Step ${live.step})`} mono />
+                    <KvRow label="House Rent Tier" value={live.houseRentTier} />
+                    <KvRow label="Bank & Branch" value={`${live.bankAccount.bankName} — ${live.bankAccount.branchName}`} />
+                    <KvRow label="Routing No" value={live.bankAccount.routingNo} mono />
+                    <KvRow
+                      label="PSR Tax Return (Sec 264)"
+                      value={
+                        <span className={live.psrSubmitted ? "text-emerald-700" : "text-rose-700"}>
+                          {live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"} • FY ${live.psrFiscalYear ?? "2025-26"})` : "Pending"}
+                        </span>
+                      }
+                    />
+                  </dl>
                 </div>
                 {!live.psrSubmitted && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
@@ -382,7 +496,7 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "gpf" && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-1">
                   <p className="text-[10.5px] font-bold uppercase text-indigo-800">GPF Account & Balance</p>
                   <p className="font-mono text-2xl font-extrabold text-indigo-950">৳{live.gpfBalance.toLocaleString("en-IN")}</p>
@@ -397,11 +511,13 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "disciplinary" && (
-              <div className="space-y-2">
+              <div className="space-y-2 text-xs">
                 {!canSeeSensitive ? (
                   <p className="text-muted-foreground italic">Disciplinary history is restricted to HR, Legal, and Approving roles.</p>
                 ) : db.proceedings.filter((p) => p.employeeId === live.id).length === 0 ? (
-                  <p className="text-emerald-700 font-bold">Clean record — no active or past proceedings.</p>
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">
+                    <ShieldCheck className="size-4" /> Clean service record — no active or past departmental proceedings.
+                  </div>
                 ) : (
                   db.proceedings.filter((p) => p.employeeId === live.id).map((p) => (
                     <div key={p.id} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
@@ -414,13 +530,30 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "audit" && (
-              <div className="space-y-2">
-                {db.auditLogs.filter((a) => a.entityRef === live.employeeCode).map((a) => (
-                  <div key={a.id} className="rounded-xl border border-border bg-card p-3">
-                    <p className="font-bold">{a.action} — <span className="font-mono text-[10px] text-muted-foreground">{a.timestamp.slice(0, 16).replace("T", " ")}</span></p>
-                    <p className="text-muted-foreground">{a.details}</p>
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 text-xs">
+                <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-primary">Service Dossier Documents</h4>
+                  {(live.documentRefs ?? []).map((d) => (
+                    <div key={d.id} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+                      <div>
+                        <p className="font-bold">{d.title}</p>
+                        <p className="font-mono text-[10.5px] text-muted-foreground">{d.refNo || "—"} • {d.uploadedAt || "—"}</p>
+                      </div>
+                      <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold ${d.verified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+                        {d.verified && <CheckCircle2 className="size-3" />} {d.verified ? "Verified" : "Pending"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-primary">Audit Trail & PII Access Log</h4>
+                  {db.auditLogs.filter((a) => a.entityRef === live.employeeCode).map((a) => (
+                    <div key={a.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5">
+                      <p className="font-bold">{a.action} — <span className="font-mono text-[10px] text-muted-foreground">{a.timestamp.slice(0, 16).replace("T", " ")}</span></p>
+                      <p className="text-muted-foreground">{a.details}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -442,10 +575,10 @@ export function EmployeeProfile360Modal({
               fields: [
                 { label: "Name (EN)", value: live.fullNameEn },
                 { label: "Name (BN)", value: live.fullNameBn },
+                { label: "Father / Mother", value: `${live.fatherNameEn ?? "—"} / ${live.motherNameEn ?? "—"}` },
                 { label: "Employee ID / GEMS", value: `${live.employeeCode} / ${live.gemsId ?? "—"}`, mono: true },
                 { label: "Grade & Cadre", value: `Grade ${live.grade} (${live.cadreType})` },
-                { label: "Joining Date", value: live.joiningDate, mono: true },
-                { label: "Retirement Date", value: live.retirementDate, mono: true },
+                { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
                 { label: "FTC / Dept Exam", value: `${live.ftcCompleted ? "FTC Completed" : "FTC Pending"} • ${live.deptExamPassed ? "Exam Passed" : "Exam Pending"}` },
                 { label: "Nominees", value: live.nominees.map((n) => `${n.name} (${n.sharePct}%)`).join(", ") || "—" },
               ],
@@ -473,23 +606,23 @@ export function EmployeeProfile360Modal({
           date={new Date().toISOString().slice(0, 10)}
           wingName="Personal Data Sheet (PDS) • Ministry of Public Infrastructure & Estates"
           sections={[
-              {
-                title: "Core Identification & Family",
-                fields: [
-                  { label: "GEMS ID", value: live.gemsId ?? "—", mono: true },
-                  { label: "Employee Code", value: live.employeeCode, mono: true },
-                  { label: "Full Name (EN / BN)", value: `${live.fullNameEn} / ${live.fullNameBn}` },
-                  { label: "Father / Mother", value: `${live.fatherNameEn ?? "—"} / ${live.motherNameEn ?? "—"}` },
-                  { label: "Blood Group / Quota", value: `${live.bloodGroup ?? "—"} / ${live.recruitmentQuota ?? "MERIT"}` },
-                  { label: "Home District / Upazila", value: `${live.homeDistrict ?? "—"} ${live.homeUpazila ? `(${live.homeUpazila})` : ""}` },
-                  { label: "Designation", value: `${live.designationEn} (${live.designationBn})` },
-                  { label: "Grade / Cadre / Batch", value: `Grade ${live.grade} • ${live.cadreType} ${live.batchLabel ? `• ${live.batchLabel}` : ""}` },
-                  { label: "Current Office", value: live.currentOfficeId, mono: true },
-                  { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
-                  { label: "Emergency Contact", value: `${live.emergencyContactName ?? "—"} ${live.emergencyContactPhone ? `(${live.emergencyContactPhone})` : ""}` },
-                  { label: "PSR Status (Sec 264)", value: live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"})` : "Pending" },
-                ],
-              },
+            {
+              title: "Core Identification & Family",
+              fields: [
+                { label: "GEMS ID", value: live.gemsId ?? "—", mono: true },
+                { label: "Employee Code", value: live.employeeCode, mono: true },
+                { label: "Full Name (EN / BN)", value: `${live.fullNameEn} / ${live.fullNameBn}` },
+                { label: "Father / Mother", value: `${live.fatherNameEn ?? "—"} / ${live.motherNameEn ?? "—"}` },
+                { label: "Blood Group / Quota", value: `${live.bloodGroup ?? "—"} / ${live.recruitmentQuota ?? "MERIT"}` },
+                { label: "Home District / Upazila", value: `${live.homeDistrict ?? "—"} ${live.homeUpazila ? `(${live.homeUpazila})` : ""}` },
+                { label: "Designation", value: `${live.designationEn} (${live.designationBn})` },
+                { label: "Grade / Cadre / Batch", value: `Grade ${live.grade} • ${live.cadreType} ${live.batchLabel ? `• ${live.batchLabel}` : ""}` },
+                { label: "Current Office", value: live.currentOfficeId, mono: true },
+                { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
+                { label: "Emergency Contact", value: `${live.emergencyContactName ?? "—"} ${live.emergencyContactPhone ? `(${live.emergencyContactPhone})` : ""}` },
+                { label: "PSR Status (Sec 264)", value: live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"})` : "Pending" },
+              ],
+            },
           ]}
         />
       )}
