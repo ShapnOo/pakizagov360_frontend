@@ -5,6 +5,7 @@ import { DataTable } from "@/components/shared/data-table/DataTable";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { NBR_VDS_SCHEDULE } from "../constants/procConstants";
 import { useProcDb } from "../hooks/useProcDb";
@@ -17,6 +18,7 @@ interface ProcSettingsPageProps {
 
 export function ProcSettingsPage({ currentPath, onNavigate }: ProcSettingsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
@@ -30,7 +32,9 @@ export function ProcSettingsPage({ currentPath, onNavigate }: ProcSettingsPagePr
   const [ltmGoods, setLtmGoods] = useState(String(db.settings.ltmGoodsMaxBdt));
   const [ltmWorks, setLtmWorks] = useState(String(db.settings.ltmWorksMaxBdt));
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const ok = await confirm({ title: "Save PPR 2025 & Fleet settings?", confirmLabel: "Yes, Save Settings" });
+    if (!ok) return;
     updateProcDb((curr) =>
       appendProcAuditLog(
         {
@@ -119,7 +123,12 @@ export function ProcSettingsPage({ currentPath, onNavigate }: ProcSettingsPagePr
             <div className="flex justify-between pt-3 border-t border-border">
               <button
                 type="button"
-                onClick={() => { resetProcDb(); toast.success("Procurement demo dataset reset."); }}
+                onClick={async () => {
+                  const ok = await confirm({ title: "Reset ALL Procurement & Asset demo data?", description: "This erases local demo changes.", confirmLabel: "Yes, Reset Data", variant: "destructive" });
+                  if (!ok) return;
+                  resetProcDb();
+                  toast.success("Procurement demo dataset reset.");
+                }}
                 className="h-9 px-3 rounded-lg border border-destructive/30 text-destructive text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="size-3.5" /> Reset Demo Data
