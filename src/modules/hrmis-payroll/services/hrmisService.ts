@@ -25,6 +25,7 @@ import type {
   ProxyDelegation,
   RecruitmentCircular,
   SanctionedPost,
+  ServiceBookEntry,
 } from "../types";
 import {
   calendarDaysInclusive,
@@ -127,6 +128,69 @@ export function saveEmployeePds(emp: EmployeeRecord, isNew = false): ServiceResu
     }),
   }));
   return { ok: true, data: next };
+}
+
+export function addServiceBookEntry(
+  input: Omit<ServiceBookEntry, "id">,
+  employeeCode: string,
+): ServiceResult<ServiceBookEntry> {
+  if (!input.memoNo.trim() || !input.descriptionEn.trim()) {
+    return { ok: false, error: "Memo No and description are required." };
+  }
+  const entry: ServiceBookEntry = {
+    ...input,
+    id: uid("sb"),
+    memoNo: input.memoNo.trim(),
+    descriptionEn: input.descriptionEn.trim(),
+    verifiedBy: input.verifiedBy.trim() || HRMIS_MAIN_USER.name,
+  };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    serviceBook: [entry, ...curr.serviceBook],
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "SERVICE_BOOK_ENTRY",
+      entityRef: employeeCode,
+      category: "PDS",
+      details: `${entry.entryType} • ${entry.memoNo}: ${entry.descriptionEn}`,
+    }),
+  }));
+  return { ok: true, data: entry };
+}
+
+export function updateEmployeePsr(
+  employeeId: string,
+  psrSubmitted: boolean,
+  psrFiscalYear: string,
+  psrAckNo: string,
+): ServiceResult {
+  const db = getHrmisDb();
+  const emp = db.employees.find((e) => e.id === employeeId);
+  if (!emp) return { ok: false, error: "Employee not found." };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    employees: curr.employees.map((e) =>
+      e.id === employeeId
+        ? {
+            ...e,
+            psrSubmitted,
+            psrFiscalYear: psrFiscalYear.trim() || "2025-26",
+            psrAckNo: psrAckNo.trim() || undefined,
+            updatedAt: nowIso(),
+          }
+        : e,
+    ),
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "PSR_STATUS_UPDATED",
+      entityRef: emp.employeeCode,
+      category: "PDS",
+      details: `PSR FY ${psrFiscalYear} → ${psrSubmitted ? `Submitted (${psrAckNo || "No Ack"})` : "Pending"}`,
+    }),
+  }));
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
