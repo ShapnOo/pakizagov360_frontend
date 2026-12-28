@@ -3,6 +3,7 @@ import { ArchiveRestore, Eye, FileUp, FolderLock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -39,6 +40,7 @@ interface LandDocumentsPageProps {
 
 export function LandDocumentsPage({ mode, onNavigate }: LandDocumentsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -191,7 +193,9 @@ export function LandDocumentsPage({ mode, onNavigate }: LandDocumentsPageProps) 
     },
   ];
 
-  const handleUpload = () => {
+  const handleUpload = async () => {
+    const ok = await confirm({ title: `Upload document "${docNo}" to vault?`, confirmLabel: "Yes, Upload" });
+    if (!ok) return;
     const res = uploadLandDocument(
       {
         entityType: "LAND",
