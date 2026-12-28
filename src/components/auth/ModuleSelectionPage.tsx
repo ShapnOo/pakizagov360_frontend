@@ -108,6 +108,7 @@ const ERP_MODULES: ModuleCardItem[] = [
     code: "M-07",
     nameEn: "HRMIS & Payroll",
     nameBn: "এইচআরএমআইএস ও পে-রোল",
+    badgeEn: "100%",
     descEn: "Service book, posting history, leave & salary bills.",
     descBn: "সার্ভিস বুক, পদায়ন, ছুটি ও বেতন-ভাতা।",
     tags: ["HR", "Payroll"],
