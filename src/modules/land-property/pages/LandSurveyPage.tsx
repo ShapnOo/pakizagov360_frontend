@@ -70,6 +70,7 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
   const [srvMeasured, setSrvMeasured] = useState("100");
   const [srvPillars, setSrvPillars] = useState("4");
   const [srvRemarks, setSrvRemarks] = useState("");
+  const [viewingSurvey, setViewingSurvey] = useState<SurveyDemarcation | null>(null);
   const srvTargetLand = db.lands.find((l) => l.id === srvLandId);
   const srvVariance = Number(((Number(srvMeasured) || 0) - (srvTargetLand?.totalAreaDecimal || 0)).toFixed(2));
 
@@ -98,26 +99,36 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
     { key: "pillars", label: "Pillars", accessor: (s) => s.pillarsInstalled, render: (s) => <span className="tabular-nums text-xs">{s.pillarsInstalled}</span> },
     {
       key: "status",
-      label: "Status",
+      label: "Status / Actions",
       accessor: (s) => (s.reconciled ? "RECONCILED" : "MISMATCH"),
-      render: (s) =>
-        s.reconciled ? (
-          <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Reconciled</span>
-        ) : canWrite ? (
+      render: (s) => (
+        <div className="inline-flex items-center gap-1.5">
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              reconcileSurveyMismatch(s.id, profile.nameEn, activeRole);
-              toast.success(`Reconciled variance for ${s.workOrderNo}.`);
-            }}
-            className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            onClick={(e) => { e.stopPropagation(); setViewingSurvey(s); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
           >
-            <CheckCircle2 className="size-3" /> Reconcile
+            <Eye className="size-3" /> View
           </button>
-        ) : (
-          <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">Open</span>
-        ),
+          {s.reconciled ? (
+            <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Reconciled</span>
+          ) : canWrite ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                reconcileSurveyMismatch(s.id, profile.nameEn, activeRole);
+                toast.success(`Reconciled variance for ${s.workOrderNo}.`);
+              }}
+              className="h-7 px-2 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <CheckCircle2 className="size-3" /> Reconcile
+            </button>
+          ) : (
+            <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">Open</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -412,6 +423,32 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
           </div>
           <FormInput label="Remarks" value={srvRemarks} onChange={(e) => setSrvRemarks(e.target.value)} placeholder="Boundary observation or pillar condition..." />
         </div>
+      </ViewModal>
+
+      {/* View Survey Report Modal */}
+      <ViewModal open={Boolean(viewingSurvey)} onOpenChange={(o) => !o && setViewingSurvey(null)} title={viewingSurvey ? `${viewingSurvey.workOrderNo} — Survey & Demarcation Report` : "Survey Report"} size="md">
+        {viewingSurvey && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Work Order</span><strong className="font-mono text-primary">{viewingSurvey.workOrderNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Date</span><span className="tabular-nums font-semibold">{viewingSurvey.inspectionDate}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Plot</span><strong>{db.lands.find((l) => l.id === viewingSurvey.landId)?.propertyNo || viewingSurvey.landId}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Map Sheet</span><strong>{viewingSurvey.mapSheetNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Record Area</span><strong className="tabular-nums">{viewingSurvey.recordAreaDecimal} dec</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Measured Area</span><strong className="tabular-nums">{viewingSurvey.measuredAreaDecimal} dec</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Variance</span><strong className={`tabular-nums ${Math.abs(viewingSurvey.varianceDecimal) > 0.01 ? "text-destructive" : "text-success"}`}>{viewingSurvey.varianceDecimal > 0 ? `+${viewingSurvey.varianceDecimal}` : viewingSurvey.varianceDecimal} dec</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Pillars Installed</span><strong className="tabular-nums">{viewingSurvey.pillarsInstalled}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Surveyor</span><strong>{viewingSurvey.surveyorName}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Reconciled</span><strong>{viewingSurvey.reconciled ? "Yes" : "Pending"}</strong></div>
+              {viewingSurvey.remarks && (
+                <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Remarks</span><p className="text-foreground">{viewingSurvey.remarks}</p></div>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setViewingSurvey(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
