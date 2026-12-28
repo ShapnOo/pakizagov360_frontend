@@ -197,16 +197,46 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
       ) : sub === "audit" ? (
         <DataTable columns={audCols} data={db.auditLogs} exportFilename="mis-audit-trail" />
       ) : sub === "data-submission-import" ? (
-        <DataTable
-          columns={[
-            { key: "name", label: "Division / District", accessor: (r) => r.nameEn, render: (r) => <div><div className="font-bold text-xs">{r.nameEn}</div><div className="text-[10px] text-muted-foreground font-mono">BBS {r.bbsGeoCode}</div></div> },
-            { key: "off", label: "Offices Reported", accessor: (r) => r.reportedOffices, render: (r) => <span className="tabular-nums font-bold text-xs">{r.reportedOffices} / {r.totalOffices}</span> },
-            { key: "n", label: "Records (n)", accessor: (r) => r.denominator, render: (r) => <span className="tabular-nums text-xs">{r.denominator.toLocaleString("en-IN")}</span> },
-            { key: "fresh", label: "Submission Health", accessor: (r) => r.freshness, render: (r) => <DataFreshnessPill state={r.freshness} language={language} /> },
-          ]}
-          data={db.gisRegions}
-          exportFilename="mis-data-submissions"
-        />
+        <div className="space-y-3">
+          {canWrite && (
+            <div className="rounded-xl bg-card border border-border/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-muted-foreground">Upload external CSV batch summary (iBAS++ / e-GP / GEMS / Field Excel) — logged to immutable audit trail.</span>
+              <label className="h-8 px-3 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                <Plus className="size-3.5" /> Import CSV Batch
+                <input
+                  type="file"
+                  accept=".csv,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    updateMisDb((curr) =>
+                      appendMisAuditLog(curr, {
+                        actorName: profile.nameEn,
+                        actorRole: activeRole,
+                        action: "CSV_BATCH_IMPORTED",
+                        category: "GOVERNANCE",
+                        entityRef: f.name,
+                        summary: `Imported batch file ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB).`,
+                      }),
+                    );
+                    toast.success(`Imported ${f.name} and logged to audit trail.`);
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          <DataTable
+            columns={[
+              { key: "name", label: "Division / District", accessor: (r) => r.nameEn, render: (r) => <div><div className="font-bold text-xs">{r.nameEn}</div><div className="text-[10px] text-muted-foreground font-mono">BBS {r.bbsGeoCode}</div></div> },
+              { key: "off", label: "Offices Reported", accessor: (r) => r.reportedOffices, render: (r) => <span className="tabular-nums font-bold text-xs">{r.reportedOffices} / {r.totalOffices}</span> },
+              { key: "n", label: "Records (n)", accessor: (r) => r.denominator, render: (r) => <span className="tabular-nums text-xs">{r.denominator.toLocaleString("en-IN")}</span> },
+              { key: "fresh", label: "Submission Health", accessor: (r) => r.freshness, render: (r) => <DataFreshnessPill state={r.freshness} language={language} /> },
+            ]}
+            data={db.gisRegions}
+            exportFilename="mis-data-submissions"
+          />
+        </div>
       ) : sub === "period-close-restatement" ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-2xl bg-card border border-border/80 p-5 space-y-2 shadow-xs">
