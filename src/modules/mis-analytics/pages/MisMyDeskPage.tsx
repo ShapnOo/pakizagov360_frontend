@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -22,6 +23,7 @@ interface MisMyDeskPageProps {
 
 export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -85,8 +87,10 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
           {canWrite && a.status !== "CLOSED" && (
             <button
               type="button"
-              onClick={(e) => {
+              onClick={async (e) => {
                 e.stopPropagation();
+                const ok = await confirm({ title: `Close follow-up action ${a.actionNo}?`, confirmLabel: "Yes, Close" });
+                if (!ok) return;
                 updateMisDb((curr) =>
                   appendMisAuditLog(
                     { ...curr, actions: curr.actions.map((x) => (x.id === a.id ? { ...x, status: "CLOSED" } : x)) },
@@ -146,8 +150,10 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
             <button type="button" onClick={() => setAckTarget(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (!ackTarget || ackAction.trim().length < 10) { toast.error("Root cause and action taken (min 10 chars) are required."); return; }
+                const ok = await confirm({ title: `Acknowledge alert ${ackTarget.targetRef}?`, confirmLabel: "Yes, Acknowledge" });
+                if (!ok) return;
                 updateMisDb((curr) =>
                   appendMisAuditLog(
                     {
