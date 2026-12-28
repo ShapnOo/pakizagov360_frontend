@@ -3,6 +3,7 @@ import { CheckCircle2, ClipboardCheck, Eye, FileSignature } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -38,6 +39,7 @@ interface LandMutationPageProps {
 
 export function LandMutationPage({ mode, onNavigate }: LandMutationPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -161,8 +163,10 @@ export function LandMutationPage({ mode, onNavigate }: LandMutationPageProps) {
     },
   ];
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     setFormErr("");
+    const ok = await confirm({ title: "Submit mutation proposal?", description: "This creates a new Khatian mutation proposal and starts SLA tracking.", confirmLabel: "Yes, Submit Proposal" });
+    if (!ok) return;
     const res = createMutationProposal({
       landId,
       reason,
