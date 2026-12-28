@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Megaphone,
   Package,
+  Pencil,
   Plus,
   Printer,
   ShieldCheck,
@@ -179,6 +180,23 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
   const [justification, setJustification] = useState("");
   const [declared, setDeclared] = useState(false);
   const [viewingReq, setViewingReq] = useState<PurchaseRequisition | null>(null);
+
+  // Edit DRAFT / SUBMITTED Requisition modal
+  const [editingReq, setEditingReq] = useState<PurchaseRequisition | null>(null);
+  const [eReqUnit, setEReqUnit] = useState(MINISTRY_UNITS[0]);
+  const [eReqNeededBy, setEReqNeededBy] = useState("");
+  const [eReqSummary, setEReqSummary] = useState("");
+  const [eReqAmount, setEReqAmount] = useState("0");
+  const [eReqStatus, setEReqStatus] = useState<PurchaseRequisition["status"]>("DRAFT");
+
+  const openEditReq = (r: PurchaseRequisition) => {
+    setEditingReq(r);
+    setEReqUnit(r.requestingUnit);
+    setEReqNeededBy(r.neededByDate);
+    setEReqSummary(r.itemSummary);
+    setEReqAmount(String(r.estimatedAmountBdt));
+    setEReqStatus(r.status);
+  };
 
   // Multi-line Product Picker (used by PURCHASE, STORE_ISSUE, ASSET_EQUIPMENT, FRAMEWORK_CALL_OFF)
   const usesLines =
@@ -399,18 +417,32 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
     },
     {
       key: "view",
-      label: "View",
+      label: "Actions",
       render: (r) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setViewingReq(r);
-          }}
-          className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
-        >
-          <Eye className="size-3" /> View
-        </button>
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewingReq(r);
+            }}
+            className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
+          {activeRole !== "AUD" && (r.status === "DRAFT" || r.status === "SUBMITTED") && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEditReq(r);
+              }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
+        </div>
       ),
     },
   ];
@@ -1078,6 +1110,19 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
           viewingReq ? (
             <div className="flex flex-wrap items-center justify-between gap-2 w-full print:hidden">
               <div className="flex items-center gap-2">
+                {activeRole !== "AUD" && (viewingReq.status === "DRAFT" || viewingReq.status === "SUBMITTED") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = viewingReq;
+                      setViewingReq(null);
+                      openEditReq(target);
+                    }}
+                    className="h-9 px-3.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="size-3.5" /> Edit
+                  </button>
+                )}
                 {viewingReq.status === "SUBMITTED" && activeRole !== "AUD" && (
                   <>
                     <button
@@ -1253,6 +1298,120 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                 <div className="font-bold">{viewingReq.status === "APPROVED" ? profile.nameEn : "Pending"}</div>
                 <div className="text-slate-600">অনুমোদনকারী / Approving Authority</div>
               </div>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit DRAFT / SUBMITTED Requisition Modal */}
+      <ViewModal
+        open={Boolean(editingReq)}
+        onOpenChange={(o) => !o && setEditingReq(null)}
+        title={editingReq ? `Edit Requisition — ${editingReq.reqNo}` : "Edit Requisition"}
+        subtitle={editingReq ? `${editingReq.reqType.replace(/_/g, " ")} • Only DRAFT / SUBMITTED requisitions can be modified` : undefined}
+        size="md"
+        footer={
+          editingReq ? (
+            <div className="flex items-center justify-end gap-2 w-full">
+              <button
+                type="button"
+                onClick={() => setEditingReq(null)}
+                className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!eReqSummary.trim()) {
+                    toast.error("Item / service summary is required.");
+                    return;
+                  }
+                  const nextAmt = Math.max(0, Number(eReqAmount) || 0);
+                  updateProcDb((curr) =>
+                    appendProcAuditLog(
+                      {
+                        ...curr,
+                        requisitions: curr.requisitions.map((x) =>
+                          x.id === editingReq.id
+                            ? {
+                                ...x,
+                                requestingUnit: eReqUnit,
+                                neededByDate: eReqNeededBy,
+                                itemSummary: eReqSummary.trim(),
+                                estimatedAmountBdt: nextAmt,
+                                status: eReqStatus,
+                              }
+                            : x,
+                        ),
+                      },
+                      {
+                        actorName: profile.nameEn,
+                        actorRole: activeRole,
+                        action: "REQUISITION_UPDATED",
+                        category: "GENERAL",
+                        entityRef: editingReq.reqNo,
+                        summary: `Updated ${editingReq.reqNo} (${eReqStatus}, ৳${nextAmt.toLocaleString()}).`,
+                      },
+                    ),
+                  );
+                  toast.success(`Updated requisition ${editingReq.reqNo}.`);
+                  setEditingReq(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {editingReq && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormSelect
+                label="Requesting Unit *"
+                value={eReqUnit}
+                onChange={(e) => setEReqUnit(e.target.value)}
+                options={
+                  MINISTRY_UNITS.includes(eReqUnit)
+                    ? MINISTRY_UNITS.map((u) => ({ value: u, label: u }))
+                    : [{ value: eReqUnit, label: eReqUnit }, ...MINISTRY_UNITS.map((u) => ({ value: u, label: u }))]
+                }
+              />
+              <FormInput
+                label="Needed By Date *"
+                type="date"
+                value={eReqNeededBy}
+                onChange={(e) => setEReqNeededBy(e.target.value)}
+              />
+              <FormInput
+                label="Estimated Amount (BDT)"
+                type="number"
+                min="0"
+                value={eReqAmount}
+                onChange={(e) => setEReqAmount(e.target.value)}
+              />
+              <FormSelect
+                label="Status"
+                value={eReqStatus}
+                onChange={(e) => setEReqStatus(e.target.value as PurchaseRequisition["status"])}
+                options={[
+                  { value: "DRAFT", label: "DRAFT" },
+                  { value: "SUBMITTED", label: "SUBMITTED" },
+                ]}
+              />
+            </div>
+            <FormTextarea
+              label="Item / Service Summary *"
+              value={eReqSummary}
+              onChange={(e) => setEReqSummary(e.target.value)}
+            />
+            <div className="rounded-xl bg-primary/5 border border-primary/20 px-3 py-2 flex items-center justify-between">
+              <span className="text-muted-foreground font-semibold">Live DOFP Approving Tier</span>
+              <span className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[10.5px] font-extrabold">
+                {getDofpApprovingTier(Math.max(0, Number(eReqAmount) || 0))}
+              </span>
             </div>
           </div>
         )}
