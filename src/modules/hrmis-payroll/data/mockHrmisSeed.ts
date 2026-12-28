@@ -19,12 +19,46 @@ const makeEmp = (
 ): EmployeeRecord => {
   const base = NPS_2015_BASE_PAY[grade]?.min ?? 22000;
   const code = `GOV-2026-${String(idx).padStart(4, "0")}`;
+  const bloodPool: NonNullable<EmployeeRecord["bloodGroup"]>[] = ["A+", "B+", "O+", "AB+", "A-", "B-", "O-"];
+  const distPool = [
+    { d: "Dhaka", u: "Dhanmondi", pc: "1209" },
+    { d: "Cumilla", u: "Daudkandi", pc: "3516" },
+    { d: "Chattogram", u: "Kotwali", pc: "4000" },
+    { d: "Rajshahi", u: "Boalia", pc: "6100" },
+    { d: "Sylhet", u: "Sadar", pc: "3100" },
+    { d: "Khulna", u: "Sonadanga", pc: "9100" },
+  ];
+  const home = distPool[idx % distPool.length];
+  const fatherEn = ["Md. Abdul Karim", "Late Habibur Rahman", "Md. Shamsul Haque", "Syed Anwar Hossain", "Md. Nurul Islam"][idx % 5];
+  const fatherBn = ["মোঃ আব্দুল করিম", "মরহুম হাবিবুর রহমান", "মোঃ শামসুল হক", "সৈয়দ আনোয়ার হোসেন", "মোঃ নুরুল ইসলাম"][idx % 5];
+  const motherEn = ["Begum Rokeya", "Jahanara Begum", "Fatema Khatun", "Sufia Kamal", "Salma Begum"][idx % 5];
+  const motherBn = ["বেগম রোকেয়া", "জাহানারা বেগম", "ফাতেমা খাতুন", "সুফিয়া কামাল", "সালমা বেগম"][idx % 5];
+  const spouseEn = idx % 3 === 0 ? "Tanvir Ahmed" : "Farzana Chowdhury";
+  const childCount = idx % 3;
   return {
     id: `emp-${String(idx).padStart(3, "0")}`,
     employeeCode: code,
     gemsId: `GEMS-${String(10000 + idx)}`,
     fullNameEn: nameEn,
     fullNameBn: nameBn,
+    fatherNameEn: fatherEn,
+    fatherNameBn: fatherBn,
+    motherNameEn: motherEn,
+    motherNameBn: motherBn,
+    maritalStatus: idx % 7 === 0 ? "SINGLE" : "MARRIED",
+    spouseNameEn: idx % 7 === 0 ? undefined : spouseEn,
+    spouseOccupation: idx % 7 === 0 ? undefined : idx % 2 === 0 ? "Assistant Professor" : "Bank Officer",
+    spouseNid: idx % 7 === 0 ? undefined : `198826904${String(1000 + idx)}`,
+    bloodGroup: bloodPool[idx % bloodPool.length],
+    birthRegNo: `${dob.slice(0, 4)}2690123${String(100000 + idx)}`,
+    passportNo: `A0${String(4200000 + idx * 137)}`,
+    passportExpiry: "2031-06-30",
+    homeDistrict: home.d,
+    homeUpazila: home.u,
+    recruitmentQuota: idx % 10 === 0 ? "FF_CHILDREN" : "MERIT",
+    emergencyContactName: idx % 7 === 0 ? fatherEn : spouseEn,
+    emergencyContactRelation: idx % 7 === 0 ? "Father" : "Spouse",
+    emergencyContactPhone: `01819-40${String(1000 + idx)}`,
     gender: idx % 3 === 0 ? "FEMALE" : "MALE",
     religion: idx === 7 ? "HINDUISM" : idx === 14 ? "BUDDHISM" : "ISLAM",
     dob,
@@ -34,8 +68,14 @@ const makeEmp = (
     tin: `44556677${String(1000 + idx)}`,
     mobile: `01711-20${String(1000 + idx)}`,
     email: `${nameEn.toLowerCase().replace(/[^a-z]+/g, ".")}@gov360.gov.bd`,
-    presentAddress: "Dhaka, Bangladesh",
-    permanentAddress: "Dhaka Division, Bangladesh",
+    presentAddress: `House ${10 + idx}, Road ${2 + (idx % 9)}, ${officeId === "OFF-CTG-01" ? "Agrabad" : officeId === "OFF-RAJ-01" ? "Shaheb Bazar" : "Dhanmondi"}`,
+    presentDistrict: officeId === "OFF-CTG-01" ? "Chattogram" : officeId === "OFF-RAJ-01" ? "Rajshahi" : "Dhaka",
+    presentUpazila: officeId === "OFF-CTG-01" ? "Kotwali" : officeId === "OFF-RAJ-01" ? "Boalia" : "Dhanmondi",
+    presentPostCode: officeId === "OFF-CTG-01" ? "4000" : officeId === "OFF-RAJ-01" ? "6100" : "1209",
+    permanentAddress: `Village: Shantinagar, Post: ${home.u}`,
+    permanentDistrict: home.d,
+    permanentUpazila: home.u,
+    permanentPostCode: home.pc,
     currentOfficeId: officeId,
     currentPostId: `pst-${String(Math.min(12, Math.max(1, Math.ceil(idx / 2)))).padStart(2, "0")}`,
     designationEn,
@@ -61,20 +101,43 @@ const makeEmp = (
     earnedLeaveFullDays: 95 + (idx * 5),
     earnedLeaveHalfDays: 140 + (idx * 4),
     casualLeaveUsedThisYear: idx % 8,
-    childrenCount: idx % 3,
+    childrenCount: childCount,
+    childrenDetails: Array.from({ length: childCount }, (_, cIdx) => ({
+      id: `cld-${idx}-${cIdx + 1}`,
+      name: cIdx === 0 ? "Aayan Rahman" : "Zara Tasnim",
+      dob: cIdx === 0 ? "2016-05-14" : "2019-11-22",
+      gender: cIdx === 0 ? "MALE" : "FEMALE",
+      isStudent: true,
+      isDisabled: false,
+    })),
     psrSubmitted: idx % 5 !== 0,
     psrFiscalYear: "2025-26",
     psrAckNo: idx % 5 !== 0 ? `PSR-2026-${8800 + idx}` : undefined,
     nominees: [
-      { id: `nom-${idx}-1`, name: "Spouse / Family Nominee", relation: "Spouse", sharePct: 60 },
-      { id: `nom-${idx}-2`, name: "Dependent Child", relation: "Child", sharePct: 40 },
+      { id: `nom-${idx}-1`, name: idx % 7 === 0 ? fatherEn : spouseEn, relation: idx % 7 === 0 ? "Father" : "Spouse", nid: `198826904${String(1000 + idx)}`, sharePct: 60 },
+      { id: `nom-${idx}-2`, name: motherEn, relation: "Mother", nid: `196026901${String(1000 + idx)}`, sharePct: 40 },
     ],
-    education: [
-      { id: `edu-${idx}`, examTitle: grade <= 10 ? "Masters" : "HSC", institution: "University of Dhaka", passingYear: 2010 + (idx % 5), resultGpa: "3.75", subject: "Public Admin" },
+    education:
+      grade <= 10
+        ? [
+            { id: `edu-${idx}-1`, examTitle: "MSS (Masters)", institution: "University of Dhaka", passingYear: 2010 + (idx % 5), resultGpa: "3.75 / 4.00", subject: "Public Administration" },
+            { id: `edu-${idx}-2`, examTitle: "BSS (Hons)", institution: "University of Dhaka", passingYear: 2009 + (idx % 5), resultGpa: "3.68 / 4.00", subject: "Public Administration" },
+            { id: `edu-${idx}-3`, examTitle: "HSC", institution: "Notre Dame College", passingYear: 2005 + (idx % 5), resultGpa: "5.00 / 5.00", subject: "Science" },
+            { id: `edu-${idx}-4`, examTitle: "SSC", institution: "Dhaka Zilla School", passingYear: 2003 + (idx % 5), resultGpa: "5.00 / 5.00", subject: "Science" },
+          ]
+        : [
+            { id: `edu-${idx}-1`, examTitle: "HSC", institution: "Govt. Titumir College", passingYear: 2008 + (idx % 5), resultGpa: "4.50 / 5.00", subject: "Humanities" },
+            { id: `edu-${idx}-2`, examTitle: "SSC", institution: `${home.d} Govt. High School`, passingYear: 2006 + (idx % 5), resultGpa: "4.75 / 5.00", subject: "Humanities" },
+          ],
+    documentRefs: [
+      { id: `doc-${idx}-1`, docType: "NID", title: "National ID Card Copy", refNo: `NID-VER-${idx}`, uploadedAt: "2020-01-12", verified: true },
+      { id: `doc-${idx}-2`, docType: "APPOINTMENT_GO", title: "Appointment & Joining Order", refNo: `EST-2015-${100 + idx}`, uploadedAt: "2015-07-01", verified: true },
+      { id: `doc-${idx}-3`, docType: "POLICE_VERIF", title: "Police Verification Report", refNo: `SB-PV-${200 + idx}`, uploadedAt: "2015-06-15", verified: true },
+      { id: `doc-${idx}-4`, docType: "MEDICAL_FIT", title: "Medical Fitness Certificate", refNo: `CS-MED-${300 + idx}`, uploadedAt: "2015-06-20", verified: true },
     ],
     bankAccount: {
       bankName: "Sonali Bank PLC",
-      branchName: "Secretariat Branch",
+      branchName: "Secretariat Branch, Dhaka",
       accountNo: `0002634${String(10000 + idx)}`,
       routingNo: "200271934",
     },
