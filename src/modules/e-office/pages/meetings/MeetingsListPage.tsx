@@ -10,6 +10,7 @@ import {
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
 import { StatusPill, type GenericStatus } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import {
   AttachmentPreviewModal,
@@ -49,6 +50,7 @@ interface MeetingsListPageProps {
 
 export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
@@ -226,7 +228,7 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
     setScheduleOpen(false);
   };
 
-  const handleSaveMinutes = (status: "DRAFT_MINUTES" | "APPROVED_MINUTES") => {
+  const handleSaveMinutes = async (status: "DRAFT_MINUTES" | "APPROVED_MINUTES") => {
     if (!viewing) return;
     if (
       status === "APPROVED_MINUTES" &&
@@ -241,6 +243,13 @@ export function MeetingsListPage({ mode, onNavigate }: MeetingsListPageProps) {
           : `Only the Meeting Chair (${chair?.nameEn || viewing.chairPostId}) or Admin can approve minutes.`,
       );
       return;
+    }
+    if (status === "APPROVED_MINUTES") {
+      const ok = await confirm({
+        title: isBn ? "সভার কার্যবিবরণী অনুমোদন করতে নিশ্চিত?" : "Approve meeting minutes?",
+        confirmLabel: isBn ? "হ্যাঁ, অনুমোদন করুন" : "Yes, Approve Minutes",
+      });
+      if (!ok) return;
     }
     if (!minutesDraft.trim()) {
       toast.error(isBn ? "কার্যবিবরণী লিখুন।" : "Please write meeting minutes.");
