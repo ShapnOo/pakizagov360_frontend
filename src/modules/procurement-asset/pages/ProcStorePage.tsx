@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, PackageCheck } from "lucide-react";
+import { ArrowRightLeft, Eye, PackageCheck, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -8,6 +8,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { createGrn, issueStockVoucher } from "../services/procService";
 import type { GrnRecord, StockItem } from "../types/store.types";
 
@@ -40,6 +41,12 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
   const [vchQty, setVchQty] = useState("1");
   const [vchTarget, setVchTarget] = useState("ICT Cell");
 
+  // View / Edit Stock Item modals
+  const [viewItem, setViewItem] = useState<StockItem | null>(null);
+  const [editItem, setEditItem] = useState<StockItem | null>(null);
+  const [editReorder, setEditReorder] = useState("20");
+  const [editCost, setEditCost] = useState("0");
+
   const stockRows = useMemo(() => {
     if (sub === "alerts") {
       return db.stockItems.filter((s) => s.qtyOnHand <= s.reorderLevel || Boolean(s.expiryDate));
@@ -54,16 +61,27 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
     { key: "val", label: "Unit Cost", sortable: true, accessor: (s) => s.unitCostBdt, render: (s) => <span className="tabular-nums text-xs">৳{s.unitCostBdt.toLocaleString()}</span> },
     {
       key: "alert",
-      label: "Status",
+      label: "Status / Actions",
       accessor: (s) => (s.qtyOnHand <= s.reorderLevel ? "REORDER" : s.expiryDate ? "EXPIRY" : "OK"),
-      render: (s) =>
-        s.qtyOnHand <= s.reorderLevel ? (
-          <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">Low Stock</span>
-        ) : s.expiryDate ? (
-          <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">Exp {s.expiryDate}</span>
-        ) : (
-          <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Healthy</span>
-        ),
+      render: (s) => (
+        <div className="inline-flex items-center gap-1.5">
+          {s.qtyOnHand <= s.reorderLevel ? (
+            <span className="px-2 py-0.5 rounded-full bg-destructive/15 text-destructive text-[10px] font-bold">Low Stock</span>
+          ) : s.expiryDate ? (
+            <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">Exp {s.expiryDate}</span>
+          ) : (
+            <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Healthy</span>
+          )}
+          <button type="button" onClick={(e) => { e.stopPropagation(); setViewItem(s); }} className="h-7 px-2 rounded-lg bg-primary/10 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setEditItem(s); setEditReorder(String(s.reorderLevel)); setEditCost(String(s.unitCostBdt)); }} className="h-7 px-2 rounded-lg border border-border hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -121,6 +139,55 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
       ) : (
         <DataTable columns={stockCols} data={stockRows} exportFilename={`proc-store-${sub}`} />
       )}
+
+      {/* View Stock Item Modal */}
+      <ViewModal open={Boolean(viewItem)} onOpenChange={(o) => !o && setViewItem(null)} title={viewItem ? `${viewItem.sku} — ${viewItem.name}` : "Stock Item"} size="md">
+        {viewItem && (
+          <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-muted/35 border border-border p-4 text-xs">
+            <div><strong>SKU:</strong> <span className="font-mono">{viewItem.sku}</span></div>
+            <div><strong>Category:</strong> {viewItem.category}</div>
+            <div><strong>Store:</strong> {viewItem.storeName}</div>
+            <div><strong>On Hand:</strong> <strong>{viewItem.qtyOnHand} {viewItem.unit}</strong></div>
+            <div><strong>Reorder Level:</strong> {viewItem.reorderLevel} {viewItem.unit}</div>
+            <div><strong>Unit Cost:</strong> ৳{viewItem.unitCostBdt.toLocaleString()}</div>
+            <div><strong>Total Value:</strong> <strong className="text-primary">৳{(viewItem.qtyOnHand * viewItem.unitCostBdt).toLocaleString()}</strong></div>
+            <div><strong>Last Moved:</strong> {viewItem.lastMovedAt}</div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit Stock Item Modal */}
+      <ViewModal open={Boolean(editItem)} onOpenChange={(o) => !o && setEditItem(null)} title={editItem ? `Edit Stock Item — ${editItem.sku}` : "Edit Stock Item"}>
+        <div className="space-y-3">
+          <FormInput label="Reorder Level" type="number" value={editReorder} onChange={(e) => setEditReorder(e.target.value)} />
+          <FormInput label="Unit Cost (BDT)" type="number" value={editCost} onChange={(e) => setEditCost(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditItem(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editItem) return;
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    {
+                      ...curr,
+                      stockItems: curr.stockItems.map((s) =>
+                        s.id === editItem.id ? { ...s, reorderLevel: Math.max(0, Number(editReorder) || 0), unitCostBdt: Math.max(0, Number(editCost) || 0) } : s,
+                      ),
+                    },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "STOCK_ITEM_UPDATED", category: "GENERAL", entityRef: editItem.sku, summary: `Updated reorder/cost for ${editItem.sku}.` },
+                  ),
+                );
+                toast.success(`Updated ${editItem.sku}.`);
+                setEditItem(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </ViewModal>
 
       {/* Form #14: GRN Modal */}
       <ViewModal open={grnOpen} onOpenChange={(o) => !o && setGrnOpen(false)} title="Record Goods Received Note (GRN — Form #14)" subtitle={`Items ≥ ৳${db.settings.capitalizationThresholdBdt.toLocaleString()} auto-capitalize into Fixed Assets`}>
