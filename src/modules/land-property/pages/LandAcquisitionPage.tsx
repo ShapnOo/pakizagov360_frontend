@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FolderSync } from "lucide-react";
+import { AlertTriangle, FolderSync, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -9,8 +9,9 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useLandDb } from "../hooks/useLandDb";
 import { createAcquisitionCase } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import { calculateAcquisitionAward } from "../utils/acquisitionCalc";
-import type { AcquisitionCase } from "../types/landTypes";
+import type { AcquisitionCase, HandoverRecord } from "../types/landTypes";
 
 export type LandAcqMode =
   | "CASES"
@@ -52,6 +53,27 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
   const [structVal, setStructVal] = useState("0");
   const [cropVal, setCropVal] = useState("0");
   const [sevVal, setSevVal] = useState("0");
+
+  // Form #13 & #16: Handover / Takeover / Disposal modal
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [hoLandId, setHoLandId] = useState(db.lands[0]?.id || "");
+  const [hoDirection, setHoDirection] = useState<HandoverRecord["direction"]>("HANDOVER");
+  const [hoCounterparty, setHoCounterparty] = useState("");
+  const [hoOrderNo, setHoOrderNo] = useState("");
+  const [hoOrderDate, setHoOrderDate] = useState(new Date().toISOString().slice(0, 10));
+  const [hoPartyA, setHoPartyA] = useState(profile.nameEn);
+  const [hoPartyB, setHoPartyB] = useState("");
+  const [isDisposal, setIsDisposal] = useState(false);
+  const hoLand = db.lands.find((l) => l.id === hoLandId);
+  const hoLatestVal = db.valuations.find((v) => v.landId === hoLandId);
+  const hoValExpired = hoLatestVal ? hoLatestVal.validUntil < new Date().toISOString().slice(0, 10) : true;
+  const hoBlockedReason = isDisposal
+    ? hoLand?.hasActiveStay
+      ? "Blocked: Active Court Stay / Injunction order prevents disposal."
+      : hoValExpired
+        ? "Blocked: Valid (non-expired) Valuation (Form #15) is required before disposal."
+        : ""
+    : "";
 
   const liveCalc = useMemo(
     () =>
@@ -132,9 +154,19 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
           { label: isBn ? meta.bn : meta.en },
         ]}
         primaryAction={
-          canWrite && mode !== "HANDOVER" && mode !== "OFFICE_TRANSFER"
-            ? { label: "+ New Acquisition Case", icon: FolderSync, onClick: () => setOpen(true) }
-            : undefined
+          canWrite && (mode === "HANDOVER" || mode === "OFFICE_TRANSFER")
+            ? {
+                label: mode === "OFFICE_TRANSFER" ? "+ Disposal / Transfer (Form #16)" : "+ Handover / Takeover (Form #13)",
+                icon: Plus,
+                onClick: () => {
+                  setIsDisposal(mode === "OFFICE_TRANSFER");
+                  setHoDirection(mode === "OFFICE_TRANSFER" ? "INTER_OFFICE" : "HANDOVER");
+                  setHandoverOpen(true);
+                },
+              }
+            : canWrite
+              ? { label: "+ New Acquisition Case", icon: FolderSync, onClick: () => setOpen(true) }
+              : undefined
         }
       />
 
@@ -153,6 +185,107 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
       ) : (
         <DataTable columns={acqCols} data={acqRows} exportFilename={`land-acq-${mode.toLowerCase()}`} />
       )}
+
+      {/* Form #13 & #16: Handover / Takeover / Disposal Modal */}
+      <ViewModal
+        open={handoverOpen}
+        onOpenChange={(o) => !o && setHandoverOpen(false)}
+        title={isDisposal ? "Disposal / Inter-Office Transfer (Form #16)" : "Handover / Takeover Record (Form #13)"}
+        subtitle={isDisposal ? "Requires no active Stay Order and a non-expired Valuation (Form #15)" : "Joint inspection and dual-signatory transfer certificate"}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setHandoverOpen(false)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              disabled={Boolean(hoBlockedReason)}
+              onClick={() => {
+                if (!hoCounterparty.trim() || !hoOrderNo.trim() || !hoPartyB.trim()) {
+                  toast.error("Counterparty office, Order No, and Party B signatory are required.");
+                  return;
+                }
+                const rec: HandoverRecord = {
+                  id: `ho-${Date.now()}`,
+                  orderNo: hoOrderNo.trim(),
+                  landId: hoLandId,
+                  direction: hoDirection,
+                  counterpartyOffice: hoCounterparty.trim(),
+                  orderDate: hoOrderDate,
+                  jointInspectionDate: hoOrderDate,
+                  partyASignatory: hoPartyA.trim() || profile.nameEn,
+                  partyBSignatory: hoPartyB.trim(),
+                  status: "COMPLETED",
+                };
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    {
+                      ...curr,
+                      handovers: [rec, ...curr.handovers],
+                      lands:
+                        isDisposal && hoDirection === "HANDOVER"
+                          ? curr.lands.map((l) => (l.id === hoLandId ? { ...l, possessionStatus: "OTHER_OFFICE" } : l))
+                          : curr.lands,
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: isDisposal ? "DISPOSAL_TRANSFER_RECORDED" : "HANDOVER_RECORDED",
+                      entityType: "HANDOVER",
+                      entityRef: rec.orderNo,
+                      summary: `${rec.direction} with ${rec.counterpartyOffice} (${hoLand?.propertyNo || hoLandId}).`,
+                    },
+                  ),
+                );
+                toast.success(`Recorded ${rec.orderNo}.`);
+                setHandoverOpen(false);
+                setHoOrderNo("");
+                setHoCounterparty("");
+                setHoPartyB("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer disabled:opacity-45"
+            >
+              Save Record
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {hoBlockedReason && (
+            <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive font-bold flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span>{hoBlockedReason}</span>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label="Land Plot"
+              value={hoLandId}
+              onChange={(e) => setHoLandId(e.target.value)}
+              options={db.lands.map((l) => ({ value: l.id, label: `${l.propertyNo} — ${l.name}` }))}
+            />
+            <FormSelect
+              label="Transfer Direction"
+              value={hoDirection}
+              onChange={(e) => setHoDirection(e.target.value as HandoverRecord["direction"])}
+              options={[
+                { value: "TAKEOVER", label: "Takeover (Incoming)" },
+                { value: "HANDOVER", label: "Handover (Outgoing)" },
+                { value: "INTER_OFFICE", label: "Inter-Office Transfer" },
+              ]}
+            />
+            <FormInput label="Counterparty Office / Buyer" required value={hoCounterparty} onChange={(e) => setHoCounterparty(e.target.value)} />
+            <FormInput label="Govt Order / Memo No" required value={hoOrderNo} onChange={(e) => setHoOrderNo(e.target.value)} placeholder="e.g. HO-2026-091" />
+            <FormInput label="Order & Inspection Date" type="date" value={hoOrderDate} onChange={(e) => setHoOrderDate(e.target.value)} />
+            <FormInput label="Party A Signatory" value={hoPartyA} onChange={(e) => setHoPartyA(e.target.value)} />
+            <FormInput label="Party B Signatory" required value={hoPartyB} onChange={(e) => setHoPartyB(e.target.value)} />
+          </div>
+          {isDisposal && hoLatestVal && (
+            <div className="rounded-xl bg-muted/40 border border-border px-3 py-2 text-xs">
+              Latest Valuation: <strong>৳{hoLatestVal.totalValueBdt.toLocaleString()}</strong> (Valid until <strong className={hoValExpired ? "text-destructive" : "text-success"}>{hoLatestVal.validUntil}</strong>)
+            </div>
+          )}
+        </div>
+      </ViewModal>
 
       {/* Form #12: Acquisition Case w/ Live Sec 9 Compensation Calculator */}
       <ViewModal
