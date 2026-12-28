@@ -23,6 +23,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -69,6 +70,7 @@ export function PublicCitizenPortal({
   onNavigate,
 }: PublicCitizenPortalProps) {
   useAppStore();
+  const confirm = useConfirm();
   const { db } = useCspDb();
   const [portalLang, setPortalLang] = useState<"bn" | "en">("bn");
   const isBn = portalLang === "bn";
@@ -255,8 +257,10 @@ export function PublicCitizenPortal({
     setQueryReplyFile("");
   };
 
-  const handleWithdraw = () => {
+  const handleWithdraw = async () => {
     if (!withdrawTarget || !activeCitizen) return;
+    const ok = await confirm({ title: `Withdraw application ${withdrawTarget.trackingNo}?`, description: "Withdrawing stops further processing.", confirmLabel: "Yes, Withdraw", variant: "destructive" });
+    if (!ok) return;
     const res = withdrawCitizenApplication({
       applicationId: withdrawTarget.id,
       reason: withdrawReason,
@@ -271,8 +275,10 @@ export function PublicCitizenPortal({
     setWithdrawReason("");
   };
 
-  const handleSubmitAppeal = () => {
+  const handleSubmitAppeal = async () => {
     if (!appealTarget || !activeCitizen) return;
+    const ok = await confirm({ title: `Submit appeal for ${appealTarget.trackingNo}?`, confirmLabel: "Yes, Submit Appeal" });
+    if (!ok) return;
     const res = submitCitizenAppeal({
       applicationId: appealTarget.id,
       appealText,
