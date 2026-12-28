@@ -298,8 +298,8 @@ export function LandDashboardPage({ onNavigate }: LandDashboardPageProps) {
         </div>
 
         {/* Inline Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/15 max-w-2xl">
-          <div className="bg-white rounded-xl text-foreground">
+        <div className="mt-4 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full sm:w-auto sm:min-w-[540px] text-foreground">
             <FormSelect
               label=""
               value={officeFilter}
@@ -309,8 +309,6 @@ export function LandDashboardPage({ onNavigate }: LandDashboardPageProps) {
                 ...db.offices.map((o) => ({ value: o.id, label: o.name.split("—")[0].trim() })),
               ]}
             />
-          </div>
-          <div className="bg-white rounded-xl text-foreground">
             <FormSelect
               label=""
               value={divisionFilter}
@@ -320,8 +318,6 @@ export function LandDashboardPage({ onNavigate }: LandDashboardPageProps) {
                 ...divisions.map((d) => ({ value: d, label: d })),
               ]}
             />
-          </div>
-          <div className="bg-white rounded-xl text-foreground">
             <FormSelect
               label=""
               value={classFilter}
@@ -332,6 +328,19 @@ export function LandDashboardPage({ onNavigate }: LandDashboardPageProps) {
               ]}
             />
           </div>
+          {(officeFilter !== "ALL" || divisionFilter !== "ALL" || classFilter !== "ALL") && (
+            <button
+              type="button"
+              onClick={() => {
+                setOfficeFilter("ALL");
+                setDivisionFilter("ALL");
+                setClassFilter("ALL");
+              }}
+              className="h-9 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer transition"
+            >
+              {isBn ? "ফিল্টার রিসেট" : "Reset Filters"}
+            </button>
+          )}
         </div>
       </div>
 
