@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, Plus, RotateCcw, Save, ShieldCheck } from "lucide-react";
+import { Building2, Plus, RotateCcw, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -81,6 +81,12 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
 
   // Tax rate editor (prototype state)
   const [taxRates, setTaxRates] = useState(DEFAULT_TAX_RATES);
+
+  // Form #19: Add Step to Approval Chain modal
+  const [stepModalChainId, setStepModalChainId] = useState<string | null>(null);
+  const [newStepTitle, setNewStepTitle] = useState("");
+  const [newStepRole, setNewStepRole] = useState("SO");
+  const [newStepSla, setNewStepSla] = useState("5");
 
   const handleAddOffice = () => {
     if (!officeName.trim() || !officeOic.trim()) {
@@ -227,6 +233,76 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
       ),
     );
     toast.success("Approval step SLA updated.");
+  };
+
+  const handleAddChainStep = () => {
+    if (!stepModalChainId || !newStepTitle.trim()) {
+      toast.error("Step title is required.");
+      return;
+    }
+    updateLandDb((curr) =>
+      appendLandAuditLog(
+        {
+          ...curr,
+          approvalChains: curr.approvalChains.map((c) =>
+            c.id === stepModalChainId
+              ? {
+                  ...c,
+                  steps: [
+                    ...c.steps,
+                    {
+                      order: c.steps.length + 1,
+                      title: newStepTitle.trim(),
+                      roleCode: newStepRole,
+                      slaDays: Math.max(1, Number(newStepSla) || 5),
+                    },
+                  ],
+                }
+              : c,
+          ),
+        },
+        {
+          actorName: profile.nameEn,
+          actorRole: activeRole,
+          action: "CHAIN_STEP_ADDED",
+          entityType: "SETTINGS",
+          entityRef: stepModalChainId,
+          summary: `Added step "${newStepTitle.trim()}" (${newStepRole}, ${newStepSla}d).`,
+        },
+      ),
+    );
+    toast.success("Added approval step.");
+    setStepModalChainId(null);
+    setNewStepTitle("");
+  };
+
+  const handleRemoveChainStep = (chainId: string, stepOrder: number) => {
+    updateLandDb((curr) =>
+      appendLandAuditLog(
+        {
+          ...curr,
+          approvalChains: curr.approvalChains.map((c) =>
+            c.id === chainId
+              ? {
+                  ...c,
+                  steps: c.steps
+                    .filter((s) => s.order !== stepOrder)
+                    .map((s, idx) => ({ ...s, order: idx + 1 })),
+                }
+              : c,
+          ),
+        },
+        {
+          actorName: profile.nameEn,
+          actorRole: activeRole,
+          action: "CHAIN_STEP_REMOVED",
+          entityType: "SETTINGS",
+          entityRef: chainId,
+          summary: `Removed step #${stepOrder}.`,
+        },
+      ),
+    );
+    toast.success("Removed approval step.");
   };
 
   const officeCols: DataTableColumn<OfficeUnit>[] = [
@@ -449,10 +525,29 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
                         className="w-14 h-7 rounded-md border border-border bg-background px-2 text-xs tabular-nums text-center font-bold disabled:opacity-60"
                       />
                       <span className="text-[10.5px] text-muted-foreground">d</span>
+                      {canAdmin && chain.steps.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChainStep(chain.id, step.order)}
+                          className="ml-1 size-6 rounded hover:bg-destructive/15 text-destructive flex items-center justify-center cursor-pointer"
+                          title="Remove step"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
+              {canAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setStepModalChainId(chain.id)}
+                  className="h-8 px-3 rounded-lg border border-dashed border-primary/40 text-primary hover:bg-primary/5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="size-3.5" /> Add Step (Form #19)
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -696,6 +791,41 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
             </button>
             <button type="button" onClick={handleAddMouza} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">
               Save Mouza
+            </button>
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Form #19: Add Approval Chain Step Modal */}
+      <ViewModal
+        open={Boolean(stepModalChainId)}
+        onOpenChange={(open) => !open && setStepModalChainId(null)}
+        title="Add Approval Chain Step (Form #19)"
+      >
+        <div className="space-y-3">
+          <FormInput label="Step / Post Title *" value={newStepTitle} onChange={(e) => setNewStepTitle(e.target.value)} placeholder="e.g. Deputy Secretary Review" />
+          <div className="grid grid-cols-2 gap-3">
+            <FormSelect
+              label="Role Code"
+              value={newStepRole}
+              onChange={(e) => setNewStepRole(e.target.value)}
+              options={[
+                { value: "RK", label: "Record Keeper (RK)" },
+                { value: "SURV", label: "Surveyor (SURV)" },
+                { value: "SO", label: "Section Officer (SO)" },
+                { value: "LEGAL", label: "Legal Officer (LEGAL)" },
+                { value: "FIN", label: "Finance Officer (FIN)" },
+                { value: "AUTH", label: "Approving Authority (AUTH)" },
+              ]}
+            />
+            <FormInput label="SLA (Days)" type="number" value={newStepSla} onChange={(e) => setNewStepSla(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setStepModalChainId(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">
+              Cancel
+            </button>
+            <button type="button" onClick={handleAddChainStep} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer">
+              Add Step
             </button>
           </div>
         </div>
