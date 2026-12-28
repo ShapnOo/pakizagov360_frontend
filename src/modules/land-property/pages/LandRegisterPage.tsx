@@ -80,6 +80,21 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
   const [bldHolding, setBldHolding] = useState("");
   const [bldUsage, setBldUsage] = useState("");
   const [bldCond, setBldCond] = useState<BuildingRecord["condition"]>("GOOD");
+  const [editingBld, setEditingBld] = useState<BuildingRecord | null>(null);
+  const [eBldName, setEBldName] = useState("");
+  const [eBldFloors, setEBldFloors] = useState("2");
+  const [eBldSqft, setEBldSqft] = useState("5000");
+  const [eBldHolding, setEBldHolding] = useState("");
+  const [eBldCond, setEBldCond] = useState<BuildingRecord["condition"]>("GOOD");
+
+  const openEditBld = (b: BuildingRecord) => {
+    setEditingBld(b);
+    setEBldName(b.buildingName);
+    setEBldFloors(String(b.floors));
+    setEBldSqft(String(b.floorAreaSqft));
+    setEBldHolding(b.holdingNo || "");
+    setEBldCond(b.condition);
+  };
 
   // CSV Import Modal
   const [csvOpen, setCsvOpen] = useState(false);
@@ -346,6 +361,26 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
             { key: "area", label: "Floor Area (sq ft)", accessor: (b) => b.floorAreaSqft, render: (b) => <span className="tabular-nums font-semibold">{b.floorAreaSqft.toLocaleString()}</span> },
             { key: "holding", label: "Holding No", accessor: (b) => b.holdingNo || "—", render: (b) => <span className="text-xs">{b.holdingNo || "—"}</span> },
             { key: "cond", label: "Condition", accessor: (b) => b.condition, render: (b) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.condition === "GOOD" ? "bg-success/15 text-success" : b.condition === "RISKY" ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-amber-700"}`}>{b.condition}</span> },
+            ...(canWrite
+              ? [
+                  {
+                    key: "actions",
+                    label: "Actions",
+                    render: (b: BuildingRecord) => (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditBld(b);
+                        }}
+                        className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="size-3" /> Edit
+                      </button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
           data={db.buildings}
           exportFilename="land-buildings"
@@ -498,6 +533,67 @@ export function LandRegisterPage({ mode, onNavigate }: LandRegisterPageProps) {
           });
         }}
       />
+
+      {/* Edit Building Modal */}
+      <ViewModal
+        open={Boolean(editingBld)}
+        onOpenChange={(o) => !o && setEditingBld(null)}
+        title={editingBld ? `Edit Building — ${editingBld.buildingNo}` : "Edit Building"}
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" onClick={() => setEditingBld(null)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editingBld) return;
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    {
+                      ...curr,
+                      buildings: curr.buildings.map((x) =>
+                        x.id === editingBld.id
+                          ? {
+                              ...x,
+                              buildingName: eBldName.trim() || x.buildingName,
+                              floors: Math.max(1, Number(eBldFloors) || 1),
+                              floorAreaSqft: Math.max(0, Number(eBldSqft) || 0),
+                              holdingNo: eBldHolding.trim() || undefined,
+                              condition: eBldCond,
+                            }
+                          : x,
+                      ),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "BUILDING_UPDATED",
+                      entityType: "BUILDING",
+                      entityRef: editingBld.buildingNo,
+                      summary: `Updated building ${editingBld.buildingNo} (${eBldCond}).`,
+                    },
+                  ),
+                );
+                toast.success(`Updated building ${editingBld.buildingNo}.`);
+                setEditingBld(null);
+              }}
+              className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        }
+      >
+        {editingBld && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormInput label="Building Name *" value={eBldName} onChange={(e) => setEBldName(e.target.value)} />
+            <FormInput label="Holding No" value={eBldHolding} onChange={(e) => setEBldHolding(e.target.value)} />
+            <FormInput label="Floors" type="number" value={eBldFloors} onChange={(e) => setEBldFloors(e.target.value)} />
+            <FormInput label="Floor Area (sq ft)" type="number" value={eBldSqft} onChange={(e) => setEBldSqft(e.target.value)} />
+            <FormSelect label="Condition" value={eBldCond} onChange={(e) => setEBldCond(e.target.value as BuildingRecord["condition"])} options={[{ value: "GOOD", label: "Good" }, { value: "NEEDS_REPAIR", label: "Needs Repair" }, { value: "RISKY", label: "Risky" }]} />
+          </div>
+        )}
+      </ViewModal>
 
       {/* Edit Land Plot Modal */}
       <ViewModal
