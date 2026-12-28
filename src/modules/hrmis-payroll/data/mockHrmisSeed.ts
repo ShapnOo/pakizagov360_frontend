@@ -59,6 +59,104 @@ const makeEmp = (
     emergencyContactName: idx % 7 === 0 ? fatherEn : spouseEn,
     emergencyContactRelation: idx % 7 === 0 ? "Father" : "Spouse",
     emergencyContactPhone: `01819-40${String(1000 + idx)}`,
+    emergencyContactAltPhone: `01715-80${String(1000 + idx)}`,
+    emergencyContactEmail: `family.${idx}@example.com`,
+    emergencyContactAddress: `House ${10 + idx}, ${home.d}, Bangladesh`,
+    officialEmail: `${nameEn.toLowerCase().replace(/[^a-z]+/g, ".")}@ministry.gov.bd`,
+    officialMobile: `01552-10${String(1000 + idx)}`,
+    officialPhoneExt: String(2100 + idx),
+    drivingLicenseNo: `DK-${String(120000 + idx * 91)}`,
+    professionalRegNo: grade <= 9 ? `BCS-${30 + (idx % 10)}-${String(100 + idx)}` : undefined,
+    spouseIsGovtEmp: idx % 4 === 0,
+    presentDivision: officeId === "OFF-CTG-01" ? "Chattogram" : officeId === "OFF-RAJ-01" ? "Rajshahi" : "Dhaka",
+    presentPostOffice: officeId === "OFF-CTG-01" ? "Agrabad" : officeId === "OFF-RAJ-01" ? "Ghoramara" : "Dhanmondi",
+    permanentDivision: home.d === "Cumilla" || home.d === "Chattogram" ? "Chattogram" : home.d === "Sylhet" ? "Sylhet" : home.d === "Rajshahi" ? "Rajshahi" : home.d === "Khulna" ? "Khulna" : "Dhaka",
+    permanentPostOffice: home.u,
+    wingOrBranch: idx <= 3 ? "Executive Oversight" : idx <= 10 ? "Establishment & Admin" : idx <= 15 ? "Accounts & Budget" : "Field Operations",
+    sectionName: `Section-${(idx % 4) + 1}`,
+    joiningSession: "FORENOON",
+    probationMonths: 24,
+    confirmationDate: "2017-07-01",
+    confirmationMemoNo: `EST-CONF-2017-${100 + idx}`,
+    reportingOfficerId: idx > 2 ? "emp-002" : "emp-001",
+    countersigningOfficerId: "emp-001",
+    jobDescription:
+      grade <= 9
+        ? "Responsible for policy review, official nothi disposal, inter-ministerial coordination, statutory compliance, and supervision of subordinate staff."
+        : "Responsible for official file movement, register maintenance, data verification, citizen desk support, and daily administrative execution.",
+    keyDeliverables:
+      grade <= 9
+        ? "100% timely Nothi disposal • Accurate quarterly compliance reports • Zero audit objections"
+        : "Zero backlog in dak/register entries • Accurate monthly attendance & payroll data support",
+    policeVerificationStatus: "CLEARED",
+    policeVerificationRef: `SB-PV-2015-${200 + idx}`,
+    medicalFitnessStatus: "FIT",
+    medicalFitnessRef: `CS-MED-2015-${300 + idx}`,
+    references: [
+      {
+        name: "Dr. Mohammad Kaykobad",
+        designation: "Professor Emeritus",
+        organization: "BUET, Dhaka",
+        contact: "01711-223344",
+        email: "ref1@univ.edu.bd",
+      },
+      {
+        name: "Md. Anisur Rahman",
+        designation: "Former Additional Secretary",
+        organization: "Ministry of Public Administration",
+        contact: "01711-556677",
+        email: "ref2@mopa.gov.bd",
+      },
+    ],
+    priorExperience:
+      grade <= 9
+        ? [
+            {
+              id: `exp-${idx}-1`,
+              organization: "Bangladesh Institute of Development Studies",
+              designation: "Research Associate",
+              fromDate: "2013-01-10",
+              toDate: "2015-06-20",
+              leavingReason: "Joined BCS Cadre Service",
+            },
+          ]
+        : [],
+    certifications: [
+      {
+        id: `cert-${idx}-1`,
+        certificateName: "e-GP & Digital Public Procurement",
+        organization: "CPTU / IMED",
+        credentialId: `CPTU-2023-${100 + idx}`,
+        issueDate: "2023-08-14",
+      },
+    ],
+    involvements: [
+      {
+        id: `inv-${idx}-1`,
+        activityName: "APA & Integrity Implementation Committee",
+        role: grade <= 6 ? "Member Secretary" : "Member",
+        duration: "2024–Present",
+        description: "Quarterly progress monitoring and compliance reporting.",
+      },
+    ],
+    issuedAssets: [
+      {
+        id: `ast-${idx}-1`,
+        assetType: "LAPTOP",
+        brandOrLabel: grade <= 9 ? "HP EliteBook 840 G9" : "Dell Latitude 3420",
+        assetId: `GOV-IT-${1000 + idx}`,
+        issuedDate: "2024-02-10",
+        condition: "Good",
+      },
+      {
+        id: `ast-${idx}-2`,
+        assetType: "ID_CARD",
+        brandOrLabel: "Official Smart RFID ID Card",
+        assetId: `RFID-${4000 + idx}`,
+        issuedDate: "2023-01-05",
+        condition: "Active",
+      },
+    ],
     gender: idx % 3 === 0 ? "FEMALE" : "MALE",
     religion: idx === 7 ? "HINDUISM" : idx === 14 ? "BUDDHISM" : "ISLAM",
     dob,
