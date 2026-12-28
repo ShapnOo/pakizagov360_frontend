@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -49,6 +50,7 @@ const META: Record<SettingsSection, { en: string; bn: string }> = {
 export function GrievanceSettingsPage({ section }: { section: SettingsSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -72,7 +74,9 @@ export function GrievanceSettingsPage({ section }: { section: SettingsSection })
   const [holDate, setHolDate] = useState("2027-04-14");
   const [holNameEn, setHolNameEn] = useState("");
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const ok = await confirm({ title: `Save changes to ${META[section].en}?`, confirmLabel: "Yes, Save" });
+    if (!ok) return;
     if (section === "types") {
       if (!typeCode.trim() || !typeNameEn.trim()) return toast.error("Code and Name are required.");
       saveGrievanceType({
@@ -181,7 +185,9 @@ export function GrievanceSettingsPage({ section }: { section: SettingsSection })
       render: (r) => (
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
+            const ok = await confirm({ title: `Delete holiday "${r.nameEn}" (${r.date})?`, confirmLabel: "Yes, Delete", variant: "destructive" });
+            if (!ok) return;
             deleteHoliday(r.id);
             toast.info("Holiday removed.");
           }}
