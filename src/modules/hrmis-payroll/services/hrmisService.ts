@@ -22,6 +22,7 @@ import type {
   OpeningBalanceEntry,
   PassportNocRequest,
   PayComponentAdjustment,
+  PayFixationRecord,
   PensionCase,
   PostingOrder,
   PromotionProposal,
@@ -737,6 +738,30 @@ export function advancePayBillStatus(billId: string, nextStatus: "VERIFIED" | "A
 export function addPayAdjustment(adj: Omit<PayComponentAdjustment, "id">): ServiceResult {
   updateHrmisDb((curr) => ({ ...curr, payAdjustments: [{ ...adj, id: uid("adj") }, ...curr.payAdjustments] }));
   return { ok: true };
+}
+
+export function savePayFixation(input: Omit<PayFixationRecord, "id" | "fixationNo">): ServiceResult<PayFixationRecord> {
+  const rec: PayFixationRecord = {
+    ...input,
+    id: uid("fix"),
+    fixationNo: `FIX-2026-${Math.floor(100 + Math.random() * 899)}`,
+  };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    payFixations: [rec, ...curr.payFixations],
+    employees: curr.employees.map((e) =>
+      e.id === rec.employeeId ? { ...e, grade: rec.grade, step: rec.step, basicPay: rec.newBasicPay, updatedAt: nowIso() } : e,
+    ),
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "FIN",
+      action: "PAY_FIXATION_RECORDED",
+      entityRef: rec.fixationNo,
+      category: "PAYROLL",
+      details: `${rec.employeeName}: ৳${rec.previousBasicPay} → ৳${rec.newBasicPay}${rec.crossFyArrear ? " (Cross-FY Arrear)" : ""}`,
+    }),
+  }));
+  return { ok: true, data: rec };
 }
 
 export function saveOpeningBalance(ob: Omit<OpeningBalanceEntry, "id">): ServiceResult {
