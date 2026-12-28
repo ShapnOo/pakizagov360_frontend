@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import {
   DataTable,
   type DataTableColumn,
@@ -81,6 +82,7 @@ interface CspSettingsPageProps {
 
 export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const isAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
@@ -146,7 +148,9 @@ export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
     );
   }
 
-  const handleSaveServiceArea = () => {
+  const handleSaveServiceArea = async () => {
+    const ok = await confirm({ title: "Save service area & portal preferences?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     updateCspDb((curr) =>
       appendCspAuditLog(
         {
@@ -170,7 +174,9 @@ export function CspSettingsPage({ mode, onNavigate }: CspSettingsPageProps) {
     toast.success("Service area & portal preferences saved.");
   };
 
-  const handleSaveSla = () => {
+  const handleSaveSla = async () => {
+    const ok = await confirm({ title: "Save SLA escalation thresholds?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     updateCspDb((curr) =>
       appendCspAuditLog(
         {
