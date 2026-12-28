@@ -52,6 +52,8 @@ import { ProcPlanningPage } from "@/modules/procurement-asset/pages/ProcPlanning
 import { PackageProfilePage } from "@/modules/procurement-asset/pages/PackageProfilePage";
 import { ProcTenderingPage } from "@/modules/procurement-asset/pages/ProcTenderingPage";
 import { ProcContractsPage } from "@/modules/procurement-asset/pages/ProcContractsPage";
+import { ProcStorePage } from "@/modules/procurement-asset/pages/ProcStorePage";
+import { ProcAssetsPage } from "@/modules/procurement-asset/pages/ProcAssetsPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -618,6 +620,10 @@ export function App() {
                 <ProcTenderingPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : cleanPath.startsWith("/procurement/contracts") ? (
                 <ProcContractsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/store") ? (
+                <ProcStorePage currentPath={cleanPath} onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/assets") ? (
+                <ProcAssetsPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
