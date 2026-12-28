@@ -4,18 +4,22 @@ import {
   Car,
   CheckCircle2,
   ClipboardList,
+  Eye,
   FilePlus2,
   HelpCircle,
   Megaphone,
   Package,
   Plus,
+  Printer,
   ShieldCheck,
   Trash2,
   Wrench,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { QrLabelCard } from "@/components/shared/data-display/QrLabelCard";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -174,6 +178,7 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
   const [locationRoom, setLocationRoom] = useState(ROOM_LOCATIONS[0]);
   const [justification, setJustification] = useState("");
   const [declared, setDeclared] = useState(false);
+  const [viewingReq, setViewingReq] = useState<PurchaseRequisition | null>(null);
 
   // Multi-line Product Picker (used by PURCHASE, STORE_ISSUE, ASSET_EQUIPMENT, FRAMEWORK_CALL_OFF)
   const usesLines =
@@ -390,6 +395,22 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === "APPROVED" ? "bg-success/15 text-success" : r.status === "REJECTED" ? "bg-destructive/15 text-destructive" : "bg-primary/10 text-primary"}`}>
           {r.status}
         </span>
+      ),
+    },
+    {
+      key: "view",
+      label: "View",
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setViewingReq(r);
+          }}
+          className="h-7 px-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+        >
+          <Eye className="size-3" /> View
+        </button>
       ),
     },
   ];
@@ -1042,8 +1063,200 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
                 : db.requisitions
           }
           exportFilename="proc-my-desk-requisitions"
+          onRowClick={(r) => setViewingReq(r)}
         />
       )}
+
+      {/* Official Bangladesh Government Printable Requisition View */}
+      <ViewModal
+        open={Boolean(viewingReq)}
+        onOpenChange={(o) => !o && setViewingReq(null)}
+        title={viewingReq ? `Official Requisition — ${viewingReq.reqNo}` : "Requisition"}
+        subtitle="Government of the People's Republic of Bangladesh • Form #2"
+        size="lg"
+        footer={
+          viewingReq ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full print:hidden">
+              <div className="flex items-center gap-2">
+                {viewingReq.status === "SUBMITTED" && activeRole !== "AUD" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateProcDb((curr) =>
+                          appendProcAuditLog(
+                            {
+                              ...curr,
+                              requisitions: curr.requisitions.map((x) =>
+                                x.id === viewingReq.id ? { ...x, status: "APPROVED" } : x,
+                              ),
+                            },
+                            {
+                              actorName: profile.nameEn,
+                              actorRole: activeRole,
+                              action: "REQUISITION_APPROVED",
+                              category: "GENERAL",
+                              entityRef: viewingReq.reqNo,
+                              summary: `Approved ${viewingReq.reqNo} (${viewingReq.itemSummary}).`,
+                            },
+                          ),
+                        );
+                        toast.success(`Approved ${viewingReq.reqNo}!`);
+                        setViewingReq({ ...viewingReq, status: "APPROVED" });
+                      }}
+                      className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="size-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateProcDb((curr) =>
+                          appendProcAuditLog(
+                            {
+                              ...curr,
+                              requisitions: curr.requisitions.map((x) =>
+                                x.id === viewingReq.id ? { ...x, status: "REJECTED" } : x,
+                              ),
+                            },
+                            {
+                              actorName: profile.nameEn,
+                              actorRole: activeRole,
+                              action: "REQUISITION_REJECTED",
+                              category: "GENERAL",
+                              entityRef: viewingReq.reqNo,
+                              summary: `Returned/Rejected ${viewingReq.reqNo}.`,
+                            },
+                          ),
+                        );
+                        toast.warning(`Returned ${viewingReq.reqNo}.`);
+                        setViewingReq({ ...viewingReq, status: "REJECTED" });
+                      }}
+                      className="h-9 px-4 rounded-lg border border-destructive/40 text-destructive hover:bg-destructive/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <XCircle className="size-3.5" /> Return / Reject
+                    </button>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-4 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="size-3.5" /> Print Official Slip
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {viewingReq && (
+          <div className="rounded-xl border-2 border-slate-300 bg-white text-slate-900 p-6 space-y-5 text-xs">
+            {/* Official Govt Letterhead */}
+            <div className="text-center border-b-2 border-slate-800 pb-4 space-y-1">
+              <div className="mx-auto size-11 rounded-full bg-emerald-700 text-white font-black text-sm flex items-center justify-center ring-4 ring-emerald-700/15">
+                BD
+              </div>
+              <div className="text-base font-extrabold tracking-tight pt-1">
+                গণপ্রজাতন্ত্রী বাংলাদেশ সরকার
+              </div>
+              <div className="text-xs font-bold text-slate-700">
+                Government of the People&apos;s Republic of Bangladesh
+              </div>
+              <div className="text-[11px] text-slate-600">
+                Ministry of Public Infrastructure & Estates • Central Procurement & Asset Cell
+              </div>
+              <div className="inline-block mt-2 px-4 py-1 border border-slate-800 font-extrabold uppercase tracking-wider text-[11px]">
+                ক্রয় ও সেবা চাহিদাপত্র / Official Requisition Form (Form #2)
+              </div>
+            </div>
+
+            {/* Memo & Date Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold">
+              <div>স্মারক নং (Memo / Req No): <span className="font-mono font-extrabold text-blue-800">{viewingReq.reqNo}</span></div>
+              <div>তারিখ (Date): <span className="tabular-nums font-bold">{viewingReq.createdAt}</span></div>
+            </div>
+
+            {/* Anti-Splitting Warning (if triggered) */}
+            {viewingReq.splittingWarning && (
+              <div className="rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900 flex items-center gap-2">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>PPR 2025 Anti-Splitting Alert: Similar FY items cross threshold. Consolidate before tendering or record HOPE justification.</span>
+              </div>
+            )}
+
+            {/* Formal Bordered Details Grid */}
+            <table className="w-full border-collapse border border-slate-400 text-[11.5px]">
+              <tbody>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold w-1/3">চাহিদাকারী দপ্তর / Requesting Unit</td>
+                  <td className="border border-slate-400 px-3 py-2 font-semibold">{viewingReq.requestingUnit}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">প্রস্তাবকারী কর্মকর্তা / Requested By</td>
+                  <td className="border border-slate-400 px-3 py-2 font-semibold">{viewingReq.requestedBy}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">চাহিদার ধরন / Requisition Type</td>
+                  <td className="border border-slate-400 px-3 py-2 font-semibold">{viewingReq.reqType.replace(/_/g, " ")}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">প্রয়োজনীয় তারিখ / Needed By Date</td>
+                  <td className="border border-slate-400 px-3 py-2 tabular-nums font-semibold">{viewingReq.neededByDate}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">প্রাক্কলিত মূল্য / Estimated Value</td>
+                  <td className="border border-slate-400 px-3 py-2 font-extrabold text-emerald-800 tabular-nums">
+                    {viewingReq.estimatedAmountBdt > 0
+                      ? `৳${viewingReq.estimatedAmountBdt.toLocaleString()} (Excl. VAT/Tax)`
+                      : "N/A (Non-monetary / Store / Vehicle)"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">অনুমোদন স্তর / DOFP Approving Tier</td>
+                  <td className="border border-slate-400 px-3 py-2 font-bold">{getDofpApprovingTier(viewingReq.estimatedAmountBdt)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold">বর্তমান অবস্থা / Current Status</td>
+                  <td className="border border-slate-400 px-3 py-2">
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10.5px] font-extrabold uppercase ${
+                        viewingReq.status === "APPROVED"
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-400"
+                          : viewingReq.status === "REJECTED"
+                            ? "bg-red-50 text-red-800 border-red-400"
+                            : "bg-blue-50 text-blue-800 border-blue-400"
+                      }`}
+                    >
+                      {viewingReq.status}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-400 bg-slate-100 px-3 py-2 font-bold align-top">পণ্য / সেবার বিবরণ / Item Details</td>
+                  <td className="border border-slate-400 px-3 py-2.5 font-semibold leading-relaxed">{viewingReq.itemSummary}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Official 3-Column Signature Block */}
+            <div className="grid grid-cols-3 gap-6 pt-10 text-center text-[10.5px]">
+              <div className="border-t border-slate-700 pt-1.5">
+                <div className="font-bold">{viewingReq.requestedBy}</div>
+                <div className="text-slate-600">প্রস্তাবকারী / Requested By</div>
+              </div>
+              <div className="border-t border-slate-700 pt-1.5">
+                <div className="font-bold">Store Officer</div>
+                <div className="text-slate-600">মজুত যাচাই / Stock Check</div>
+              </div>
+              <div className="border-t border-slate-700 pt-1.5">
+                <div className="font-bold">{viewingReq.status === "APPROVED" ? profile.nameEn : "Pending"}</div>
+                <div className="text-slate-600">অনুমোদনকারী / Approving Authority</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </ViewModal>
     </div>
   );
 }
