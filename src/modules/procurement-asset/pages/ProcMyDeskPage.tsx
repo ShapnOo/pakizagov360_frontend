@@ -22,6 +22,7 @@ import { FormTextarea } from "@/components/shared/form/FormTextarea";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { createRequisition } from "../services/procService";
 import { getDofpApprovingTier } from "../utils/pprRulesEngine";
 import type { PurchaseRequisition } from "../types/procurement.types";
@@ -224,10 +225,24 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
   const isReturned = currentPath.endsWith("/returned");
   const isAssigned = currentPath.endsWith("/assigned");
 
+  const custodySub = currentPath.includes("/my-custody/store-items")
+    ? "STORE_ITEMS"
+    : currentPath.includes("/my-custody/handover-return")
+      ? "HANDOVER"
+      : currentPath.includes("/my-custody/verification-due")
+        ? "VERIFICATION"
+        : "ASSETS";
+
   const pageLabel = isNewReq
     ? reqMeta.title
     : isCustody
-      ? "My Custody & Assets"
+      ? custodySub === "STORE_ITEMS"
+        ? "Store Items Issued to Me"
+        : custodySub === "HANDOVER"
+          ? "Custody Handover / Return"
+          : custodySub === "VERIFICATION"
+            ? "Asset Verification Due"
+            : "Assets in My Custody"
       : isCommittee
         ? "My Committees (TOC / TEC / PEC)"
         : isNotices
@@ -815,20 +830,172 @@ export function ProcMyDeskPage({ currentPath, onNavigate }: ProcMyDeskPageProps)
           </aside>
         </div>
       ) : isCustody ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {myCustodyAssets.map((a) => (
-            <QrLabelCard
-              key={a.id}
-              code={a.assetCode}
-              title={a.name}
-              subtitle={`${a.locationRoom} • Custodian: ${a.custodianName}`}
-              meta={[
-                { label: "Book Value", value: `৳${a.netBookValueBdt.toLocaleString()}` },
-                { label: "Status", value: a.condition },
+        custodySub === "STORE_ITEMS" ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl bg-card border border-border/80 px-4 py-3 text-xs">
+              <span className="font-semibold text-muted-foreground">
+                Consumable store items issued under vouchers to your section / custody.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate("/procurement/my-desk/new-requisition/store-issue")}
+                className="h-8 px-3 rounded-lg bg-primary text-primary-foreground font-bold cursor-pointer"
+              >
+                + Request Store Issue
+              </button>
+            </div>
+            <DataTable
+              columns={[
+                { key: "no", label: "Voucher No", accessor: (v) => v.voucherNo, render: (v) => <span className="font-mono font-bold text-primary text-xs">{v.voucherNo}</span> },
+                { key: "type", label: "Type", accessor: (v) => v.voucherType, render: (v) => <span className="px-2 py-0.5 rounded bg-muted text-[10px] font-bold">{v.voucherType}</span> },
+                { key: "item", label: "Item Issued", accessor: (v) => v.itemName, render: (v) => <span className="font-bold text-xs">{v.itemName}</span> },
+                { key: "qty", label: "Qty", accessor: (v) => v.qty, render: (v) => <span className="tabular-nums font-bold text-xs">{v.qty}</span> },
+                { key: "unit", label: "Issued To", accessor: (v) => v.targetUnit, render: (v) => <span className="text-xs">{v.targetUnit}</span> },
+                { key: "date", label: "Issued On", accessor: (v) => v.issuedAt, render: (v) => <span className="tabular-nums text-xs text-muted-foreground">{v.issuedAt}</span> },
               ]}
+              data={db.vouchers}
+              exportFilename="my-issued-store-items"
             />
-          ))}
-        </div>
+          </div>
+        ) : custodySub === "HANDOVER" ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl bg-card border border-border/80 px-4 py-3 text-xs">
+              <span className="font-semibold text-muted-foreground">
+                Asset handover & return history with HRMIS transfer clearance references.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate("/procurement/my-desk/new-requisition/custody-transfer-return")}
+                className="h-8 px-3 rounded-lg bg-primary text-primary-foreground font-bold cursor-pointer"
+              >
+                + Start Handover / Return
+              </button>
+            </div>
+            <DataTable
+              columns={[
+                { key: "code", label: "Asset Code", accessor: (c) => c.assetCode, render: (c) => <span className="font-mono font-bold text-primary text-xs">{c.assetCode}</span> },
+                { key: "flow", label: "From → To", accessor: (c) => `${c.fromCustodian} ${c.toCustodian}`, render: (c) => <span className="text-xs font-semibold">{c.fromCustodian} → <strong>{c.toCustodian}</strong></span> },
+                { key: "cond", label: "Condition", accessor: (c) => c.condition, render: (c) => <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">{c.condition}</span> },
+                { key: "date", label: "Handover Date", accessor: (c) => c.handoverDate, render: (c) => <span className="tabular-nums text-xs">{c.handoverDate}</span> },
+                { key: "hrmis", label: "HRMIS LPC Ref", accessor: (c) => c.hrmisTransferClearanceRef || "—", render: (c) => <span className="font-mono text-xs">{c.hrmisTransferClearanceRef || "—"}</span> },
+              ]}
+              data={db.custodyTransfers}
+              exportFilename="my-custody-handovers"
+            />
+          </div>
+        ) : custodySub === "VERIFICATION" ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-warning font-semibold flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span>Annual Physical Verification — confirm each assigned asset is present and serviceable.</span>
+            </div>
+            <DataTable
+              columns={[
+                { key: "code", label: "Asset Code", accessor: (a) => a.assetCode, render: (a) => <span className="font-mono font-bold text-primary text-xs">{a.assetCode}</span> },
+                { key: "name", label: "Asset & Room", accessor: (a) => `${a.name} ${a.locationRoom}`, render: (a) => <div><div className="font-bold text-xs">{a.name}</div><div className="text-[10.5px] text-muted-foreground">{a.locationRoom}</div></div> },
+                { key: "cond", label: "Current Condition", accessor: (a) => a.condition, render: (a) => <span className="text-xs font-semibold">{a.condition}</span> },
+                {
+                  key: "verify",
+                  label: "Self-Verification Action",
+                  render: (a) => {
+                    const verified = db.assetLogs.some((l) => l.assetId === a.id && l.actionType === "VERIFICATION");
+                    return verified ? (
+                      <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Verified Present</span>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateProcDb((curr) =>
+                              appendProcAuditLog(
+                                {
+                                  ...curr,
+                                  assetLogs: [
+                                    {
+                                      id: `al-${Date.now()}`,
+                                      assetId: a.id,
+                                      assetCode: a.assetCode,
+                                      actionType: "VERIFICATION",
+                                      physicalStatus: "FOUND_GOOD",
+                                      costBdt: 0,
+                                      notes: "Self-verified present & serviceable by custodian.",
+                                      loggedAt: new Date().toISOString().slice(0, 10),
+                                    },
+                                    ...curr.assetLogs,
+                                  ],
+                                },
+                                {
+                                  actorName: profile.nameEn,
+                                  actorRole: activeRole,
+                                  action: "ASSET_SELF_VERIFIED",
+                                  category: "GENERAL",
+                                  entityRef: a.assetCode,
+                                  summary: `Custodian verified ${a.assetCode} present (GOOD).`,
+                                },
+                              ),
+                            );
+                            toast.success(`${a.assetCode} verified present!`);
+                          }}
+                          className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold cursor-pointer"
+                        >
+                          ✓ Verify Good
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigate("/procurement/my-desk/new-requisition/maintenance-repair");
+                          }}
+                          className="h-7 px-2.5 rounded-lg border border-border hover:bg-muted text-[10.5px] font-bold cursor-pointer"
+                        >
+                          Report Issue
+                        </button>
+                      </div>
+                    );
+                  },
+                },
+              ]}
+              data={myCustodyAssets}
+              exportFilename="my-asset-verification-due"
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl bg-card border border-border/80 p-4">
+                <div className="text-[10.5px] font-bold uppercase text-muted-foreground">Assigned Assets</div>
+                <div className="text-xl font-extrabold text-foreground mt-0.5">{myCustodyAssets.length}</div>
+              </div>
+              <div className="rounded-xl bg-card border border-border/80 p-4">
+                <div className="text-[10.5px] font-bold uppercase text-muted-foreground">Total Book Value (NBV)</div>
+                <div className="text-xl font-extrabold text-primary mt-0.5 tabular-nums">
+                  ৳{myCustodyAssets.reduce((s, a) => s + a.netBookValueBdt, 0).toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl bg-card border border-border/80 p-4">
+                <div className="text-[10.5px] font-bold uppercase text-muted-foreground">Needs Repair / Flagged</div>
+                <div className="text-xl font-extrabold text-amber-600 mt-0.5">
+                  {myCustodyAssets.filter((a) => a.condition !== "GOOD").length}
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {myCustodyAssets.map((a) => (
+                <QrLabelCard
+                  key={a.id}
+                  code={a.assetCode}
+                  title={a.name}
+                  subtitle={`${a.locationRoom} • Custodian: ${a.custodianName}`}
+                  meta={[
+                    { label: "Book Value", value: `৳${a.netBookValueBdt.toLocaleString()}` },
+                    { label: "Status", value: a.condition },
+                  ]}
+                />
+              ))}
+            </div>
+          </div>
+        )
       ) : isCommittee ? (
         <DataTable
           columns={[
