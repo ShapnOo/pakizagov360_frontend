@@ -378,8 +378,37 @@ export function ComplaintProfile360Modal({
               </div>
             )}
 
-            {tab === "resolution" && (
+          {tab === "resolution" && (
               <div className="space-y-3">
+                {resolutions.length > 0 && resolutions[0].approvalSteps.length > 0 && (
+                  <div className="rounded-xl border border-border bg-muted/20 p-3">
+                    <p className="mb-2 text-[10.5px] font-extrabold uppercase tracking-wide text-muted-foreground">
+                      Approval Chain Progress
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {resolutions[0].approvalSteps.map((st, idx) => (
+                        <div key={st.stepNo} className="flex items-center gap-2">
+                          <span
+                            className={`rounded-full border px-2.5 py-1 text-[10.5px] font-bold ${
+                              st.status === "APPROVED"
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                : st.status === "RETURNED"
+                                  ? "border-rose-300 bg-rose-50 text-rose-800"
+                                  : st.status === "PENDING"
+                                    ? "border-amber-300 bg-amber-50 text-amber-900"
+                                    : "border-slate-200 bg-white text-slate-500"
+                            }`}
+                          >
+                            {st.stepNo}. {st.role} — {st.status}
+                          </span>
+                          {idx < resolutions[0].approvalSteps.length - 1 && (
+                            <span className="text-muted-foreground">→</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {live.status === "RESOLVED_REMEDY_PENDING" && (
                   <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 space-y-2">
                     <p className="text-xs font-extrabold text-amber-900">
