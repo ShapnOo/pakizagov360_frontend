@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Globe2, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Eye, Globe2, Pencil, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -55,6 +56,8 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
   const [rCanExport, setRCanExport] = useState(true);
   const [rCanEditKpi, setRCanEditKpi] = useState(false);
   const [rCanOpenData, setRCanOpenData] = useState(false);
+  const [viewingDataset, setViewingDataset] = useState<OpenDataDataset | null>(null);
+  const [viewingRule, setViewingRule] = useState<AlertRule | null>(null);
 
   const openEditRole = (rp: MisRolePolicy) => {
     setEditingRole(rp);
@@ -71,6 +74,9 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
     { key: "active", label: "Status", accessor: (r) => (r.isActive ? "ACTIVE" : "OFF"), render: (r) => (
       <div className="inline-flex items-center gap-1.5">
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.isActive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{r.isActive ? "Active" : "Paused"}</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingRule(r); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
         {canAdmin && (
           <button
             type="button"
@@ -100,6 +106,9 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
     { key: "pub", label: "Status / Action", accessor: (d) => (d.published ? "LIVE" : "DRAFT"), render: (d) => (
       <div className="inline-flex items-center gap-1.5">
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.published ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{d.published ? "Published" : "Draft"}</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingDataset(d); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
         {canAdmin && (
           <button
             type="button"
@@ -364,6 +373,68 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
           </div>
         )}
       </ViewModal>
+
+      {/* Official Open Data Metadata View */}
+      <GovRecordViewModal
+        open={Boolean(viewingDataset)}
+        onClose={() => setViewingDataset(null)}
+        title={viewingDataset ? `${viewingDataset.datasetCode} — Open Data Metadata` : "Dataset"}
+        formTitle="উন্মুক্ত ডেটা মেটাডেটা / data.gov.bd Publishing Sheet (Form #14)"
+        refNo={viewingDataset?.datasetCode || "—"}
+        date={viewingDataset?.publishDate}
+        classification="PUBLIC"
+        sections={
+          viewingDataset
+            ? [
+                {
+                  title: "Dataset Metadata",
+                  fields: [
+                    { label: "Dataset Title", value: viewingDataset.title, fullWidth: true },
+                    { label: "Topic", value: viewingDataset.topic },
+                    { label: "Granularity", value: viewingDataset.granularity },
+                    { label: "Update Frequency", value: viewingDataset.updateFrequency },
+                    { label: "License", value: viewingDataset.license },
+                    { label: "PII & <5 Verified", value: viewingDataset.piiAndSmallCellVerified ? "Yes (Passed)" : "Pending" },
+                    { label: "Downloads / Status", value: `${viewingDataset.downloadsCount} • ${viewingDataset.published ? "LIVE" : "DRAFT"}` },
+                    { label: "Source KPIs", value: viewingDataset.kpiIds.join(", "), fullWidth: true, mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Plain-Language Methodology Note"
+        notes={viewingDataset?.methodologyNote}
+      />
+
+      {/* Official Alert Rule Sheet */}
+      <GovRecordViewModal
+        open={Boolean(viewingRule)}
+        onClose={() => setViewingRule(null)}
+        title="Official Alert Rule & Escalation Policy"
+        formTitle="সতর্কতা বিধি ও এসকেলেশন / Alert Rule Sheet (Form #7)"
+        refNo={viewingRule?.id.toUpperCase() || "—"}
+        classification="INTERNAL"
+        sections={
+          viewingRule
+            ? [
+                {
+                  title: "Rule Configuration",
+                  fields: [
+                    { label: "Rule Name", value: viewingRule.ruleName, fullWidth: true },
+                    { label: "Target Type", value: viewingRule.targetType },
+                    { label: "Target Ref", value: viewingRule.targetRef, mono: true },
+                    { label: "Condition", value: `${viewingRule.operator} ${viewingRule.thresholdValue}`, mono: true },
+                    { label: "Escalation", value: `${viewingRule.escalationRole} after ${viewingRule.escalateAfterWorkingDays} working days` },
+                    { label: "Notify Roles", value: viewingRule.notifyRoles.join(", ") },
+                    { label: "Status", value: viewingRule.isActive ? "ACTIVE" : "PAUSED" },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Notification Message Template"
+        notes={viewingRule?.messageTemplate}
+      />
     </div>
   );
 }
