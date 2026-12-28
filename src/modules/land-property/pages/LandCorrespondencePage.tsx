@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Bell, Globe, MailPlus } from "lucide-react";
+import { Bell, Eye, Globe, MailPlus, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -55,6 +55,7 @@ export function LandCorrespondencePage({ mode, onNavigate }: LandCorrespondenceP
   const [replyDate, setReplyDate] = useState("");
   const [publishToPortal, setPublishToPortal] = useState(true);
   const [priority, setPriority] = useState<CorrespondenceItem["priority"]>("ORDINARY");
+  const [viewingLetter, setViewingLetter] = useState<CorrespondenceItem | null>(null);
 
   const rows = useMemo(() => {
     if (mode === "NOTICES") return db.correspondence.filter((c) => c.kind === "NOTICE");
@@ -101,30 +102,36 @@ export function LandCorrespondencePage({ mode, onNavigate }: LandCorrespondenceP
         <span className="text-xs font-bold tabular-nums">{c.reminderCount > 0 ? `${c.reminderCount}x sent` : "—"}</span>
       ),
     },
-    ...(canWrite
-      ? [
-          {
-            key: "actions",
-            label: "Action",
-            accessor: (c: CorrespondenceItem) => c.id,
-            render: (c: CorrespondenceItem) =>
-              !c.replyReceived && c.expectedReplyDate ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sendCorrespondenceReminder(c.id, profile.nameEn, activeRole);
-                    toast.success(`Sent reminder (তাগিদ) for ${c.smarokNo}.`);
-                  }}
-                  className="h-7 px-2.5 rounded-lg border border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Bell className="size-3" /> Send Tagid
-                </button>
-              ) : (
-                <span className="text-[10.5px] text-success font-bold">Done</span>
-              ),
-          },
-        ]
-      : []),
+    {
+      key: "actions",
+      label: "Actions",
+      accessor: (c: CorrespondenceItem) => c.id,
+      render: (c: CorrespondenceItem) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setViewingLetter(c); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && !c.replyReceived && c.expectedReplyDate ? (
+            <button
+              type="button"
+              onClick={() => {
+                sendCorrespondenceReminder(c.id, profile.nameEn, activeRole);
+                toast.success(`Sent reminder (তাগিদ) for ${c.smarokNo}.`);
+              }}
+              className="h-7 px-2 rounded-lg border border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Bell className="size-3" /> Tagid
+            </button>
+          ) : (
+            <span className="text-[10.5px] text-success font-bold px-1">Done</span>
+          )}
+        </div>
+      ),
+    },
   ];
 
   const handleSave = () => {
@@ -211,6 +218,50 @@ export function LandCorrespondencePage({ mode, onNavigate }: LandCorrespondenceP
             </label>
           )}
         </div>
+      </ViewModal>
+
+      {/* Official Printable Smarok Letter / Notice Modal */}
+      <ViewModal open={Boolean(viewingLetter)} onOpenChange={(o) => !o && setViewingLetter(null)} title={viewingLetter ? `${viewingLetter.smarokNo} — Official ${viewingLetter.kind}` : "Official Letter"} size="lg">
+        {viewingLetter && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-300 bg-white text-slate-900 p-6 space-y-4 text-xs leading-relaxed">
+              <div className="text-center border-b border-slate-300 pb-3 space-y-0.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Government of the People&apos;s Republic of Bangladesh</div>
+                <div className="text-sm font-extrabold">{db.settings.ministryNameEn}</div>
+                <div className="text-[11px] text-slate-600">Land &amp; Property Management Wing</div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div><strong>Smarok No:</strong> <span className="font-mono">{viewingLetter.smarokNo}</span></div>
+                <div><strong>Date:</strong> <span className="tabular-nums">{viewingLetter.issuedAt}</span></div>
+              </div>
+              <div className="space-y-1">
+                <div><strong>To / Counterparty:</strong> {viewingLetter.counterparty}</div>
+                <div><strong>Subject:</strong> <span className="font-bold underline underline-offset-2">{viewingLetter.subject}</span></div>
+                {viewingLetter.landOrCaseId && (
+                  <div><strong>Reference Plot:</strong> {db.lands.find((l) => l.id === viewingLetter.landOrCaseId)?.propertyNo || viewingLetter.landOrCaseId}</div>
+                )}
+              </div>
+              <div className="whitespace-pre-line py-2 text-slate-800">{viewingLetter.body}</div>
+              <div className="grid grid-cols-2 gap-4 pt-6 border-t border-slate-200 text-[11px]">
+                <div>
+                  <div><strong>Priority:</strong> {viewingLetter.priority}</div>
+                  {viewingLetter.expectedReplyDate && <div><strong>Reply Due:</strong> {viewingLetter.expectedReplyDate}</div>}
+                  <div><strong>Reminders Sent:</strong> {viewingLetter.reminderCount}</div>
+                </div>
+                <div className="text-right">
+                  <div className="font-bold">{profile.nameEn}</div>
+                  <div className="text-slate-600">{profile.designationEn}</div>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 print:hidden">
+              <button type="button" onClick={() => window.print()} className="h-8 px-3 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                <Printer className="size-3.5" /> Print Smarok
+              </button>
+              <button type="button" onClick={() => setViewingLetter(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
