@@ -189,9 +189,49 @@ export function HrmisSettingsPage({ section }: { section: SettingsSection }) {
       )}
 
       {section === "workflows" && (
-        <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2">
-          <h3 className="text-xs font-extrabold uppercase tracking-wide text-muted-foreground">Active Proxy / Acting Approver Delegations (Form #24)</h3>
-          <DataTable data={db.proxyDelegations} columns={proxyCols} exportFilename="hrmis-proxy-delegations" />
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wide text-muted-foreground">Active Proxy / Acting Approver Delegations (Form #24)</h3>
+            <DataTable data={db.proxyDelegations} columns={proxyCols} exportFilename="hrmis-proxy-delegations" />
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3 overflow-x-auto">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">Field & Column Permission Matrix (PII & Statutory Privacy)</h3>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border text-left text-[10.5px] uppercase text-muted-foreground">
+                  <th className="py-2 pr-3 font-bold">Sensitive Field</th>
+                  <th className="py-2 px-2 text-center font-bold">SUPER_ADMIN / ADMIN</th>
+                  <th className="py-2 px-2 text-center font-bold">SO (HR/RO)</th>
+                  <th className="py-2 px-2 text-center font-bold">FIN (Accounts)</th>
+                  <th className="py-2 px-2 text-center font-bold">LEGAL</th>
+                  <th className="py-2 px-2 text-center font-bold">AUD (Audit)</th>
+                  <th className="py-2 px-2 text-center font-bold">UDC / FIELD</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["NID / Birth Reg. / Passport", "Reveal (Audit)", "Reveal (Audit)", "Masked", "Reveal (Audit)", "Masked", "Masked"],
+                  ["Bank A/C & Routing No", "Reveal (Audit)", "Masked", "Full", "Masked", "Read-Only", "Hidden"],
+                  ["Basic Pay & Net Salary", "Full", "Read-Only", "Full", "Hidden", "Read-Only", "Hidden"],
+                  ["ACR / APAR Score (0–100)", "Full", "Scoped", "Hidden", "Hidden", "Read-Only", "Hidden"],
+                  ["Asset Declaration (সম্পদ)", "Full", "HR Only", "Hidden", "Full", "Read-Only", "Hidden"],
+                  ["Disciplinary History", "Full", "HR Only", "Hidden", "Full", "Read-Only", "Hidden"],
+                ].map((row) => (
+                  <tr key={row[0]} className="border-b border-border/40 last:border-b-0">
+                    <td className="py-2 pr-3 font-bold">{row[0]}</td>
+                    {row.slice(1).map((cell, i) => (
+                      <td key={i} className="py-2 px-2 text-center">
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${cell === "Full" ? "bg-emerald-50 text-emerald-700" : cell.includes("Reveal") || cell === "Scoped" ? "bg-primary/10 text-primary" : cell === "Hidden" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600"}`}>
+                          {cell}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
