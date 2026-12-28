@@ -259,6 +259,26 @@ export function HrmisPostingPage({ section }: { section: PostingSection }) {
         }
       />
 
+      {section === "lpc-release" && (
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">Multi-Wing No-Dues Clearance Checklist (Before LPC / PPO Release)</h3>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 text-[11px] font-bold">
+            {[
+              "1. Accounts & Loans",
+              "2. IT & Assets (M-06)",
+              "3. Library & Records",
+              "4. Transport Pool",
+              "5. Quarter / Estates",
+              "6. Disciplinary Clear",
+            ].map((item) => (
+              <div key={item} className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2 text-emerald-800 text-center">
+                {item} ✓
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
         {section === "orders" && <DataTable data={db.postingOrders} columns={orderCols} exportFilename="hrmis-posting-orders" />}
         {section === "requests" && <DataTable data={requests} columns={orderCols} exportFilename="hrmis-transfer-requests" />}
