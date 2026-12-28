@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Copy, FolderKanban } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { FormSectionCard } from "@/components/shared/form/FormSectionCard";
 import { FormRadioGroup } from "@/components/shared/form/FormRadioGroup";
@@ -28,6 +29,7 @@ interface CreateNothiPageProps {
 
 export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
@@ -97,6 +99,11 @@ export function CreateNothiPage({ onNavigate }: CreateNothiPageProps) {
       }, 30);
       return;
     }
+    const ok = await confirm({
+      title: isBn ? "নতুন নথি খুলতে নিশ্চিত?" : "Create this new Nothi?",
+      confirmLabel: isBn ? "হ্যাঁ, তৈরি করুন" : "Yes, Create Nothi",
+    });
+    if (!ok) return;
     setIsSubmitting(true);
     try {
       const created = await createNothi(
