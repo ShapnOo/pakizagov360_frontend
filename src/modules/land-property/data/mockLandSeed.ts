@@ -20,7 +20,7 @@ import type {
 } from "../types/landTypes";
 
 const OFFICES: OfficeUnit[] = [
-  { id: "off-hq", name: "Ministry HQ — Segunbagicha, Dhaka", level: "HQ", address: "Building 4, Bangladesh Secretariat, Dhaka", officerInCharge: "Md. Tariqul Islam (JS)", status: "ACTIVE" },
+  { id: "off-hq", name: "Ministry HQ — Segunbagicha, Dhaka", level: "HQ", address: "Building 4, Bangladesh Secretariat, Dhaka", officerInCharge: "Tahmid Afsar Shapno (JS)", status: "ACTIVE" },
   { id: "off-dhk", name: "Dhaka Regional Estate Office", level: "DIVISIONAL", parentOfficeId: "off-hq", address: "Kakrail, Ramna, Dhaka-1000", officerInCharge: "Sharmin Akter", status: "ACTIVE" },
   { id: "off-ctg", name: "Chattogram Regional Estate Office", level: "DIVISIONAL", parentOfficeId: "off-hq", address: "Agrabad C/A, Chattogram-4100", officerInCharge: "Kamrul Hasan", status: "ACTIVE" },
   { id: "off-raj", name: "Rajshahi Regional Estate Office", level: "DISTRICT", parentOfficeId: "off-hq", address: "Saheb Bazar, Rajshahi-6100", officerInCharge: "Farhana Yeasmin", status: "ACTIVE" },
@@ -334,7 +334,7 @@ const APPROVAL_CHAINS: ApprovalChainConfig[] = [
 ];
 
 const AUDIT_LOGS: LandAuditLog[] = [
-  { id: "la-1", timestamp: "2026-12-20T10:15:00+06:00", actorName: "Md. Tariqul Islam", actorRole: "SUPER_ADMIN", action: "PORTFOLIO_SEEDED", entityType: "SYSTEM", entityRef: "LAND-V1", summary: "Initialized Land & Property demo portfolio (18 plots, 6 buildings)." },
+  { id: "la-1", timestamp: "2026-12-20T10:15:00+06:00", actorName: "Tahmid Afsar Shapno", actorRole: "SUPER_ADMIN", action: "PORTFOLIO_SEEDED", entityType: "SYSTEM", entityRef: "LAND-V1", summary: "Initialized Land & Property demo portfolio (18 plots, 6 buildings)." },
   { id: "la-2", timestamp: "2026-12-18T14:22:00+06:00", actorName: "Dr. Farhana Rahman", actorRole: "AUTH", action: "MUTATION_APPROVED", entityType: "MUTATION", entityRef: "MUT-2026-0001", summary: "Approved mutation proposal MUT-2026-0001; awaiting DCR fee." },
   { id: "la-3", timestamp: "2026-12-08T16:40:00+06:00", actorName: "Rezaul Karim", actorRole: "SURV", action: "MISMATCH_FLAGGED", entityType: "SURVEY", entityRef: "WO-SV-2026-001", summary: "Flagged -3.5 dec variance on LP-2026-0002 (Kakrail Regional Office)." },
   { id: "la-4", timestamp: "2026-12-01T11:05:00+06:00", actorName: "Adv. Tania Sultana", actorRole: "LEGAL", action: "EVICTION_NOTICE", entityType: "ENCROACHMENT", entityRef: "ENC-2026-0001", summary: "Issued 30-day Ordinance XXIV notice on Sapura plot (Dag 508)." },
