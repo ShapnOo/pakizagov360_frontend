@@ -3,6 +3,7 @@ import { Eye, Gavel, Pencil, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -39,6 +40,7 @@ interface LandLegalPageProps {
 
 export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -142,11 +144,13 @@ export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
     },
   ];
 
-  const handleLog = () => {
+  const handleLog = async () => {
     if (!encroacher.trim() || !dagNos.trim() || Number(area) <= 0) {
       toast.error("Encroacher name, Dag No(s), and valid area (>0) are required.");
       return;
     }
+    const ok = await confirm({ title: `Log encroachment case against "${encroacher.trim()}"?`, confirmLabel: "Yes, Log Case", variant: "destructive" });
+    if (!ok) return;
     const res = createEncroachmentCase(
       {
         landId,
