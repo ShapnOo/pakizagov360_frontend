@@ -45,6 +45,7 @@ import { LandTaxPage, type LandTaxMode } from "@/modules/land-property/pages/Lan
 import { LandSurveyPage, type LandSurveyMode } from "@/modules/land-property/pages/LandSurveyPage";
 import { LandReportsPage, type LandReportMode } from "@/modules/land-property/pages/LandReportsPage";
 import { LandSettingsPage, type LandSettingsMode } from "@/modules/land-property/pages/LandSettingsPage";
+import { LandPortalPage } from "@/modules/land-property/pages/LandPortalPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -210,6 +211,17 @@ export function App() {
     [activeModuleId],
   );
   const activeRoute = flattened.find((item) => item.to === cleanPath);
+
+  if (cleanPath.startsWith("/portal/land")) {
+    return (
+      <LandPortalPage
+        currentPath={cleanPath}
+        onNavigate={(to) => {
+          handleNavigate(to);
+        }}
+      />
+    );
+  }
 
   if (cleanPath.startsWith("/portal")) {
     return (
