@@ -36,12 +36,54 @@ export interface BankAccountInfo {
   routingNo: string;
 }
 
+export type BloodGroup = "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+export type MaritalStatus = "SINGLE" | "MARRIED" | "WIDOWED" | "DIVORCED";
+
+export interface ChildEntry {
+  id: string;
+  name: string;
+  dob: string;
+  gender: "MALE" | "FEMALE" | "OTHER";
+  isDisabled?: boolean;
+  isStudent?: boolean;
+}
+
+export interface EmployeeDocumentRef {
+  id: string;
+  docType: "NID" | "PASSPORT" | "BIRTH_CERT" | "EDU_CERT" | "APPOINTMENT_GO" | "FTC_CERT" | "MEDICAL_FIT" | "POLICE_VERIF" | "OTHER";
+  title: string;
+  refNo: string;
+  uploadedAt: string;
+  verified: boolean;
+}
+
 export interface EmployeeRecord {
   id: string;
   employeeCode: string; // GOV-2026-0142
   gemsId?: string;
+  photoUrl?: string;
   fullNameEn: string;
   fullNameBn: string;
+  fatherNameEn?: string;
+  fatherNameBn?: string;
+  motherNameEn?: string;
+  motherNameBn?: string;
+  maritalStatus?: MaritalStatus;
+  spouseNameEn?: string;
+  spouseNameBn?: string;
+  spouseNid?: string;
+  spouseOccupation?: string;
+  bloodGroup?: BloodGroup;
+  birthRegNo?: string;
+  passportNo?: string;
+  passportExpiry?: string;
+  homeDistrict?: string;
+  homeUpazila?: string;
+  recruitmentQuota?: "MERIT" | "FF_CHILDREN" | "ETHNIC_MINORITY" | "DISABLED_THIRD_GENDER";
+  disabilityNote?: string;
+  emergencyContactName?: string;
+  emergencyContactRelation?: string;
+  emergencyContactPhone?: string;
   gender: "MALE" | "FEMALE" | "OTHER";
   religion: "ISLAM" | "HINDUISM" | "BUDDHISM" | "CHRISTIANITY" | "OTHER";
   dob: string;
@@ -53,7 +95,13 @@ export interface EmployeeRecord {
   mobile: string;
   email?: string;
   presentAddress: string;
+  presentDistrict?: string;
+  presentUpazila?: string;
+  presentPostCode?: string;
   permanentAddress: string;
+  permanentDistrict?: string;
+  permanentUpazila?: string;
+  permanentPostCode?: string;
   currentOfficeId: string;
   currentPostId: string;
   designationEn: string;
@@ -80,12 +128,14 @@ export interface EmployeeRecord {
   earnedLeaveHalfDays: number; // 1/12 bucket
   casualLeaveUsedThisYear: number; // max 20/yr
   childrenCount: number;
+  childrenDetails?: ChildEntry[];
   // PSR Income Tax Act 2023 Sec 264
   psrSubmitted: boolean;
   psrFiscalYear?: string;
   psrAckNo?: string;
   nominees: NomineeEntry[];
   education: EducationEntry[];
+  documentRefs?: EmployeeDocumentRef[];
   bankAccount: BankAccountInfo;
   isChtPosted?: boolean;
   updatedAt: string;
