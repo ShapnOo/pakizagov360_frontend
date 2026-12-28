@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -22,6 +23,7 @@ interface MisSettingsPageProps {
 
 export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
@@ -80,8 +82,10 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
         {canAdmin && (
           <button
             type="button"
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
+              const ok = await confirm({ title: `${r.isActive ? "Pause" : "Activate"} alert rule "${r.ruleName}"?`, confirmLabel: "Yes, Confirm" });
+              if (!ok) return;
               updateMisDb((curr) =>
                 appendMisAuditLog(
                   { ...curr, alertRules: curr.alertRules.map((x) => (x.id === r.id ? { ...x, isActive: !x.isActive } : x)) },
@@ -112,8 +116,10 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
         {canAdmin && (
           <button
             type="button"
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
+              const ok = await confirm({ title: `${d.published ? "Unpublish" : "Publish"} dataset ${d.datasetCode}?`, confirmLabel: d.published ? "Yes, Unpublish" : "Yes, Publish" });
+              if (!ok) return;
               updateMisDb((curr) =>
                 appendMisAuditLog(
                   { ...curr, openDataDatasets: curr.openDataDatasets.map((x) => (x.id === d.id ? { ...x, published: !x.published } : x)) },
@@ -191,7 +197,14 @@ export function MisSettingsPage({ currentPath, onNavigate }: MisSettingsPageProp
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: "Reset ALL MIS & Analytics demo data to seed?",
+                    description: "This will erase all local changes made in MIS & Analytics.",
+                    confirmLabel: "Yes, Reset Data",
+                    variant: "destructive",
+                  });
+                  if (!ok) return;
                   resetMisDb();
                   toast.success("MIS & Analytics demo data reset to seed.");
                 }}
