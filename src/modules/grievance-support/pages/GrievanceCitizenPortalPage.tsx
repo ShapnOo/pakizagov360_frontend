@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FileQuestion, Globe2, Lock, MessageSquarePlus, Scale, Search, ShieldCheck, Star } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -49,6 +50,7 @@ export function GrievanceCitizenPortalPage({
 }) {
   const db = useGrievanceDb();
   const { language, toggleLanguage } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [tab, setTab] = useState<CitizenGrievanceTab>(initialTab);
@@ -84,11 +86,17 @@ export function GrievanceCitizenPortalPage({
   const [fbRating, setFbRating] = useState("5");
   const [fbComment, setFbComment] = useState("");
 
-  const handleLodge = (anonymous: boolean) => {
+  const handleLodge = async (anonymous: boolean) => {
     if (!subject.trim() || !description.trim()) {
       toast.error("Please fill in subject and description.");
       return;
     }
+    const ok = await confirm({
+      title: anonymous ? "Submit anonymous complaint?" : "Submit your complaint?",
+      description: anonymous ? "You will receive a one-time Tracking Number and 6-digit PIN." : "Your complaint will be routed to the designated officer.",
+      confirmLabel: "Yes, Submit",
+    });
+    if (!ok) return;
     const res = createComplaint({
       subject,
       description,
@@ -135,10 +143,12 @@ export function GrievanceCitizenPortalPage({
     setTrackedCase(found);
   };
 
-  const handleAppeal = () => {
+  const handleAppeal = async () => {
     const found = db.complaints.find((c) => c.trackingNo.toUpperCase() === appTrackNo.trim().toUpperCase());
     if (!found) return toast.error("Tracking number not found.");
     if (!appReason.trim()) return toast.error("Please state your appeal grounds.");
+    const ok = await confirm({ title: `File appeal for ${found.trackingNo}?`, confirmLabel: "Yes, Submit Appeal" });
+    if (!ok) return;
     const res = fileAppeal(found.id, appReason, "Re-review of decision", found.complainant.fullName ?? "Citizen", found.complainant.isAnonymous);
     if (res.ok) {
       toast.success(`Appeal filed: ${res.data?.appealNo}`);
@@ -147,8 +157,10 @@ export function GrievanceCitizenPortalPage({
     }
   };
 
-  const handleRti = () => {
+  const handleRti = async () => {
     if (!rtiName.trim() || !rtiInfo.trim()) return toast.error("Name and requested info required.");
+    const ok = await confirm({ title: "Submit RTI Act 2009 request?", confirmLabel: "Yes, Submit RTI" });
+    if (!ok) return;
     const res = createRtiRequest({
       applicantName: rtiName,
       mobile: rtiMobile || "017XX-XXXXXX",
@@ -165,8 +177,10 @@ export function GrievanceCitizenPortalPage({
     }
   };
 
-  const handleFeedback = () => {
+  const handleFeedback = async () => {
     if (!fbComment.trim()) return toast.error("Please add a brief comment.");
+    const ok = await confirm({ title: "Submit your satisfaction feedback?", confirmLabel: "Yes, Submit" });
+    if (!ok) return;
     submitCsatFeedback({
       trackingNo: fbTrack || undefined,
       citizenName: "Portal Citizen",
