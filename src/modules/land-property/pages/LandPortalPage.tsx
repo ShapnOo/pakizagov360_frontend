@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { CitizenPortalShell } from "@/modules/citizen-services/components/citizen/CitizenPortalShell";
@@ -88,6 +89,7 @@ interface LandPortalPageProps {
 
 export function LandPortalPage({ currentPath, onNavigate }: LandPortalPageProps) {
   const { language, toggleLanguage } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const { db } = useLandDb();
 
@@ -138,7 +140,7 @@ export function LandPortalPage({ currentPath, onNavigate }: LandPortalPageProps)
   const dueTaxes = useMemo(() => db.taxes.filter((t) => t.status === "DUE"), [db.taxes]);
   const dueLeases = useMemo(() => db.leases.filter((l) => l.duesBdt > 0), [db.leases]);
 
-  const handleSubmitApp = (e: React.FormEvent) => {
+  const handleSubmitApp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!applicantName.trim()) {
       toast.error(isBn ? "আবেদনকারীর নাম দিন।" : "Applicant name is required.");
@@ -152,6 +154,11 @@ export function LandPortalPage({ currentPath, onNavigate }: LandPortalPageProps)
       toast.error(isBn ? "সঠিক ১১ অঙ্কের মোবাইল নম্বর দিন।" : "Enter a valid 11-digit BD mobile (01XXXXXXXXX).");
       return;
     }
+    const ok = await confirm({
+      title: isBn ? "আপনার আবেদনটি জমা দিতে নিশ্চিত?" : "Submit your land application?",
+      confirmLabel: isBn ? "হ্যাঁ, জমা দিন" : "Yes, Submit",
+    });
+    if (!ok) return;
     if (subject.trim().length < 5 || details.trim().length < 15) {
       toast.error(isBn ? "বিষয় ও বিস্তারিত বিবরণ সঠিকভাবে লিখুন।" : "Provide subject and details (min 15 chars).");
       return;
