@@ -1,16 +1,23 @@
 import { useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { Download, FileText, Plus, Printer, Save } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { GradeBadge } from "@/components/shared/feedback/GradeBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormSelect } from "@/components/shared/form/FormSelect";
 import { MaskedPiiField } from "@/components/shared/forms/MaskedPiiField";
 import { useAppStore } from "@/stores/useAppStore";
 import { EmployeeStatusBadge, LpcLockBadge } from "./EmployeeStatusBadge";
 import { useHrmisDb } from "../hooks/useHrmisDb";
-import { logHrmisPiiReveal } from "../services/hrmisService";
+import {
+  addServiceBookEntry,
+  logHrmisPiiReveal,
+  updateEmployeePsr,
+} from "../services/hrmisService";
 import { computeGpfSlabProfit } from "../services/payrollEngine";
-import type { EmployeeRecord } from "../types";
+import type { EmployeeRecord, ServiceBookEntry } from "../types";
 
 type TabId = "overview" | "service-book" | "leave" | "acr" | "payroll" | "gpf" | "disciplinary" | "audit";
 
@@ -25,6 +32,18 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "audit", label: "Docs & Audit" },
 ];
 
+const SERVICE_BOOK_TYPES: Array<{ value: ServiceBookEntry["entryType"]; label: string }> = [
+  { value: "APPOINTMENT", label: "Appointment" },
+  { value: "CONFIRMATION", label: "Confirmation" },
+  { value: "POSTING", label: "Posting / Transfer" },
+  { value: "PROMOTION", label: "Promotion" },
+  { value: "INCREMENT", label: "Annual Increment" },
+  { value: "LEAVE", label: "Leave Record" },
+  { value: "AWARD", label: "Award / Commendation" },
+  { value: "PENALTY", label: "Penalty / Disciplinary" },
+  { value: "PRL", label: "PRL / Retirement" },
+];
+
 export function EmployeeProfile360Modal({
   employee,
   open,
@@ -36,13 +55,73 @@ export function EmployeeProfile360Modal({
 }) {
   const db = useHrmisDb();
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<TabId>("overview");
   const [printOpen, setPrintOpen] = useState(false);
+  const [gemsPrintOpen, setGemsPrintOpen] = useState(false);
+
+  // Form #3: Digital Service Book Entry
+  const [sbType, setSbType] = useState<ServiceBookEntry["entryType"]>("INCREMENT");
+  const [sbDate, setSbDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sbMemo, setSbMemo] = useState("");
+  const [sbDesc, setSbDesc] = useState("");
+
+  // PSR Tax Return (Income Tax Act 2023 Sec 264)
+  const [psrFy, setPsrFy] = useState("2025-26");
+  const [psrAck, setPsrAck] = useState("");
 
   if (!employee) return null;
   const live = db.employees.find((e) => e.id === employee.id) ?? employee;
   const canSeeSensitive = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN" || activeRole === "LEGAL" || activeRole === "SO";
   const gpfProj = computeGpfSlabProfit(live.gpfBalance, db.institution.gpfProfitSlabs);
+
+  const handleAddServiceBook = async () => {
+    if (!sbMemo.trim() || !sbDesc.trim()) {
+      toast.error("Memo No and description are required.");
+      return;
+    }
+    const ok = await confirm({
+      title: `Record ${sbType} in Service Book for ${live.employeeCode}?`,
+      description: `${sbMemo.trim()} — ${sbDesc.trim()}`,
+      confirmLabel: "Yes, Save Entry",
+    });
+    if (!ok) return;
+    const res = addServiceBookEntry(
+      {
+        employeeId: live.id,
+        entryDate: sbDate,
+        entryType: sbType,
+        memoNo: sbMemo,
+        descriptionEn: sbDesc,
+        verifiedBy: "Tahmid Afsar Shapno",
+      },
+      live.employeeCode,
+    );
+    if (res.ok) {
+      toast.success("Service Book entry recorded.");
+      setSbMemo("");
+      setSbDesc("");
+    } else {
+      toast.error(res.error ?? "Failed to record Service Book entry.");
+    }
+  };
+
+  const handleUpdatePsr = async () => {
+    const ack = psrAck.trim() || live.psrAckNo || "";
+    const ok = await confirm({
+      title: `Mark PSR Tax Return as Submitted for ${live.employeeCode}?`,
+      description: `FY ${psrFy} • Ack No: ${ack || "N/A"} (Income Tax Act 2023 Sec 264)`,
+      confirmLabel: "Yes, Update PSR",
+    });
+    if (!ok) return;
+    const res = updateEmployeePsr(live.id, true, psrFy, ack);
+    if (res.ok) {
+      toast.success("PSR submission status updated.");
+      setPsrAck("");
+    } else {
+      toast.error(res.error ?? "Failed to update PSR status.");
+    }
+  };
 
   const handleExportGems = () => {
     const payload = {
@@ -88,6 +167,9 @@ export function EmployeeProfile360Modal({
             <div className="flex items-center gap-2">
               <button type="button" onClick={handleExportGems} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold cursor-pointer">
                 <Download className="size-3.5" /> GEMS JSON
+              </button>
+              <button type="button" onClick={() => setGemsPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold cursor-pointer">
+                <FileText className="size-3.5" /> GEMS A4
               </button>
               <button type="button" onClick={() => setPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white cursor-pointer">
                 <Printer className="size-3.5" /> Service Book A4
@@ -138,7 +220,35 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "service-book" && (
-              <div className="space-y-2">
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2.5">
+                  <h4 className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-muted-foreground">
+                    <Plus className="size-3.5 text-primary" /> Record Service Book Entry (Form #3)
+                  </h4>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <FormSelect
+                      label="Event Type"
+                      value={sbType}
+                      onChange={(e) => setSbType(e.target.value as ServiceBookEntry["entryType"])}
+                      options={SERVICE_BOOK_TYPES}
+                    />
+                    <FormInput label="Entry Date" type="date" value={sbDate} onChange={(e) => setSbDate(e.target.value)} />
+                    <FormInput label="Memo / GO No *" value={sbMemo} onChange={(e) => setSbMemo(e.target.value)} placeholder="EST-2026-445" />
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <div className="flex-1">
+                      <FormInput label="Description *" value={sbDesc} onChange={(e) => setSbDesc(e.target.value)} placeholder="e.g., Annual increment granted under NPS 2015" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddServiceBook}
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-foreground cursor-pointer"
+                    >
+                      <Save className="size-3.5" /> Add Entry
+                    </button>
+                  </div>
+                </div>
+
                 {db.serviceBook.filter((s) => s.employeeId === live.id).map((s) => (
                   <div key={s.id} className="rounded-xl border border-border bg-card p-3">
                     <div className="flex justify-between">
@@ -146,6 +256,7 @@ export function EmployeeProfile360Modal({
                       <span className="font-mono text-[11px] text-muted-foreground">{s.entryDate}</span>
                     </div>
                     <p className="mt-1">{s.descriptionEn}</p>
+                    <p className="mt-1 text-[10.5px] text-muted-foreground">Verified by: {s.verifiedBy}</p>
                   </div>
                 ))}
                 {db.serviceBook.filter((s) => s.employeeId === live.id).length === 0 && (
@@ -188,11 +299,29 @@ export function EmployeeProfile360Modal({
             )}
 
             {tab === "payroll" && (
-              <div className="rounded-xl border border-border bg-card p-4 space-y-2">
-                <p><span className="text-muted-foreground">Basic Pay:</span> <strong className="font-mono">৳{live.basicPay.toLocaleString("en-IN")}</strong> (Grade {live.grade}, Step {live.step})</p>
-                <p><span className="text-muted-foreground">House Rent Tier:</span> <strong>{live.houseRentTier}</strong></p>
-                <p><span className="text-muted-foreground">Bank:</span> {live.bankAccount.bankName} — {live.bankAccount.branchName} (Routing: {live.bankAccount.routingNo})</p>
-                <p><span className="text-muted-foreground">PSR Tax Return (Sec 264):</span> <strong className={live.psrSubmitted ? "text-emerald-700" : "text-rose-700"}>{live.psrSubmitted ? `Submitted (${live.psrAckNo})` : "Pending"}</strong></p>
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                  <p><span className="text-muted-foreground">Basic Pay:</span> <strong className="font-mono">৳{live.basicPay.toLocaleString("en-IN")}</strong> (Grade {live.grade}, Step {live.step})</p>
+                  <p><span className="text-muted-foreground">House Rent Tier:</span> <strong>{live.houseRentTier}</strong></p>
+                  <p><span className="text-muted-foreground">Bank:</span> {live.bankAccount.bankName} — {live.bankAccount.branchName} (Routing: {live.bankAccount.routingNo})</p>
+                  <p><span className="text-muted-foreground">PSR Tax Return (Sec 264):</span> <strong className={live.psrSubmitted ? "text-emerald-700" : "text-rose-700"}>{live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"} • FY ${live.psrFiscalYear ?? "2025-26"})` : "Pending"}</strong></p>
+                </div>
+                {!live.psrSubmitted && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
+                    <p className="text-[11px] font-extrabold uppercase text-amber-900">Record PSR Submission (Income Tax Act 2023 Sec 264)</p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <FormInput label="Fiscal Year" value={psrFy} onChange={(e) => setPsrFy(e.target.value)} />
+                      <FormInput label="Acknowledgement No" value={psrAck} onChange={(e) => setPsrAck(e.target.value)} placeholder="PSR-2026-9981" />
+                      <button
+                        type="button"
+                        onClick={handleUpdatePsr}
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Save className="size-3.5" /> Mark Submitted
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -261,6 +390,44 @@ export function EmployeeProfile360Modal({
                 { label: "Grade & Cadre", value: `Grade ${live.grade} (${live.cadreType})` },
                 { label: "Joining Date", value: live.joiningDate, mono: true },
                 { label: "Retirement Date", value: live.retirementDate, mono: true },
+                { label: "FTC / Dept Exam", value: `${live.ftcCompleted ? "FTC Completed" : "FTC Pending"} • ${live.deptExamPassed ? "Exam Passed" : "Exam Pending"}` },
+                { label: "Nominees", value: live.nominees.map((n) => `${n.name} (${n.sharePct}%)`).join(", ") || "—" },
+              ],
+            },
+            {
+              title: "Chronological Service Book Ledger",
+              fields: db.serviceBook
+                .filter((s) => s.employeeId === live.id)
+                .map((s) => ({
+                  label: `${s.entryDate} • ${s.entryType}`,
+                  value: `${s.memoNo} — ${s.descriptionEn}`,
+                })),
+            },
+          ]}
+        />
+      )}
+
+      {gemsPrintOpen && (
+        <GovRecordViewModal
+          open={gemsPrintOpen}
+          onClose={() => setGemsPrintOpen(false)}
+          title={`GEMS PDS Profile — ${live.gemsId ?? live.employeeCode}`}
+          formTitle="GEMS PDS PROFILE SHEET (gems.gov.bd COMPATIBLE)"
+          refNo={live.gemsId ?? live.employeeCode}
+          date={new Date().toISOString().slice(0, 10)}
+          wingName="Personal Data Sheet (PDS) • Ministry of Public Infrastructure & Estates"
+          sections={[
+            {
+              title: "Core Identification & Cadre",
+              fields: [
+                { label: "GEMS ID", value: live.gemsId ?? "—", mono: true },
+                { label: "Employee Code", value: live.employeeCode, mono: true },
+                { label: "Full Name (EN / BN)", value: `${live.fullNameEn} / ${live.fullNameBn}` },
+                { label: "Designation", value: `${live.designationEn} (${live.designationBn})` },
+                { label: "Grade / Cadre / Batch", value: `Grade ${live.grade} • ${live.cadreType} ${live.batchLabel ? `• ${live.batchLabel}` : ""}` },
+                { label: "Current Office", value: live.currentOfficeId, mono: true },
+                { label: "Joining / Retirement", value: `${live.joiningDate} → ${live.retirementDate}`, mono: true },
+                { label: "PSR Status (Sec 264)", value: live.psrSubmitted ? `Submitted (${live.psrAckNo ?? "ACK"})` : "Pending" },
               ],
             },
           ]}
