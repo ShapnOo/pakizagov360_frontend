@@ -88,7 +88,7 @@ export function isValidTenderValidity(days: number): boolean {
  */
 export function detectPackageSplitting(
   requisitions: PurchaseRequisition[],
-  rfqMaxBdt = PPR_2025_THRESHOLDS.rfqGoodsMaxBdt,
+  rfqMaxBdt: number = PPR_2025_THRESHOLDS.rfqGoodsMaxBdt,
 ): Set<string> {
   const buckets = new Map<string, PurchaseRequisition[]>();
   requisitions.forEach((r) => {
