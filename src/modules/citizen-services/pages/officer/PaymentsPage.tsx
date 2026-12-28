@@ -14,6 +14,7 @@ import {
   type DataTableColumn,
 } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -52,6 +53,7 @@ interface PaymentsPageProps {
 
 export function PaymentsPage({ mode, onNavigate }: PaymentsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const isReadOnly = activeRole === "AUD";
@@ -95,8 +97,10 @@ export function PaymentsPage({ mode, onNavigate }: PaymentsPageProps) {
     return { totalCollected, totalReconciled, byMethod };
   }, [db.payments]);
 
-  const handleCollect = () => {
+  const handleCollect = async () => {
     if (!collectTarget || isReadOnly) return;
+    const ok = await confirm({ title: `Confirm payment collection for ${collectTarget.trackingNo}?`, confirmLabel: "Yes, Record Payment" });
+    if (!ok) return;
     const res = recordMockPayment({
       paymentId: collectTarget.id,
       method: payMethod,
@@ -112,12 +116,14 @@ export function PaymentsPage({ mode, onNavigate }: PaymentsPageProps) {
     setPayRef("");
   };
 
-  const handleProcessRefund = () => {
+  const handleProcessRefund = async () => {
     if (!refundTarget || !canReconcile) return;
     if (refundReason.trim().length < 5) {
       toast.error("Refund reason must be at least 5 characters.");
       return;
     }
+    const ok = await confirm({ title: `Process refund for ${refundTarget.trackingNo}?`, confirmLabel: "Yes, Process Refund", variant: "destructive" });
+    if (!ok) return;
     updateCspDb((curr) =>
       appendCspAuditLog(
         {
