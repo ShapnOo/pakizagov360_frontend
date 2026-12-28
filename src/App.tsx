@@ -70,6 +70,20 @@ import { MisReportsPage } from "@/modules/mis-analytics/pages/MisReportsPage";
 import { MisGovernancePage } from "@/modules/mis-analytics/pages/MisGovernancePage";
 import { MisSettingsPage } from "@/modules/mis-analytics/pages/MisSettingsPage";
 import { MisPublicPortalPage } from "@/modules/mis-analytics/pages/MisPublicPortalPage";
+import { GrievanceDashboardPage } from "@/modules/grievance-support/pages/GrievanceDashboardPage";
+import { GrievanceMyDeskPage, type MyDeskSection } from "@/modules/grievance-support/pages/GrievanceMyDeskPage";
+import { GrievanceRegisterPage, type RegisterSection } from "@/modules/grievance-support/pages/GrievanceRegisterPage";
+import { GrievanceIntakePage, type IntakeSection } from "@/modules/grievance-support/pages/GrievanceIntakePage";
+import { GrievanceTriagePage, type TriageSection } from "@/modules/grievance-support/pages/GrievanceTriagePage";
+import { GrievanceInvestigationPage, type InvestigationSection } from "@/modules/grievance-support/pages/GrievanceInvestigationPage";
+import { GrievanceCorrespondencePage, type CorrespondenceSection } from "@/modules/grievance-support/pages/GrievanceCorrespondencePage";
+import { GrievanceResolutionPage, type ResolutionSection } from "@/modules/grievance-support/pages/GrievanceResolutionPage";
+import { GrievanceAppealPage, type AppealSection } from "@/modules/grievance-support/pages/GrievanceAppealPage";
+import { GrievanceSupportPage, type SupportSection } from "@/modules/grievance-support/pages/GrievanceSupportPage";
+import { GrievanceSensitivePage, type SensitiveSection } from "@/modules/grievance-support/pages/GrievanceSensitivePage";
+import { GrievanceReportsPage, type ReportSection } from "@/modules/grievance-support/pages/GrievanceReportsPage";
+import { GrievanceSettingsPage, type SettingsSection } from "@/modules/grievance-support/pages/GrievanceSettingsPage";
+import { GrievanceCitizenPortalPage, type CitizenGrievanceTab } from "@/modules/grievance-support/pages/GrievanceCitizenPortalPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -257,6 +271,15 @@ export function App() {
         }}
       />
     );
+  }
+
+  if (cleanPath.startsWith("/portal/grievance")) {
+    const sub = cleanPath.replace("/portal/grievance", "").replace(/^\//, "").split("/")[0];
+    const validTabs: CitizenGrievanceTab[] = ["home", "submit", "anonymous", "track", "appeal", "rti", "help", "feedback"];
+    const initialTab: CitizenGrievanceTab = validTabs.includes(sub as CitizenGrievanceTab)
+      ? (sub as CitizenGrievanceTab)
+      : "home";
+    return <GrievanceCitizenPortalPage initialTab={initialTab} />;
   }
 
   if (cleanPath.startsWith("/portal/land")) {
@@ -796,54 +819,59 @@ export function App() {
           </div>
         </div>
       ) : isGrievanceModule ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-primary">
-                {language === "bn"
-                  ? `${activeRoute?.parentBn || "অভিযোগ ও সহায়তা"} • মডিউল ০৯`
-                  : `${activeRoute?.parentEn || "Grievance & Support"} • Module 09`}
-              </div>
-              <h2 className="text-lg font-extrabold text-foreground">
-                {activeRoute
-                  ? language === "bn"
-                    ? activeRoute.labelBn
-                    : activeRoute.labelEn
-                  : language === "bn"
-                    ? "অভিযোগ ড্যাশবোর্ড"
-                    : "Executive Grievance Dashboard"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Route: <code className="text-primary font-semibold">{cleanPath}</code>
-                {" • "}
-                Active Role:{" "}
-                <span className="font-bold text-foreground">
-                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
-                </span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleNavigate("/e-office/dashboard")}
-              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>{language === "bn" ? "ই-অফিসে ফিরুন" : "Switch to e-Office"}</span>
-              <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-          <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-10 text-center space-y-2">
-            <div className="text-sm font-extrabold text-foreground">
-              {language === "bn"
-                ? "অভিযোগ ও সহায়তা সাইডবার মেনু ও রাউট সফলভাবে যুক্ত হয়েছে"
-                : "Grievance & Citizen Support sidebar menu & route wired successfully"}
-            </div>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              {language === "bn"
-                ? `এই মডিউলের ${flattened.length}টি মেনু এন্ট্রি ই-অফিস, নাগরিক সেবা ও ভূমির একই টপবার ও সাইডবারে যুক্ত করা হয়েছে। পরবর্তী ধাপে পেজগুলো তৈরি করা হবে।`
-                : `All ${flattened.length} Grievance & Support menu entries are live inside the exact same Topbar & Sidebar shell as e-Office, Citizen Services, and Land & Property. Ready for page-by-page design next.`}
-            </p>
-          </div>
-        </div>
+        cleanPath === "/grievance/dashboard" || cleanPath === "/grievance" ? (
+          <GrievanceDashboardPage onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/grievance/my-desk/") ? (
+          <GrievanceMyDeskPage
+            section={(cleanPath.split("/")[3] || "assigned") as MyDeskSection}
+          />
+        ) : cleanPath.startsWith("/grievance/register/") ? (
+          <GrievanceRegisterPage
+            section={(cleanPath.split("/")[3] || "all") as RegisterSection}
+          />
+        ) : cleanPath.startsWith("/grievance/intake/") ? (
+          <GrievanceIntakePage
+            section={(cleanPath.split("/")[3] || "new") as IntakeSection}
+          />
+        ) : cleanPath.startsWith("/grievance/triage/") ? (
+          <GrievanceTriagePage
+            section={(cleanPath.split("/")[3] || "unassigned") as TriageSection}
+          />
+        ) : cleanPath.startsWith("/grievance/investigation/") ? (
+          <GrievanceInvestigationPage
+            section={(cleanPath.split("/")[3] || "queue") as InvestigationSection}
+          />
+        ) : cleanPath.startsWith("/grievance/correspondence/") ? (
+          <GrievanceCorrespondencePage
+            section={(cleanPath.split("/")[3] || "queries") as CorrespondenceSection}
+          />
+        ) : cleanPath.startsWith("/grievance/resolution/") ? (
+          <GrievanceResolutionPage
+            section={(cleanPath.split("/")[3] || "drafts") as ResolutionSection}
+          />
+        ) : cleanPath.startsWith("/grievance/appeal/") ? (
+          <GrievanceAppealPage
+            section={(cleanPath.split("/")[3] || "queue") as AppealSection}
+          />
+        ) : cleanPath.startsWith("/grievance/support/") ? (
+          <GrievanceSupportPage
+            section={(cleanPath.split("/")[3] || "tickets") as SupportSection}
+          />
+        ) : cleanPath.startsWith("/grievance/sensitive/") ? (
+          <GrievanceSensitivePage
+            section={(cleanPath.split("/")[3] || "whistleblower") as SensitiveSection}
+          />
+        ) : cleanPath.startsWith("/grievance/reports/") ? (
+          <GrievanceReportsPage
+            section={(cleanPath.split("/")[3] || "grs-monthly") as ReportSection}
+          />
+        ) : cleanPath.startsWith("/grievance/settings/") ? (
+          <GrievanceSettingsPage
+            section={(cleanPath.split("/")[3] || "types") as SettingsSection}
+          />
+        ) : (
+          <GrievanceDashboardPage onNavigate={handleNavigate} />
+        )
       ) : isLandModule ? (
         cleanPath === "/land-property/dashboard" ? (
           <LandDashboardPage onNavigate={handleNavigate} />
