@@ -15,6 +15,8 @@ import {
 } from "../constants/grievanceConstants";
 import { useGrievanceDb } from "../hooks/useGrievanceDb";
 import {
+  addCallbackRequest,
+  addCorrespondence,
   createComplaint,
   createRtiRequest,
   fileAppeal,
@@ -27,6 +29,8 @@ export type CitizenGrievanceTab =
   | "submit"
   | "anonymous"
   | "track"
+  | "my-complaints"
+  | "reply"
   | "appeal"
   | "rti"
   | "help"
@@ -37,9 +41,11 @@ const PORTAL_NAV: Array<{ id: CitizenGrievanceTab; labelEn: string; labelBn: str
   { id: "submit", labelEn: "Lodge Complaint", labelBn: "অভিযোগ দাখিল", icon: MessageSquarePlus },
   { id: "anonymous", labelEn: "Anonymous (PIN)", labelBn: "বেনামী অভিযোগ", icon: Lock },
   { id: "track", labelEn: "Track Status", labelBn: "অবস্থা দেখুন", icon: Search },
+  { id: "my-complaints", labelEn: "My Complaints", labelBn: "আমার অভিযোগ", icon: ShieldCheck },
+  { id: "reply", labelEn: "Reply to Query", labelBn: "জবাব দিন", icon: MessageSquarePlus },
   { id: "appeal", labelEn: "File Appeal", labelBn: "আপিল করুন", icon: Scale },
   { id: "rti", labelEn: "RTI 2009", labelBn: "তথ্য অধিকার", icon: FileQuestion },
-  { id: "help", labelEn: "Help & FAQs", labelBn: "সহায়তা", icon: ShieldCheck },
+  { id: "help", labelEn: "Help & Callback", labelBn: "সহায়তা ও কলব্যাক", icon: ShieldCheck },
   { id: "feedback", labelEn: "Feedback (CSAT)", labelBn: "মতামত", icon: Star },
 ];
 
@@ -85,6 +91,53 @@ export function GrievanceCitizenPortalPage({
   const [fbTrack, setFbTrack] = useState("");
   const [fbRating, setFbRating] = useState("5");
   const [fbComment, setFbComment] = useState("");
+  const [fbRemedyReceived, setFbRemedyReceived] = useState("YES_FULLY");
+
+  // Callback request (Help)
+  const [cbName, setCbName] = useState("");
+  const [cbMobile, setCbMobile] = useState("");
+  const [cbTopic, setCbTopic] = useState("");
+  const [cbSlot, setCbSlot] = useState("Today 02:00 PM – 04:00 PM");
+
+  // Citizen Reply to Officer Query
+  const [replyTrackNo, setReplyTrackNo] = useState("GRS-2026-00116");
+  const [replyText, setReplyText] = useState("");
+
+  const handleCitizenReply = async () => {
+    const found = db.complaints.find((c) => c.trackingNo.toUpperCase() === replyTrackNo.trim().toUpperCase());
+    if (!found) return toast.error("Tracking number not found.");
+    if (!replyText.trim()) return toast.error("Please enter your reply message.");
+    const ok = await confirm({ title: `Submit reply for ${found.trackingNo}?`, confirmLabel: "Yes, Submit Reply" });
+    if (!ok) return;
+    addCorrespondence({
+      complaintId: found.id,
+      trackingNo: found.trackingNo,
+      type: "QUERY_TO_CITIZEN",
+      direction: "INBOUND",
+      subject: `Citizen Reply — ${found.trackingNo}`,
+      body: replyText.trim(),
+      recipientName: "Grievance Redress Officer",
+      sentBy: found.complainant.fullName ?? "Citizen",
+      status: "REPLIED",
+    });
+    toast.success(`Reply recorded for ${found.trackingNo}.`);
+    setReplyText("");
+  };
+
+  const handleCallbackRequest = async () => {
+    if (!cbName.trim() || !cbMobile.trim()) return toast.error("Name and mobile number required.");
+    const ok = await confirm({ title: "Submit callback request?", confirmLabel: "Yes, Request Callback" });
+    if (!ok) return;
+    addCallbackRequest({
+      citizenName: cbName.trim(),
+      mobile: cbMobile.trim(),
+      preferredSlot: cbSlot,
+      topic: cbTopic.trim() || "General Grievance Inquiry",
+      language,
+    });
+    toast.success("Callback request logged. Helpline 333 agent will call you.");
+    setCbName(""); setCbMobile(""); setCbTopic("");
+  };
 
   const handleLodge = async (anonymous: boolean) => {
     if (!subject.trim() || !description.trim()) {
@@ -364,8 +417,56 @@ export function GrievanceCitizenPortalPage({
           </div>
         )}
 
-        {tab === "help" && (
+        {tab === "my-complaints" && (
           <div className="space-y-3">
+            <h2 className="text-base font-extrabold text-slate-900">
+              {isBn ? "আমার অভিযোগসমূহ (ডেমো নাগরিক)" : "My Complaints (Demo Citizen View)"}
+            </h2>
+            {db.complaints.filter((c) => !c.complainant.isAnonymous).slice(0, 8).map((c) => (
+              <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono text-xs font-extrabold text-emerald-700">{c.trackingNo}</span>
+                  <p className="text-sm font-bold text-slate-900">{isBn && c.subjectBn ? c.subjectBn : c.subject}</p>
+                  <p className="text-[11px] text-slate-500">Submitted: {c.submittedAt} • SLA Due: {c.slaDueDate}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <GrievanceStatusBadge status={c.status} language={language} />
+                  <GrievanceSlaBadge complaint={c} holidays={db.holidays} language={language} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "reply" && (
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+            <h2 className="text-base font-extrabold text-slate-900">Reply to Officer Query / Notice</h2>
+            <FormInput label="Tracking Number *" value={replyTrackNo} onChange={(e) => setReplyTrackNo(e.target.value)} placeholder="GRS-2026-00116" />
+            <FormTextarea label="Your Clarification / Challan Reference *" value={replyText} onChange={(e) => setReplyText(e.target.value)} rows={4} placeholder="Provide requested explanation, challan number, or reference..." />
+            <button type="button" onClick={handleCitizenReply} className="h-10 rounded-xl bg-emerald-700 px-5 text-xs font-extrabold text-white cursor-pointer">
+              Submit Reply
+            </button>
+          </div>
+        )}
+
+        {tab === "help" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
+              <h2 className="text-base font-extrabold text-slate-900">Request a Callback (Helpline 333)</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormInput label="Your Name *" value={cbName} onChange={(e) => setCbName(e.target.value)} />
+                <FormInput label="Mobile Number *" value={cbMobile} onChange={(e) => setCbMobile(e.target.value)} placeholder="017XX-XXXXXX" />
+                <FormInput label="Topic" value={cbTopic} onChange={(e) => setCbTopic(e.target.value)} placeholder="e.g. Mutation delay / PIN issue" />
+                <FormSelect label="Preferred Slot" value={cbSlot} onChange={(e) => setCbSlot(e.target.value)} options={[
+                  { value: "Today 02:00 PM – 04:00 PM", label: "Today 02:00 PM – 04:00 PM" },
+                  { value: "Tomorrow 10:00 AM – 12:00 PM", label: "Tomorrow 10:00 AM – 12:00 PM" },
+                  { value: "Tomorrow 02:00 PM – 04:00 PM", label: "Tomorrow 02:00 PM – 04:00 PM" },
+                ]} />
+              </div>
+              <button type="button" onClick={handleCallbackRequest} className="h-9 rounded-xl bg-emerald-700 px-4 text-xs font-extrabold text-white cursor-pointer">
+                Request Callback
+              </button>
+            </div>
             <h2 className="text-base font-extrabold">Frequently Asked Questions (EN / BN)</h2>
             {db.knowledgeArticles.map((k) => (
               <div key={k.id} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -380,7 +481,14 @@ export function GrievanceCitizenPortalPage({
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
             <h2 className="text-base font-extrabold">Citizen Satisfaction (CSAT) Feedback (Form #18)</h2>
             <FormInput label="Tracking Number (optional)" value={fbTrack} onChange={(e) => setFbTrack(e.target.value)} />
-            <FormSelect label="Satisfaction Rating" value={fbRating} onChange={(e) => setFbRating(e.target.value)} options={["5", "4", "3", "2", "1"].map((v) => ({ value: v, label: `${v} / 5` }))} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormSelect label="Overall Satisfaction Rating" value={fbRating} onChange={(e) => setFbRating(e.target.value)} options={["5", "4", "3", "2", "1"].map((v) => ({ value: v, label: `${v} / 5` }))} />
+              <FormSelect label="Was the Promised Remedy Received?" value={fbRemedyReceived} onChange={(e) => setFbRemedyReceived(e.target.value)} options={[
+                { value: "YES_FULLY", label: "Yes, Fully Received" },
+                { value: "PARTIALLY", label: "Partially Received" },
+                { value: "NOT_YET", label: "Not Yet" },
+              ]} />
+            </div>
             <FormTextarea label="Your Feedback *" value={fbComment} onChange={(e) => setFbComment(e.target.value)} rows={3} />
             <button type="button" onClick={handleFeedback} className="h-10 rounded-xl bg-emerald-700 px-5 text-xs font-extrabold text-white cursor-pointer">Submit Feedback</button>
           </div>
