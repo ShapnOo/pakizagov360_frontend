@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Eye, Globe2, Map } from "lucide-react";
+import { CheckCircle2, Eye, Globe2, Map, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { FormInput } from "@/components/shared/form/FormInput";
+import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { BangladeshLandMap } from "../components/BangladeshLandMap";
 import { useLandDb } from "../hooks/useLandDb";
 import { reconcileSurveyMismatch } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import { formatAreaSummary } from "../utils/landAreaUtils";
 import type { LandRecord, SurveyDemarcation } from "../types/landTypes";
 
@@ -56,6 +60,18 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
   const [mapViewMode, setMapViewMode] = useState<"BD_MAP" | "MOUZA_PARCELS">("BD_MAP");
   const [selectedRegion, setSelectedRegion] = useState<{ label: string; lands: LandRecord[] } | null>(null);
   const selectedLand = db.lands.find((l) => l.id === selectedLandId) || db.lands[0];
+
+  // Form #9: Log Survey / Demarcation
+  const [surveyOpen, setSurveyOpen] = useState(false);
+  const [srvLandId, setSrvLandId] = useState(db.lands[0]?.id || "");
+  const [srvWo, setSrvWo] = useState(`WO-SRV-${new Date().getFullYear()}-0${db.surveys.length + 1}`);
+  const [srvDate, setSrvDate] = useState(new Date().toISOString().slice(0, 10));
+  const [srvSheet, setSrvSheet] = useState("Sheet-01");
+  const [srvMeasured, setSrvMeasured] = useState("100");
+  const [srvPillars, setSrvPillars] = useState("4");
+  const [srvRemarks, setSrvRemarks] = useState("");
+  const srvTargetLand = db.lands.find((l) => l.id === srvLandId);
+  const srvVariance = Number(((Number(srvMeasured) || 0) - (srvTargetLand?.totalAreaDecimal || 0)).toFixed(2));
 
   const rows = useMemo(() => {
     if (mode === "MISMATCH") {
@@ -113,6 +129,11 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
           { label: isBn ? "জরিপ ও নকশা" : "Survey & Map" },
           { label: isBn ? meta.bn : meta.en },
         ]}
+        primaryAction={
+          canWrite && mode !== "MOUZA_MAP"
+            ? { label: "+ Log Survey (Form #9)", icon: Plus, onClick: () => setSurveyOpen(true) }
+            : undefined
+        }
       />
 
       {mode === "MOUZA_MAP" ? (
@@ -309,6 +330,89 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
           onRowClick={(s) => onNavigate(`/land-property/land-register/${s.landId}`)}
         />
       )}
+
+      {/* Form #9: Log Survey / Demarcation Modal */}
+      <ViewModal
+        open={surveyOpen}
+        onOpenChange={(o) => !o && setSurveyOpen(false)}
+        title="Log Survey & Demarcation (Form #9)"
+        subtitle="Automatically computes variance vs recorded Khatian area"
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setSurveyOpen(false)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!srvTargetLand || !srvWo.trim()) {
+                  toast.error("Land plot and Work Order No are required.");
+                  return;
+                }
+                const entry: SurveyDemarcation = {
+                  id: `srv-${Date.now()}`,
+                  workOrderNo: srvWo.trim(),
+                  landId: srvTargetLand.id,
+                  inspectionDate: srvDate,
+                  mapSheetNo: srvSheet.trim() || "Sheet-01",
+                  measuredAreaDecimal: Number(srvMeasured) || 0,
+                  recordAreaDecimal: srvTargetLand.totalAreaDecimal,
+                  varianceDecimal: srvVariance,
+                  pillarsInstalled: Math.max(0, Number(srvPillars) || 0),
+                  boundariesMatch: Math.abs(srvVariance) <= 0.01,
+                  reconciled: Math.abs(srvVariance) <= 0.01,
+                  surveyorName: profile.nameEn,
+                  remarks: srvRemarks.trim() || undefined,
+                };
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    { ...curr, surveys: [entry, ...curr.surveys] },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "SURVEY_LOGGED",
+                      entityType: "SURVEY",
+                      entityRef: entry.workOrderNo,
+                      summary: `Logged survey for ${srvTargetLand.propertyNo} (variance ${entry.varianceDecimal} dec).`,
+                    },
+                  ),
+                );
+                toast.success(`Logged survey ${entry.workOrderNo}.`);
+                setSurveyOpen(false);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Survey
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label="Land Plot"
+              value={srvLandId}
+              onChange={(e) => {
+                setSrvLandId(e.target.value);
+                const found = db.lands.find((l) => l.id === e.target.value);
+                if (found) setSrvMeasured(String(found.totalAreaDecimal));
+              }}
+              options={db.lands.map((l) => ({ value: l.id, label: `${l.propertyNo} — ${l.name} (${l.totalAreaDecimal} dec)` }))}
+            />
+            <FormInput label="Work Order No" required value={srvWo} onChange={(e) => setSrvWo(e.target.value)} />
+            <FormInput label="Inspection Date" type="date" value={srvDate} onChange={(e) => setSrvDate(e.target.value)} />
+            <FormInput label="Map Sheet No" value={srvSheet} onChange={(e) => setSrvSheet(e.target.value)} />
+            <FormInput label="Measured Area (Decimal)" type="number" value={srvMeasured} onChange={(e) => setSrvMeasured(e.target.value)} />
+            <FormInput label="Pillars Installed" type="number" value={srvPillars} onChange={(e) => setSrvPillars(e.target.value)} />
+          </div>
+          <div className="rounded-xl bg-muted/40 border border-border px-3 py-2 text-xs flex justify-between">
+            <span>Record Area: <strong>{srvTargetLand?.totalAreaDecimal || 0} dec</strong></span>
+            <span className={Math.abs(srvVariance) > 0.01 ? "text-destructive font-bold" : "text-success font-bold"}>
+              Variance: {srvVariance > 0 ? `+${srvVariance}` : srvVariance} dec
+            </span>
+          </div>
+          <FormInput label="Remarks" value={srvRemarks} onChange={(e) => setSrvRemarks(e.target.value)} placeholder="Boundary observation or pillar condition..." />
+        </div>
+      </ViewModal>
     </div>
   );
 }
