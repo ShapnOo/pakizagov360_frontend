@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Eye, EyeOff, Lock } from "lucide-react";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 
 interface MaskedPiiFieldProps {
   value?: string | null;
@@ -25,10 +26,21 @@ export function MaskedPiiField({
   className = "",
 }: MaskedPiiFieldProps) {
   const [revealed, setRevealed] = useState(false);
+  const confirm = useConfirm();
 
-  const handleToggle = () => {
+  const handleToggle = async () => {
     if (!canReveal) return;
     if (!revealed) {
+      const ok = await confirm({
+        title: language === "bn" ? "সুরক্ষিত পরিচয় প্রকাশ করবেন?" : "Reveal Protected Identity (Act 2011)?",
+        description:
+          language === "bn"
+            ? "এই প্রকাশ অডিট ট্রেইলে স্থায়ীভাবে সংরক্ষিত হবে।"
+            : "Under the Whistleblower Protection Act 2011, revealing protected PII writes an immutable entry to the Audit Trail.",
+        confirmLabel: language === "bn" ? "হ্যাঁ, দেখুন" : "Yes, Reveal & Log",
+        variant: "destructive",
+      });
+      if (!ok) return;
       setRevealed(true);
       onReveal?.();
     } else {
