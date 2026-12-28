@@ -204,54 +204,54 @@ export function BangladeshLandMap({
   return (
     <div className="space-y-2.5">
       {/* Toolbar */}
-      {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setLevel("DIVISION");
-                setActiveDivId(null);
-                setZoom(1);
-              }}
-              className={`h-7 px-2.5 rounded-lg font-bold border transition-colors cursor-pointer ${
-                level === "DIVISION"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card text-foreground border-border hover:bg-muted"
-              }`}
-            >
-              {isBn ? "৮ বিভাগ" : "8 Divisions"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLevel("DISTRICT");
-                setZoom(1);
-              }}
-              className={`h-7 px-2.5 rounded-lg font-bold border transition-colors cursor-pointer ${
-                level === "DISTRICT"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card text-foreground border-border hover:bg-muted"
-              }`}
-            >
-              {isBn ? "৬৪ জেলা" : "64 Districts"}
-            </button>
-            {activeDivName && (
-              <span className="px-2 py-1 rounded-lg bg-primary/10 text-primary font-bold text-[11px] inline-flex items-center gap-1.5">
-                {activeDivName}
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="hover:underline cursor-pointer"
-                  aria-label="Reset zoom"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setLevel("DIVISION");
+              setActiveDivId(null);
+              setZoom(1);
+            }}
+            className={`h-7 px-2.5 rounded-lg font-bold border transition-colors cursor-pointer ${
+              level === "DIVISION"
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-card text-foreground border-border hover:bg-muted"
+            }`}
+          >
+            {isBn ? "৮ বিভাগ" : compact ? "BD" : "8 Divisions"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLevel("DISTRICT");
+              setZoom(1);
+            }}
+            className={`h-7 px-2.5 rounded-lg font-bold border transition-colors cursor-pointer ${
+              level === "DISTRICT"
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-card text-foreground border-border hover:bg-muted"
+            }`}
+          >
+            {isBn ? "৬৪ জেলা" : compact ? "Districts" : "64 Districts"}
+          </button>
+          {activeDivName && (
+            <span className="px-2 py-1 rounded-lg bg-primary/10 text-primary font-bold text-[10.5px] inline-flex items-center gap-1">
+              {activeDivName}
+              <button
+                type="button"
+                onClick={handleReset}
+                className="hover:underline cursor-pointer"
+                aria-label="Reset zoom"
+              >
+                ×
+              </button>
+            </span>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!compact && (
             <div className="inline-flex rounded-lg border border-border overflow-hidden bg-card">
               {(["PLOTS", "AREA", "STATUS"] as MapColorMode[]).map((m) => (
                 <button
@@ -268,31 +268,33 @@ export function BangladeshLandMap({
                 </button>
               ))}
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.35).toFixed(2))))}
-              className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
-              title="Zoom in"
-            >
-              <Plus className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
-              className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
-              title="Zoom out"
-            >
-              <Minus className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
-              title="Reset view"
-            >
-              <RotateCcw className="size-3.5" />
-            </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.35).toFixed(2))))}
+            className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
+            title="Zoom in"
+          >
+            <Plus className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+            className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
+            title="Zoom out"
+          >
+            <Minus className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="size-7 rounded-lg border border-border bg-card hover:bg-muted flex items-center justify-center cursor-pointer"
+            title="Reset view"
+          >
+            <RotateCcw className="size-3.5" />
+          </button>
+          {!compact && (
             <button
               type="button"
               onClick={() => exportSvgSnapshot(svgRef.current, "bangladesh-land-map", "png")}
@@ -301,9 +303,9 @@ export function BangladeshLandMap({
             >
               <Download className="size-3" /> PNG
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Map Canvas */}
       <div className="relative rounded-2xl border border-border/80 bg-gradient-to-b from-sky-50/80 via-slate-50 to-emerald-50/40 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-800/70 overflow-hidden shadow-inner">
@@ -412,12 +414,12 @@ export function BangladeshLandMap({
                 {showLabel && (
                   <text
                     x={cx}
-                    y={cy + (hasAlert || isFocused ? 16 : 6)}
+                    y={cy + (hasAlert || isFocused ? 23 : 6)}
                     textAnchor="middle"
                     className={`font-bold ${
                       isFocused ? "fill-slate-900 text-[11px]" : "fill-slate-800 dark:fill-slate-100 text-[10px]"
                     }`}
-                    style={{ paintOrder: "stroke", stroke: "rgba(255,255,255,0.85)", strokeWidth: 3 }}
+                    style={{ paintOrder: "stroke", stroke: "rgba(255,255,255,0.92)", strokeWidth: 3.5 }}
                   >
                     {isBn ? item.feature.properties.name_bn : item.feature.properties.name_en}
                   </text>
