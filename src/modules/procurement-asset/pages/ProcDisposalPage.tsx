@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
@@ -18,6 +19,7 @@ interface ProcDisposalPageProps {
 
 export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -158,8 +160,10 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
             <button type="button" onClick={() => setCloseTarget(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (!closeTarget) return;
+                const ok = await confirm({ title: `Close disposal ${closeTarget.caseNo} & retire assets?`, description: "Treasury challan will be verified and linked assets permanently retired.", confirmLabel: "Yes, Close & Retire", variant: "destructive" });
+                if (!ok) return;
                 const res = closeDisposalWithTreasury({
                   disposalId: closeTarget.id,
                   winningBidder: winner || "Auction Winner",
