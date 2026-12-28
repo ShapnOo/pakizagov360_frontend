@@ -48,7 +48,7 @@ export const procurementAssetMenuGroups: SidebarSectionGroup[] = [
               { id: "proc-req-asset-equipment", labelEn: "Asset / Equipment Requisition", labelBn: "সম্পদ / যন্ত্রপাতির চাহিদা", to: "/procurement/my-desk/new-requisition/asset-equipment", roles: ALL_ROLES },
               { id: "proc-req-vehicle", labelEn: "Vehicle Requisition", labelBn: "যানবাহনের চাহিদা", to: "/procurement/my-desk/new-requisition/vehicle", roles: ALL_ROLES },
               { id: "proc-req-maintenance-repair", labelEn: "Maintenance / Repair Request", labelBn: "রক্ষণাবেক্ষণ / মেরামতের আবেদন", to: "/procurement/my-desk/new-requisition/maintenance-repair", roles: ALL_ROLES },
-              { id: "proc-req-custody-transfer-return", labelEn: "Custody Transfer / Return Request", labelBn: "হেফাজত হস্তান্তর / ফেরতের আবেদন", to: "/procurement/my-desk/new-requisition/custody-transfer-return", roles: ALL_ROLES },
+              { id: "proc-req-custody-transfer-return", labelEn: "Custody Transfer / Return", labelBn: "হেফাজত হস্তান্তর / ফেরত", to: "/procurement/my-desk/new-requisition/custody-transfer-return", roles: ALL_ROLES },
               { id: "proc-req-framework-call-off", labelEn: "Framework Call-Off Request", labelBn: "ফ্রেমওয়ার্ক কল-অফের আবেদন", to: "/procurement/my-desk/new-requisition/framework-call-off", roles: ALL_ROLES },
             ],
           },
@@ -68,7 +68,7 @@ export const procurementAssetMenuGroups: SidebarSectionGroup[] = [
               { id: "proc-committee-toc", labelEn: "TOC — Tender Opening", labelBn: "টিওসি — দরপত্র খোলা", to: "/procurement/my-desk/committees", roles: [...TEC, ...PO, ...HOPE] },
               { id: "proc-committee-tec", labelEn: "TEC — Evaluation", labelBn: "টিইসি — মূল্যায়ন", to: "/procurement/my-desk/committees/tec", roles: [...TEC, ...PO, ...HOPE] },
               { id: "proc-committee-pec", labelEn: "PEC — Consultant Evaluation", labelBn: "পিইসি — পরামর্শক মূল্যায়ন", to: "/procurement/my-desk/committees/pec", roles: [...TEC, ...PO, ...HOPE] },
-              { id: "proc-committee-inspection-condemnation", labelEn: "Inspection / Condemnation Committee", labelBn: "পরিদর্শন / অকেজো ঘোষণা কমিটি", to: "/procurement/my-desk/committees/inspection-condemnation", roles: [...TEC, ...PO, ...HOPE, ...CM, ...ASSET] },
+              { id: "proc-committee-inspection-condemnation", labelEn: "Inspection & Condemnation", labelBn: "পরিদর্শন ও অকেজো কমিটি", to: "/procurement/my-desk/committees/inspection-condemnation", roles: [...TEC, ...PO, ...HOPE, ...CM, ...ASSET] },
             ],
           },
           {
