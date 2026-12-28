@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, Pencil, Plus, Printer, ReceiptText } from "lucide-re
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -21,6 +22,7 @@ interface ProcContractsPageProps {
 
 export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -175,7 +177,7 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
               <Printer className="size-3" /> Mushak-6.6
             </button>
           ) : canWrite ? (
-            <button type="button" onClick={(e) => { e.stopPropagation(); approveVendorBill(b.id, profile.nameEn, activeRole); toast.success(`Bill ${b.billNo} approved & marked PAID.`); }} className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <button type="button" onClick={async (e) => { e.stopPropagation(); const ok = await confirm({ title: `Approve & pay vendor bill ${b.billNo}?`, description: "Marks this bill APPROVED & PAID and issues Mushak-6.6.", confirmLabel: "Yes, Approve & Pay" }); if (!ok) return; approveVendorBill(b.id, profile.nameEn, activeRole); toast.success(`Bill ${b.billNo} approved & marked PAID.`); }} className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
               <CheckCircle2 className="size-3" /> Approve & Pay
             </button>
           ) : (
