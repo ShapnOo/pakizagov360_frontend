@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArchiveRestore, FileUp, FolderLock } from "lucide-react";
+import { ArchiveRestore, Eye, FileUp, FolderLock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -14,6 +14,7 @@ import {
   returnOriginalDocument,
   uploadLandDocument,
 } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import type { LandDocument } from "../types/landTypes";
 
 export type LandDocMode =
@@ -62,6 +63,20 @@ export function LandDocumentsPage({ mode, onNavigate }: LandDocumentsPageProps) 
   const [borrower, setBorrower] = useState("");
   const [dueReturn, setDueReturn] = useState("");
   const [purpose, setPurpose] = useState("");
+
+  // View & Edit Document modals
+  const [viewingDoc, setViewingDoc] = useState<LandDocument | null>(null);
+  const [editingDoc, setEditingDoc] = useState<LandDocument | null>(null);
+  const [eAlmirah, setEAlmirah] = useState("");
+  const [eFileNo, setEFileNo] = useState("");
+  const [eSecLevel, setESecLevel] = useState<LandDocument["securityLevel"]>("SENSITIVE");
+
+  const openEditDoc = (d: LandDocument) => {
+    setEditingDoc(d);
+    setEAlmirah(d.almirahNo);
+    setEFileNo(d.physicalFileNo);
+    setESecLevel(d.securityLevel);
+  };
 
   const docs = useMemo(() => {
     if (mode === "DEEDS_KHATIAN") return db.documents.filter((d) => d.docType === "DEED" || d.docType === "KHATIAN");
@@ -114,48 +129,66 @@ export function LandDocumentsPage({ mode, onNavigate }: LandDocumentsPageProps) 
         );
       },
     },
-    ...(canWrite
-      ? [
-          {
-            key: "actions",
-            label: "Custody",
-            accessor: (d: LandDocument) => d.id,
-            render: (d: LandDocument) => {
-              const activeOut = (d.checkoutLog || []).find((c) => !c.returnedAt);
-              return activeOut ? (
+    {
+      key: "actions",
+      label: "Actions",
+      accessor: (d: LandDocument) => d.id,
+      render: (d: LandDocument) => {
+        const activeOut = (d.checkoutLog || []).find((c) => !c.returnedAt);
+        return (
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setViewingDoc(d); }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Eye className="size-3" /> View
+            </button>
+            {canWrite && (
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    returnOriginalDocument({
-                      documentId: d.id,
-                      checkoutId: activeOut.id,
-                      actorName: profile.nameEn,
-                      actorRole: activeRole,
-                    });
-                    toast.success(`Returned ${d.docNo} to vault.`);
-                  }}
-                  className="h-7 px-2.5 rounded-lg border border-success/40 text-success hover:bg-success/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  onClick={(e) => { e.stopPropagation(); openEditDoc(d); }}
+                  className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <ArchiveRestore className="size-3" /> Return
+                  <Pencil className="size-3" /> Edit
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCheckoutTarget(d);
-                    setBorrower("");
-                    setDueReturn("");
-                    setPurpose("");
-                  }}
-                  className="h-7 px-2.5 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <FolderLock className="size-3" /> Checkout
-                </button>
-              );
-            },
-          },
-        ]
-      : []),
+                {activeOut ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      returnOriginalDocument({
+                        documentId: d.id,
+                        checkoutId: activeOut.id,
+                        actorName: profile.nameEn,
+                        actorRole: activeRole,
+                      });
+                      toast.success(`Returned ${d.docNo} to vault.`);
+                    }}
+                    className="h-7 px-2 rounded-lg border border-success/40 text-success hover:bg-success/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ArchiveRestore className="size-3" /> Return
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutTarget(d);
+                      setBorrower("");
+                      setDueReturn("");
+                      setPurpose("");
+                    }}
+                    className="h-7 px-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <FolderLock className="size-3" /> Checkout
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        );
+      },
+    },
   ];
 
   const handleUpload = () => {
@@ -305,6 +338,96 @@ export function LandDocumentsPage({ mode, onNavigate }: LandDocumentsPageProps) 
           <FormInput label="Due Return Date" type="date" required value={dueReturn} onChange={(e) => setDueReturn(e.target.value)} />
           <FormInput label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Court hearing exhibit" />
         </div>
+      </ViewModal>
+
+      {/* View Document & Custody Log Modal */}
+      <ViewModal open={Boolean(viewingDoc)} onOpenChange={(o) => !o && setViewingDoc(null)} title={viewingDoc ? `${viewingDoc.docNo} — Document Metadata & Custody Log` : "Document Details"} size="lg">
+        {viewingDoc && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Document No</span><strong className="font-mono text-primary">{viewingDoc.docNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Type</span><strong>{viewingDoc.docType.replace(/_/g, " ")}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Security Level</span><strong>{viewingDoc.securityLevel}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Document Date</span><span className="tabular-nums font-semibold">{viewingDoc.docDate}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Issuing Authority</span><strong>{viewingDoc.issuingAuthority}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Linked Plot</span><strong>{db.lands.find((l) => l.id === viewingDoc.entityId)?.propertyNo || viewingDoc.entityId}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Physical Location</span><strong>{viewingDoc.custodyOffice} • {viewingDoc.almirahNo}/{viewingDoc.physicalFileNo}</strong></div>
+              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">File</span><strong className="font-mono">{viewingDoc.fileName} ({viewingDoc.fileSizeKb} KB)</strong></div>
+            </div>
+            <div className="space-y-2">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-muted-foreground">Physical Custody Checkout History ({(viewingDoc.checkoutLog || []).length})</div>
+              {(viewingDoc.checkoutLog || []).length === 0 ? (
+                <div className="rounded-lg border border-border p-3 text-muted-foreground">No checkout history — always held in vault.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {(viewingDoc.checkoutLog || []).map((log) => (
+                    <div key={log.id} className="rounded-lg border border-border p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold">{log.checkedOutBy}</span>
+                        <span className="text-muted-foreground"> • {log.purpose || "Official use"}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${log.returnedAt ? "bg-success/15 text-success" : "bg-warning/15 text-amber-800"}`}>
+                        {log.returnedAt ? `Returned ${log.returnedAt.slice(0, 10)}` : `Due ${log.dueReturnDate}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              {canWrite && (
+                <button type="button" onClick={() => { const t = viewingDoc; setViewingDoc(null); openEditDoc(t); }} className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Pencil className="size-3" /> Edit Custody Location
+                </button>
+              )}
+              <button type="button" onClick={() => setViewingDoc(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit Document Location Modal */}
+      <ViewModal open={Boolean(editingDoc)} onOpenChange={(o) => !o && setEditingDoc(null)} title={editingDoc ? `Edit Custody — ${editingDoc.docNo}` : "Edit Document"}>
+        {editingDoc && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <FormInput label="Almirah No *" value={eAlmirah} onChange={(e) => setEAlmirah(e.target.value)} />
+              <FormInput label="Physical File No *" value={eFileNo} onChange={(e) => setEFileNo(e.target.value)} />
+            </div>
+            <FormSelect label="Security Level" value={eSecLevel} onChange={(e) => setESecLevel(e.target.value as LandDocument["securityLevel"])} options={[{ value: "GENERAL", label: "General" }, { value: "SENSITIVE", label: "Sensitive" }, { value: "CONFIDENTIAL", label: "Confidential" }]} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingDoc(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateLandDb((curr) =>
+                    appendLandAuditLog(
+                      {
+                        ...curr,
+                        documents: curr.documents.map((x) =>
+                          x.id === editingDoc.id ? { ...x, almirahNo: eAlmirah.trim() || x.almirahNo, physicalFileNo: eFileNo.trim() || x.physicalFileNo, securityLevel: eSecLevel } : x,
+                        ),
+                      },
+                      {
+                        actorName: profile.nameEn,
+                        actorRole: activeRole,
+                        action: "DOCUMENT_UPDATED",
+                        entityType: "DOCUMENT",
+                        entityRef: editingDoc.docNo,
+                        summary: `Updated custody location to ${eAlmirah}/${eFileNo} (${eSecLevel}).`,
+                      },
+                    ),
+                  );
+                  toast.success(`Updated custody for ${editingDoc.docNo}.`);
+                  setEditingDoc(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
