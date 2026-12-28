@@ -1133,6 +1133,29 @@ export function convertTicketToComplaint(ticketId: string): ServiceResult<Compla
   return { ok: true, data: complaint };
 }
 
+export function addCallbackRequest(input: {
+  citizenName: string;
+  mobile: string;
+  preferredSlot: string;
+  topic: string;
+  language?: "bn" | "en";
+}): void {
+  const db = getGrievanceDb();
+  const cb: CallbackRequest = {
+    id: uid("cb"),
+    requestNo: `CB-2026-${String(db.callbacks.length + 1).padStart(3, "0")}`,
+    citizenName: input.citizenName,
+    mobile: input.mobile,
+    preferredSlot: input.preferredSlot,
+    topic: input.topic,
+    language: input.language ?? "en",
+    assignedAgentName: "Rima Sultana",
+    status: "PENDING",
+    createdAt: nowIso(),
+  };
+  updateGrievanceDb((curr) => ({ ...curr, callbacks: [cb, ...curr.callbacks] }));
+}
+
 export function updateCallbackStatus(id: string, status: CallbackRequest["status"], outcomeNote?: string): void {
   updateGrievanceDb((curr) => ({
     ...curr,
