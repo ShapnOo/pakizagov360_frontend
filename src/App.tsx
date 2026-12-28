@@ -91,6 +91,8 @@ import { HrmisDashboardPage } from "@/modules/hrmis-payroll/pages/HrmisDashboard
 import { HrmisMyDeskPage, type HrmisDeskSection } from "@/modules/hrmis-payroll/pages/HrmisMyDeskPage";
 import { HrmisOrganogramPage, type OrganogramSection } from "@/modules/hrmis-payroll/pages/HrmisOrganogramPage";
 import { HrmisEmployeeRegisterPage, type EmployeeRegisterSection } from "@/modules/hrmis-payroll/pages/HrmisEmployeeRegisterPage";
+import { HrmisEmployeeFormPage } from "@/modules/hrmis-payroll/pages/HrmisEmployeeFormPage";
+import { HrmisEmployeeProfilePage } from "@/modules/hrmis-payroll/pages/HrmisEmployeeProfilePage";
 import { HrmisRecruitmentPage, type RecruitmentSection } from "@/modules/hrmis-payroll/pages/HrmisRecruitmentPage";
 import { HrmisPostingPage, type PostingSection } from "@/modules/hrmis-payroll/pages/HrmisPostingPage";
 import { HrmisLeaveAttendancePage, type AttendanceSection } from "@/modules/hrmis-payroll/pages/HrmisLeaveAttendancePage";
@@ -848,9 +850,27 @@ export function App() {
           <HrmisOrganogramPage
             section={(cleanPath.replace("/hrmis/organogram/", "").split("/")[0] || "tree") as OrganogramSection}
           />
+        ) : cleanPath === "/hrmis/employees/new" ? (
+          <HrmisEmployeeFormPage
+            onBack={() => handleNavigate("/hrmis/employees/directory")}
+            onSaved={(id) => handleNavigate(`/hrmis/employees/${id}`)}
+          />
+        ) : cleanPath.startsWith("/hrmis/employees/") && cleanPath.endsWith("/edit") ? (
+          <HrmisEmployeeFormPage
+            employeeId={cleanPath.replace("/hrmis/employees/", "").replace("/edit", "")}
+            onBack={() => handleNavigate("/hrmis/employees/directory")}
+            onSaved={(id) => handleNavigate(`/hrmis/employees/${id}`)}
+          />
+        ) : cleanPath.startsWith("/hrmis/employees/") && !["directory", "service-book", "separated"].includes(cleanPath.replace("/hrmis/employees/", "").split("/")[0]) ? (
+          <HrmisEmployeeProfilePage
+            employeeId={cleanPath.replace("/hrmis/employees/", "").split("/")[0]}
+            onBack={() => handleNavigate("/hrmis/employees/directory")}
+            onEdit={(id) => handleNavigate(`/hrmis/employees/${id}/edit`)}
+          />
         ) : cleanPath.startsWith("/hrmis/employees/") ? (
           <HrmisEmployeeRegisterPage
             section={(cleanPath.replace("/hrmis/employees/", "").split("/")[0] || "directory") as EmployeeRegisterSection}
+            onNavigate={handleNavigate}
           />
         ) : cleanPath.startsWith("/hrmis/recruitment/") ? (
           <HrmisRecruitmentPage
