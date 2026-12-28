@@ -2,9 +2,16 @@ import { useMemo, useState } from "react";
 import { Download, Eye, Plus, Printer, Save, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -186,18 +193,49 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
                 Min Class: {minRequiredCls}
               </span>
             </div>
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={previewData}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                  <XAxis dataKey="name" tick={{ fontSize: 10.5 }} />
-                  <YAxis tick={{ fontSize: 10.5 }} />
-                  <Tooltip />
-                  <Bar dataKey="value" name="Actual" fill="#0f766e" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="target" name="Target" fill="#94a3b8" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {rbChart !== "TABLE" && (
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  {rbChart === "LINE" ? (
+                    <LineChart data={previewData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="name" tick={{ fontSize: 10.5 }} />
+                      <YAxis tick={{ fontSize: 10.5 }} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="value" name="Actual" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 4 }} />
+                      <Line type="monotone" dataKey="target" name="Target" stroke="#94a3b8" strokeWidth={2} strokeDasharray="4 4" />
+                    </LineChart>
+                  ) : rbChart === "AREA" ? (
+                    <AreaChart data={previewData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="name" tick={{ fontSize: 10.5 }} />
+                      <YAxis tick={{ fontSize: 10.5 }} />
+                      <Tooltip />
+                      <Area type="monotone" dataKey="value" name="Actual" stroke="#0f766e" fill="#0f766e" fillOpacity={0.2} />
+                      <Area type="monotone" dataKey="target" name="Target" stroke="#94a3b8" fill="#94a3b8" fillOpacity={0.1} />
+                    </AreaChart>
+                  ) : rbChart === "DONUT" ? (
+                    <PieChart>
+                      <Tooltip />
+                      <Pie data={previewData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={3}>
+                        {previewData.map((entry, idx) => (
+                          <Cell key={entry.name} fill={["#0f766e", "#2563eb", "#f59e0b", "#7c3aed", "#dc2626", "#059669"][idx % 6]} />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  ) : (
+                    <BarChart data={previewData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="name" tick={{ fontSize: 10.5 }} />
+                      <YAxis tick={{ fontSize: 10.5 }} />
+                      <Tooltip />
+                      <Bar dataKey="value" name="Actual" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="target" name="Target" fill="#94a3b8" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            )}
             <div className="rounded-lg border border-border overflow-hidden text-xs">
               <table className="w-full border-collapse">
                 <thead className="bg-muted/40">
