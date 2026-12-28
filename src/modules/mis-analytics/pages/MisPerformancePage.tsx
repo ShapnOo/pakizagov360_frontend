@@ -157,7 +157,47 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
             { key: "val", label: "Achieved", accessor: (e) => e.achievedValue, render: (e) => <span className="tabular-nums font-bold text-xs">{e.achievedValue}</span> },
             { key: "file", label: "Evidence File", accessor: (e) => e.evidenceFileName || "—", render: (e) => <span className="font-mono text-xs">{e.evidenceFileName || "System Auto"}</span> },
             { key: "expl", label: "Explanation", accessor: (e) => e.explanation || "—", render: (e) => <span className="text-xs text-muted-foreground">{e.explanation || "—"}</span> },
-            { key: "status", label: "Status", accessor: (e) => e.status, render: (e) => <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 text-[10px] font-bold">{e.status}</span> },
+            { key: "status", label: "Status / Review", accessor: (e) => e.status, render: (e) => (
+              <div className="inline-flex items-center gap-1.5">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${e.status === "VERIFIED" ? "bg-success/15 text-success" : e.status === "RETURNED" ? "bg-destructive/15 text-destructive" : "bg-sky-500/15 text-sky-700"}`}>{e.status}</span>
+                {canWrite && e.status === "SUBMITTED" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        updateMisDb((curr) =>
+                          appendMisAuditLog(
+                            { ...curr, evidences: curr.evidences.map((x) => (x.id === e.id ? { ...x, status: "VERIFIED" } : x)) },
+                            { actorName: profile.nameEn, actorRole: activeRole, action: "EVIDENCE_VERIFIED", category: "GOVERNANCE", entityRef: e.quarter, summary: `Verified ${e.quarter} evidence.` },
+                          ),
+                        );
+                        toast.success("Evidence verified.");
+                      }}
+                      className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      Verify
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        updateMisDb((curr) =>
+                          appendMisAuditLog(
+                            { ...curr, evidences: curr.evidences.map((x) => (x.id === e.id ? { ...x, status: "RETURNED" } : x)) },
+                            { actorName: profile.nameEn, actorRole: activeRole, action: "EVIDENCE_RETURNED", category: "GOVERNANCE", entityRef: e.quarter, summary: `Returned ${e.quarter} evidence.` },
+                          ),
+                        );
+                        toast.warning("Evidence returned for revision.");
+                      }}
+                      className="h-7 px-2 rounded-lg border border-destructive/30 text-destructive text-[10px] font-bold cursor-pointer"
+                    >
+                      Return
+                    </button>
+                  </>
+                )}
+              </div>
+            ) },
           ]}
           data={db.evidences}
           exportFilename="mis-quarterly-evidence"
