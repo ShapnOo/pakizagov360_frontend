@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Gavel, ShieldAlert } from "lucide-react";
+import { Eye, Gavel, Pencil, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -14,6 +14,7 @@ import {
   issueEvictionNotice,
   togglePlotStayOrder,
 } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import type { EncroachmentCase } from "../types/landTypes";
 
 export type LandLegalMode =
@@ -63,6 +64,20 @@ export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
   const [stayLandId, setStayLandId] = useState<string | null>(null);
   const [stayReason, setStayReason] = useState("");
 
+  // View & Edit Encroachment Case modals
+  const [viewingCase, setViewingCase] = useState<EncroachmentCase | null>(null);
+  const [editingCase, setEditingCase] = useState<EncroachmentCase | null>(null);
+  const [eCourtCaseNo, setECourtCaseNo] = useState("");
+  const [eCaseStatus, setECaseStatus] = useState<EncroachmentCase["status"]>("OPEN");
+  const [eCaseRemarks, setECaseRemarks] = useState("");
+
+  const openEditCase = (c: EncroachmentCase) => {
+    setEditingCase(c);
+    setECourtCaseNo(c.courtCaseNo || "");
+    setECaseStatus(c.status);
+    setECaseRemarks(c.remarks || "");
+  };
+
   const rows = useMemo(() => {
     if (mode === "BOUNDARY") return db.encroachments.filter((e) => e.hasBoundaryDispute);
     if (mode === "COURT_CASES") return db.encroachments.filter((e) => Boolean(e.courtCaseNo));
@@ -86,13 +101,28 @@ export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
     { key: "area", label: "Area", accessor: (e) => e.encroachedAreaDecimal, render: (e) => <span className="tabular-nums font-semibold text-xs">{e.encroachedAreaDecimal} dec</span> },
     { key: "court", label: "Court / Notice", accessor: (e) => e.courtCaseNo || e.appealDeadline || "—", render: (e) => <span className="text-xs font-mono">{e.courtCaseNo || (e.appealDeadline ? `Appeal: ${e.appealDeadline}` : "—")}</span> },
     { key: "status", label: "Status", accessor: (e) => e.status, render: (e) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${e.status === "COURT_STAY" ? "bg-destructive text-white" : e.status === "NOTICE_ISSUED" ? "bg-warning/15 text-amber-800" : "bg-primary/10 text-primary"}`}>{e.status.replace(/_/g, " ")}</span> },
-    ...(canWrite
-      ? [
-          {
-            key: "actions",
-            label: "Action",
-            accessor: (e: EncroachmentCase) => e.id,
-            render: (e: EncroachmentCase) => (
+    {
+      key: "actions",
+      label: "Actions",
+      accessor: (e: EncroachmentCase) => e.id,
+      render: (e: EncroachmentCase) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(ev) => { ev.stopPropagation(); setViewingCase(e); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && (
+            <>
+              <button
+                type="button"
+                onClick={(ev) => { ev.stopPropagation(); openEditCase(e); }}
+                className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Pencil className="size-3" /> Edit
+              </button>
               <button
                 type="button"
                 onClick={(ev) => {
@@ -101,14 +131,15 @@ export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
                   setVacateDays("30");
                   setPubReason("");
                 }}
-                className="h-7 px-2.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-[10.5px] font-bold cursor-pointer"
+                className="h-7 px-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-[10.5px] font-bold cursor-pointer"
               >
-                Eviction Notice
+                Evict
               </button>
-            ),
-          },
-        ]
-      : []),
+            </>
+          )}
+        </div>
+      ),
+    },
   ];
 
   const handleLog = () => {
@@ -314,6 +345,90 @@ export function LandLegalPage({ mode, onNavigate }: LandLegalPageProps) {
         }
       >
         <FormTextarea label="Order Reference / Reason (min 5 chars)" required value={stayReason} onChange={(e) => setStayReason(e.target.value)} placeholder="e.g. High Court Writ Petition #4412/2026 status quo order" />
+      </ViewModal>
+
+      {/* View Encroachment Case Modal */}
+      <ViewModal open={Boolean(viewingCase)} onOpenChange={(o) => !o && setViewingCase(null)} title={viewingCase ? `${viewingCase.caseNo} — Encroachment Case Details` : "Case Details"} size="md">
+        {viewingCase && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Case No</span><strong className="font-mono text-primary">{viewingCase.caseNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Status</span><strong>{viewingCase.status.replace(/_/g, " ")}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Encroacher</span><strong>{viewingCase.encroacherName}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Encroached Area</span><strong className="tabular-nums">{viewingCase.encroachedAreaDecimal} dec</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Plot &amp; Dag</span><strong>{db.lands.find((l) => l.id === viewingCase.landId)?.propertyNo || viewingCase.landId} • Dag {viewingCase.affectedDagNos}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Type / Source</span><strong>{viewingCase.encroachmentType} • {viewingCase.source}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Detected Date</span><span className="tabular-nums font-semibold">{viewingCase.detectedDate}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Court Case No</span><span className="font-mono font-semibold">{viewingCase.courtCaseNo || "None"}</span></div>
+              {viewingCase.remarks && (
+                <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Remarks</span><p className="text-foreground">{viewingCase.remarks}</p></div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              {canWrite && (
+                <button type="button" onClick={() => { const t = viewingCase; setViewingCase(null); openEditCase(t); }} className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Pencil className="size-3" /> Edit Case
+                </button>
+              )}
+              <button type="button" onClick={() => setViewingCase(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit Encroachment Case Modal */}
+      <ViewModal open={Boolean(editingCase)} onOpenChange={(o) => !o && setEditingCase(null)} title={editingCase ? `Edit Case — ${editingCase.caseNo}` : "Edit Case"}>
+        {editingCase && (
+          <div className="space-y-3">
+            <FormInput label="Court Case No (if filed)" value={eCourtCaseNo} onChange={(e) => setECourtCaseNo(e.target.value)} placeholder="e.g. Writ Petition #4412/2026" />
+            <FormSelect
+              label="Case Status"
+              value={eCaseStatus}
+              onChange={(e) => setECaseStatus(e.target.value as EncroachmentCase["status"])}
+              options={[
+                { value: "OPEN", label: "OPEN" },
+                { value: "NOTICE_ISSUED", label: "NOTICE ISSUED" },
+                { value: "UNDER_EVICTION", label: "UNDER EVICTION" },
+                { value: "COURT_STAY", label: "COURT STAY" },
+                { value: "RESOLVED", label: "RESOLVED" },
+              ]}
+            />
+            <FormTextarea label="Remarks / Hearing Update" value={eCaseRemarks} onChange={(e) => setECaseRemarks(e.target.value)} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingCase(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateLandDb((curr) =>
+                    appendLandAuditLog(
+                      {
+                        ...curr,
+                        encroachments: curr.encroachments.map((x) =>
+                          x.id === editingCase.id
+                            ? { ...x, courtCaseNo: eCourtCaseNo.trim() || undefined, status: eCaseStatus, remarks: eCaseRemarks.trim() || undefined }
+                            : x,
+                        ),
+                      },
+                      {
+                        actorName: profile.nameEn,
+                        actorRole: activeRole,
+                        action: "CASE_UPDATED",
+                        entityType: "ENCROACHMENT",
+                        entityRef: editingCase.caseNo,
+                        summary: `Updated case ${editingCase.caseNo} (${eCaseStatus}${eCourtCaseNo ? `, ${eCourtCaseNo}` : ""}).`,
+                      },
+                    ),
+                  );
+                  toast.success(`Updated case ${editingCase.caseNo}.`);
+                  setEditingCase(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
