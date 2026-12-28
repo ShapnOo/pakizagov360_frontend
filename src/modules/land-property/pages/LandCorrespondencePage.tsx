@@ -3,6 +3,7 @@ import { Bell, Eye, Globe, MailPlus, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -37,6 +38,7 @@ interface LandCorrespondencePageProps {
 
 export function LandCorrespondencePage({ mode, onNavigate }: LandCorrespondencePageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -134,11 +136,13 @@ export function LandCorrespondencePage({ mode, onNavigate }: LandCorrespondenceP
     },
   ];
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (subject.trim().length < 5 || !counterparty.trim()) {
       toast.error("Subject (min 5 chars) and Recipient/Counterparty are required.");
       return;
     }
+    const ok = await confirm({ title: `Issue official ${kind.toLowerCase()} "${subject.trim()}"?`, confirmLabel: "Yes, Issue" });
+    if (!ok) return;
     const res = issueCorrespondenceItem(
       {
         kind,
