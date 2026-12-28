@@ -138,6 +138,7 @@ const ERP_MODULES: ModuleCardItem[] = [
     code: "M-10",
     nameEn: "MIS & Analytics",
     nameBn: "এমআইএস ও অ্যানালিটিক্স",
+    badgeEn: "100%",
     descEn: "Executive KPIs, cross-module reports & trends.",
     descBn: "নির্বাহী কেপিআই ও সমন্বিত প্রতিবেদন।",
     tags: ["KPIs", "BI"],
