@@ -19,6 +19,7 @@ import {
   type DataTableColumn,
 } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { PrintMetaFooter } from "@/components/shared/feedback/PrintMetaFooter";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -67,6 +68,7 @@ interface CertificatesPageProps {
 
 export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canIssue =
@@ -141,12 +143,14 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     return c.status;
   };
 
-  const handleIssue = () => {
+  const handleIssue = async () => {
     if (!issueTarget || !canIssue) return;
     if (!issueVerified) {
       toast.error("Please confirm that you have verified all certificate details.");
       return;
     }
+    const ok = await confirm({ title: `Issue certificate for ${issueTarget.trackingNo}?`, description: "Generates official certificate number & QR verification record.", confirmLabel: "Yes, Issue Certificate" });
+    if (!ok) return;
     const res = issueCspCertificate({
       applicationId: issueTarget.id,
       signatoryPostId: issueSignatory || `post-${activeRole.toLowerCase()}`,
@@ -165,8 +169,10 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     setViewCert(res.certificate);
   };
 
-  const handleReissue = () => {
+  const handleReissue = async () => {
     if (!reissueTarget || !canIssue) return;
+    const ok = await confirm({ title: `Reissue certificate ${reissueTarget.certificateNo}?`, confirmLabel: "Yes, Reissue" });
+    if (!ok) return;
     const res = reissueCspCertificate({
       oldCertificateId: reissueTarget.id,
       correctedHolderName: reissueName,
@@ -185,8 +191,10 @@ export function CertificatesPage({ mode, onNavigate }: CertificatesPageProps) {
     setViewCert(res.certificate);
   };
 
-  const handleRevoke = () => {
+  const handleRevoke = async () => {
     if (!revokeTarget || !canIssue) return;
+    const ok = await confirm({ title: `Revoke certificate ${revokeTarget.certificateNo}?`, description: "This marks the certificate permanently REVOKED on public QR verification.", confirmLabel: "Yes, Revoke", variant: "destructive" });
+    if (!ok) return;
     const res = revokeCspCertificate({
       certificateId: revokeTarget.id,
       reason: revokeReason,
