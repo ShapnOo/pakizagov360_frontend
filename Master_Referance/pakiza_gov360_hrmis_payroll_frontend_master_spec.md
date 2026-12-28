@@ -423,3 +423,185 @@ Build sequentially in Google Antigravity IDE. Each phase must pass `tsc --noEmit
 | **Phase 4: Recruitment, Posting/LPC & Attendance/Leave** | Build 4 Recruitment pages (Forms 4–6), 4 Posting/Transfer pages (Forms 7–9 + printable `LpcCertificateCard`), and 4 Attendance/Leave pages (Forms 10–11 + Ex-BD GO & R&R workflow). | End-to-end Joining → Transfer Order → LPC Issue → New Office Joining verified; Leave approval deducts exact balance. |
 | **Phase 5: ACR, Asset Declaration, Promotion, Payroll & Retirement** | Build 4 ACR/Training/Asset Declaration pages (Forms 12–13), 4 Promotion/Increment pages (Forms 14–15), 5 Payroll pages (Forms 16–18 + `PaySlipDocument` + iBAS++ EFT CSV), and 4 GPF/PRL/Pension pages (Forms 19, 21 + `PensionFormulaBreakdown`). | Monthly Pay Bill generates with PRL split & variance check; EFT CSV downloads; Pension/Gratuity/Lump Grant math matches formula breakdown. |
 | **Phase 6: Disciplinary, Reports, Universal Settings & ESS Portal** | Build 3 Disciplinary/Legal pages (Form 20 + Subsistence Allowance), 5 Report pages (with drilldown + Audit Trail), 5 Universal Settings pages (Form 22), and all 8 `/ess/*` Employee Self-Service pages inside `EmployeePortalShell`. | Switching Institution Type (`Ministry` vs `Autonomous`) dynamically updates retirement age & rules; ESS Portal has zero ERP leaks; full EN/BN toggle verified. |
+
+
+---
+
+## 9. Business Analysis Audit & Statutory Gap Addendum (`business-analyst` + 7 BA Skills)
+
+> **Audit Date:** 2026-12-28 | **Scope:** Bangladesh Government HRMIS & Payroll (Frontend-Only Prototype)  
+> **Skills Applied:** `business-analyst`, `requirements-gap-auditor`, `ambiguity-hunter`, `business-rule-extractor`, `edge-case-elicitor`, `acceptance-criteria-writer`, `stakeholder-register` / `raci-matrix`, `moscow-prioritisation`.
+
+### 9.1 Requirements Gap Audit (`requirements-gap-auditor`)
+
+| Category | Status | Gap Identified | Required Remediation (Added to Build Scope) |
+| :--- | :---: | :--- | :--- |
+| **Recruitment Quota (MoPA July 2024 Circular)** | Absent | Form #4 says `"quotaBreakdown (configurable)"` without Bangladesh's updated default split | Pre-seed default quota template: **93% Merit**, **5% Freedom Fighter Children**, **1% Ethnic Minority**, **1% Physically Challenged & Third Gender** (configurable for future circulars). |
+| **Passport NOC (অনাপত্তি সনদ)** | Absent | Only Ex-Bangladesh Leave GO exists; officers also apply for standalone **Passport NOC** (MoHA format) | Add `PASSPORT_NOC` request type inside `Leave / NOC` workflow with printable GO/NOC A4 template. |
+| **Universal Pension Scheme (Autonomous / New Joiners)** | Absent | Only legacy `GPF + Govt Pension` vs `CPF + Gratuity` mentioned | Add `UNIVERSAL_PENSION_PROTTOY` option in `Institution Profile` (`Settings → Institution & Service Rules`). |
+| **Deputation LSC & PC Tracking** | Absent | Transfer/Deputation lacks **Leave Salary Contribution (LSC)** and **Pension Contribution (PC)** tracking | Add `lscAmountBdt`, `pcAmountBdt`, `contributionBearingEntity` fields to Form #9. |
+| **Death-in-Service Immediate Welfare Grant** | Absent | Only Family Pension is modeled; immediate **Funeral / Burial Grant & Welfare Fund Lump Grant** is missing | Add `immediateGrantBdt` + `welfareFundClaimStatus` fields to Form #21 (`Death in Service` case type). |
+| **PSR Tax Return Proof (Income Tax Act 2023 Sec 264)** | Absent | Payroll tracks AIT deduction, but not **Proof of Submission of Return (PSR)** compliance | Add `psrSubmitted`, `psrFiscalYear`, `psrAckNo` fields to Employee `Payroll & Tax` tab & AIT report. |
+| **Confirm-Before-Action Guard (`useConfirm()`)** | Weak | Irreversible actions (`Approve Pay Bill`, `Issue LPC`, `Close Pension`, `Major Penalty`, `Reset Settings`) lack explicit confirmation requirement | Mandate global `useConfirm()` modal (`z-[60]`/`z-[70]`) on **every** Save, Submit, Approve, Return, Reject, Issue, Lock, Close, and Delete action. |
+| **Standard Printable Govt Forms (`GovRecordViewModal`)** | Weak | Only `LPC` and `Pay Slip` printable views named | Reuse `GovRecordViewModal` for **Transfer Order**, **Ex-BD Leave GO**, **Passport NOC**, **Show-Cause Notice**, **Suspension Order**, **Confirmation Order**, and **NOC**. |
+| **Proxy / Acting Approver Delegation** | Weak | No fallback when `RO` / `APPROVER` is on leave or foreign training | Add `delegateOfficerId` + date window in `My Desk` / `Workflows` so approval chains never deadlock. |
+| **Legacy Opening Balance Cutover** | Weak | No way to load pre-existing EL Full/Half, GPF balance, or active loans on Go-Live | Add `Opening Balance Entry / CSV Import` card in `Settings → Integrations`. |
+| **iBAS++ Rounding & Precision Rule** | Weak | No numeric rounding rule specified | Lock treasury rounding rule: **round half-up to nearest 1 BDT** per line component (`Math.round()`), and compute net as `sum(roundedGross) - sum(roundedDeductions)`. |
+| **Live External Gateways (NID, ZKTeco, EFTN, SMS)** | Deferred | Frontend-Only constraint | Keep mocked with explicit `[DEMO / MOCK]` badges and JSON/CSV export hooks ready for future API swap. |
+
+---
+
+### 9.2 Ambiguity Resolution Register (`ambiguity-hunter`)
+
+| # | Original Spec Wording | Risk / Ambiguity | Tighter, Testable Rewrite |
+| :-: | :--- | :--- | :--- |
+| **A-01** | `"Grade 1–20"` & `"Cadre/Non-Cadre"` | Unclear class grouping for reports & rules | Map explicitly: `Grades 1–9` = Class I (Gazetted), `Grade 10` = Class II, `Grades 11–16` = Class III (Staff), `Grades 17–20` = Class IV (Support). Keep `cadreType` independent of grade. |
+| **A-02** | `"chargeAllowancePct (auto 10% capped per rule)"` | Cap amount and minimum duration omitted | Configure `chargeAllowancePct = 10`, `chargeAllowanceCapBdt` (default `1500` or user-set), and `minChargeDays = 15` (no allowance for leave > 15 days). |
+| **A-03** | `"House Rent (by Dhaka/City/Other tier)"` | Exact slab percentages missing | Store editable tier table in `Pay Scale Setup` (`Dhaka Metro`, `City Corp / Divisional HQ`, `District / Other` mapped by basic pay slab `40%–65%` per NPS 2015). |
+| **A-04** | `"Festival Bonus (2× Basic)"` | Unclear religion split & pensioner/PRL handling | Apply `1× Basic` per eligible festival (max `2/year` per employee: Eid-ul-Fitr + Eid-ul-Azha, or Durga Puja, or Buddha Purnima / Christmas) + separate flag for `PRL / Pensioner` bonus. |
+| **A-05** | `"overallGrade (1–4 or 1–100 scale)"` | Dual scales break chart aggregation | Store canonical `scoreNumeric` (`0–100`); derive label (`90+ Outstanding`, `80–89 Very Good`, `70–79 Good`, `60–69 Average`, `<60 Below Average`). Display legacy 1–4 equivalent only as subtitle. |
+| **A-06** | `"age 52+"` (GPF Non-Refundable) | Entering 52nd year vs completed 52 years | Enforce **completed 52 full years** on application date (`today >= dob + 52 years`). |
+| **A-07** | `"max 4 months; extendable to 6 months"` | Calendar days vs working days ambiguity | Use **120 calendar days** standard cap and **180 calendar days** for medical/pilgrimage/study/recreation. |
+
+---
+
+### 9.3 Business Rules Register (`business-rule-extractor`)
+
+| Rule ID | Condition (`IF … THEN …`) | Source | Type |
+| :---: | :--- | :--- | :---: |
+| **BR-01** | IF `actorId === initiatorId` THEN block Approve/Verify action and log violation | Internal Control / Audit | Confirmed |
+| **BR-02** | IF `lpcStatus === 'ISSUED_AWAITING_JOIN'` THEN exclude employee from releasing office Pay Bill | Audit Code App. 3 / iBAS++ | Confirmed |
+| **BR-03** | IF `lpcStatus === 'PENDING_RECEIPT'` THEN block employee from receiving office Pay Bill | Audit Code App. 3 / iBAS++ | Confirmed |
+| **BR-04** | IF `leaveType === 'CASUAL'` AND (`requestedDays > 10` [non-CHT] OR `usedThisYear + requestedDays > 20`) THEN block submission | Prescribed Leave Rules 1959 | Confirmed |
+| **BR-05** | IF `leaveType === 'RECREATION'` AND (`earnedLeaveFullDays < 15` OR `yearsSinceLastRR < 3` OR `status === 'PRL'` OR `budgetType === 'DEVELOPMENT'`) THEN block sanction | SRO R&R Leave Rules 1979 | Confirmed |
+| **BR-06** | IF `isExBangladesh === true` AND (`goConditionsAccepted !== true` OR `passportExpiry < toDate`) THEN block sanction | MoPA Ex-BD GO Rules | Confirmed |
+| **BR-07** | IF `withdrawalType === 'NON_REFUNDABLE'` AND `completedAgeYears < 52` THEN block GPF withdrawal | GPF Rules | Confirmed |
+| **BR-08** | IF `withdrawalType === 'REFUNDABLE'` AND `purpose !== 'HOUSE_BUILDING'` AND `requestedAmount > 0.75 * gpfBalance` THEN block (`0.80` for House Building) | GPF Rules | Confirmed |
+| **BR-09** | IF `caseType === 'COMPULSORY_RETIREMENT_PENALTY'` OR (`caseType === 'VOLUNTARY'` AND `qualifyingYears < 25`) THEN set `lumpGrantAmount = 0` | Pension & Leave Encashment Rules | Confirmed |
+| **BR-10** | IF `isSuspended === true` THEN set `subsistenceAllowance = round(0.50 * basicPay) + fullEligibleAllowances` and freeze annual increment | Discipline & Appeal Rules 2018 | Confirmed |
+| **BR-11** | IF `penaltyCategory === 'MAJOR'` AND (`inquiryOfficerId` missing OR `hearingDate` missing) THEN block final penalty order | Discipline & Appeal Rules 2018 | Confirmed |
+| **BR-12** | IF `payBill.status === 'DISBURSED'` THEN lock record immutable; adjustments require a new `SUPPLEMENTARY` / `ARREAR` bill | Treasury Rules / iBAS++ | Confirmed |
+| **BR-13** | IF `nominees.length > 0` AND `abs(sum(sharePct) - 100) > 0.001` THEN block PDS save | Nominee Validation | Confirmed |
+| **BR-14** | IF `reportingOfficerId === employeeId` OR `countersigningOfficerId === reportingOfficerId` THEN block ACR cycle assignment | ACR/APAR Rules | Confirmed |
+| **BR-15** | IF `prlStartDate` falls mid-month THEN auto-split Pay Bill row into `ACTIVE_DAYS` + `PRL_DAYS` segments | iBAS++ Behavior | Confirmed |
+| **BR-16** | IF `isFreedomFighter === true` THEN `retirementAge = institution.retirementAgeFF` (default `60`), else `institution.retirementAgeGeneral` (default `59`) | Public Service Act 2018 | Confirmed |
+
+---
+
+### 9.4 Critical Edge-Case Catalogue (`edge-case-elicitor`)
+
+| ID | Scenario | Expected System Behavior |
+| :---: | :--- | :--- |
+| **EC-01** | Employee transfers mid-month and LPC is still pending on Pay Bill generation day | Releasing office pays up to release date only after LPC issued; receiving office sees `Blocked — LPC Pending Receipt` badge. |
+| **EC-02** | Employee suspended on the 14th of the month | Split bill line: Days 1–13 at 100% Basic, Days 14–end at 50% Basic subsistence + full eligible allowances. |
+| **EC-03** | Employee turns 59 (or 60 FF) on a Friday / Gazetted Holiday | Retirement date stays exact statutory date; PRL starts the following day (`dob + retirementAge`). |
+| **EC-04** | Employee requests R&R Leave with `Full EL = 10d` and `Half EL = 40d` | Block R&R Leave — `2:1` Half-to-Full conversion is allowed on **Medical Certificate only**, not for R&R. |
+| **EC-05** | Nominee shares entered as `33.33 + 33.33 + 33.34` vs `33.33 × 3` | Accept `100.00` (epsilon `±0.001`); reject `99.99` with inline delta hint (`"Remaining: 0.01%"`). |
+| **EC-06** | Employee dies while on PRL (before final retirement) | Allow switching case to `FAMILY_PENSION`, unlock Warishan/Death/Non-Marriage checklist, trigger immediate grant line. |
+| **EC-07** | Disbursed Pay Bill contains an erroneous overtime or allowance | Keep original bill immutable; show **`Create Arrear / Recovery Adjustment`** button pointing to Form #18. |
+| **EC-08** | Duplicate NID, GEMS ID, or Bank Account entered on Joining (Form #6) | Hard warning / duplicate block showing existing Employee ID. |
+| **EC-09** | Retroactive Pay Fixation spanning previous Fiscal Year | Auto-flag `crossFyArrear: true` so Accounts verifies prior-year budget code. |
+| **EC-10** | Employee applies for Backdated Ex-Bangladesh Leave after departure date | Block by default; allow only with `SUPER_ADMIN` / `HOE` exception reason logged to Audit Trail. |
+
+---
+
+### 9.5 Testable Acceptance Criteria (`acceptance-criteria-writer`)
+
+```gherkin
+AC-01 [LPC Double-Salary Lock]
+  Given Employee GOV-2026-0142 has Transfer Order posted to Chattogram Office
+  When HQ Office clicks "Issue LPC" (Form #8) and confirms via modal
+  Then lpcStatus becomes "ISSUED_AWAITING_JOIN", LPC Tracking No is generated
+   And HQ's next Monthly Pay Bill excludes GOV-2026-0142
+   And Chattogram's Pay Bill blocks GOV-2026-0142 until "Record Joining with LPC" completes.
+
+AC-02 [R&R Leave 3-Year & Balance Guard]
+  Given an employee has earnedLeaveFullDays < 15 OR lastRecreationLeaveDate < 3 years ago
+  When submitting Leave Type = "Rest & Recreation"
+  Then submission is blocked with exact inline reason showing current EL balance and next eligible date.
+
+AC-03 [GPF Age 52+ Non-Refundable Rule]
+  Given an employee's completed age is 51 years 11 months
+  When requesting GPF withdrawalType = "NON_REFUNDABLE"
+  Then form validation blocks submit and displays the exact date the employee turns 52.
+
+AC-04 [Zero Self-Approval]
+  Given active user is the initiator of a Pay Bill / Leave / Promotion / GPF Advance
+  When viewing the Approval action bar
+  Then the Approve button is disabled with tooltip "Self-approval prohibited".
+
+AC-05 [Major Penalty Procedural Gate]
+  Given a Departmental Proceeding proposes penaltyCategory = "MAJOR"
+  When inquiryOfficerId or hearingDate is empty
+  Then final order submission is blocked citing Discipline & Appeal Rules 2018.
+
+AC-06 [18-Month Lump Grant Eligibility]
+  Given a Pension Case has caseType = "COMPULSORY_RETIREMENT_PENALTY"
+  When PensionFormulaBreakdown calculates settlement
+  Then lumpGrantAmount displays 0 BDT with statutory block explanation.
+
+AC-07 [Disbursed Pay Bill Immutability]
+  Given a Monthly Pay Bill status is "DISBURSED"
+  When an Accounts officer opens the bill
+  Then Edit/Delete controls are hidden and only "Export iBAS++ EFT", "Print", and "Create Adjustment Bill" appear.
+
+AC-08 [PII Masking & Audit Reveal]
+  Given any role views Employee Directory or exports CSV
+  Then NID, Mobile, and Bank Account render masked
+   And clicking "Reveal" triggers ConfirmDialog and appends an immutable PII_REVEAL AuditEntry.
+```
+
+---
+
+### 9.6 Stakeholder Register & RACI Matrix (`stakeholder-register` / `raci-matrix`)
+
+| Stakeholder / Role | Influence | Primary Interest / Concern | Key Risk |
+| :--- | :---: | :--- | :--- |
+| **MoPA / Establishment (`EST`)** | High | Organogram accuracy, vacancies, gradation, FTC/confirmation, ACR | Outdated sanctioned posts / invalid quota split |
+| **Accounts / Finance (`ACC` / iBAS++)** | High | Accurate Pay Bill, zero double-salary, AIT, GPF profit, EFT reconciliation | Rounding drift / missing LPC / unauthorized change |
+| **Approving Authority (`APPROVER` / HOE)** | High | Fast, compliant sign-offs, executive dashboards, retirement cliff visibility | Self-approval / bypassed steps |
+| **HR Officer (`HR`)** | High | Employee PDS, leave balances, R&R, Ex-BD GO, training, GEMS sync | Incomplete Service Book / wrong EL accrual |
+| **Reporting Officer (`RO`)** | Medium | Team attendance, leave recommendations, fair ACR scoring | Deadlocked approvals when on leave |
+| **Legal / Disciplinary (`LEGAL`)** | High | Rules 2018 compliance, show-cause deadlines, Tribunal/Court cases | Procedural defect invalidating penalty |
+| **Field Office User (`FIELD`)** | Medium | Simple daily attendance, local joining/release, printable LPC | Complex UI / slow filters |
+| **Employee (`ESS`)** | Medium | Transparent Pay Slips, GPF statement, Leave balance, privacy | Seeing other employees' data or confidential ACR |
+| **Auditor / CAG (`AUD`)** | High | Immutable audit trail, zero paper/shadow overrides, reconciliation | Missing field diffs or editable disbursed bills |
+
+**RACI Summary** (`R` = Responsible, `A` = Accountable, `C` = Consulted, `I` = Informed):
+
+| Core Workflow | HR | EST | ACC | RO | LEGAL | APPROVER | AUD | ESS |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Organogram & Post Changes | C | **R** | I | I | — | **A** | I | — |
+| Employee PDS & Service Book | **R** | C | I | I | I | **A** | I | C |
+| Recruitment & Quota Compliance | **R** | C | I | — | I | **A** | I | — |
+| Posting, Transfer & LPC Gate | **R** | C | **R** | I | — | **A** | I | I |
+| Leave, R&R & Ex-Bangladesh GO | C | I | I | **R** | — | **A** | I | **R** (apply) |
+| ACR / APAR & Asset Declaration | C | I | — | **R** | I | **A** | I | **R** (self) |
+| Monthly Pay Bill & iBAS++ EFT | C | I | **R** | — | — | **A** | I | I |
+| GPF Advances & PRL / Pension | C | I | **R** | — | I | **A** | I | **R** (apply) |
+| Departmental Proceedings (2018) | C | I | I | C | **R** | **A** | I | I |
+
+---
+
+### 9.7 MoSCoW Prioritisation (`moscow-prioritisation`)
+
+| Priority | Features / Scope | Rationale |
+| :---: | :--- | :--- |
+| **Must Have (Release 1)** | Universal Institution Profile, Organogram & Posts, Employee Directory + Profile 360 (8 tabs), Service Book, Recruitment + Quota (93/5/1/1), Transfer + **LPC Gate**, Prescribed Leave (`1/11`, `1/12`, CL, Maternity, R&R, Ex-BD GO), Monthly Pay Bill + **PRL Split** + iBAS++ EFT CSV, GPF Slab Profit & Age 52+ rule, PRL/Pension/18m Lump Grant, Disciplinary Rules 2018, Global `useConfirm()`, PII Masking + Audit Trail, **8 ESS routes** | Statutory Bangladesh Govt compliance & core end-to-end payroll/HR integrity. |
+| **Should Have (Release 1.5)** | Standalone **Passport NOC**, **Universal Pension (Prottoy)** toggle, **Deputation LSC/PC** ledger, **PSR Tax Return** compliance tracker, **Proxy Approver Delegation**, **Opening Balance CSV Import**, **GEMS PDS JSON export**, immediate **Death-in-Service Funeral Grant** | High operational value for autonomous bodies, deputations, and live ministry rollout. |
+| **Could Have (Release 2)** | Bilingual print PDF branding variants per Ministry, interactive ACR calibration bell-curve chart, bulk SMS preview composer, multi-year budget projection simulator | Enhances UX & executive polish without blocking core HR/Payroll flows. |
+| **Won't Have (Frontend-Only)** | Live ZKTeco biometric device sync, live iBAS++/Sonali/EFTN API calls, live NID/e-KYC verification, real SMS/Email gateway | Explicitly out of scope for Frontend-Only mock prototype. |
+
+---
+
+### 9.8 Business Analyst KPI Framework (`business-analyst`)
+
+| KPI | Target | Measurement / Dashboard Card |
+| :--- | :---: | :--- |
+| **Post Occupancy Rate** | `≥ 85%` | `Filled Posts / Sanctioned Posts × 100` |
+| **LPC Turnaround SLA** | `≤ 5 working days` | Avg days from Transfer Order → LPC Issued |
+| **Double-Salary Prevention** | `0 incidents` | Blocked Pay Bill entries with pending LPC |
+| **Monthly Pay Bill On-Time Rate** | `100% by 28th` | Disbursed date vs month-end cutoff |
+| **ACR & Asset Declaration Compliance** | `≥ 95%` | Submitted / Total Active Employees |
+| **PRL Readiness Lead Time** | `≥ 90 days prior` | Cases initiated 3+ months before PRL |
+| **Pension Settlement Time** | `≤ 30 working days` | Retirement date → PPO Issued |
