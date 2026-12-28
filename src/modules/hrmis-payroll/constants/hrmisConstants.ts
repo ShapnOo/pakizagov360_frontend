@@ -1,4 +1,4 @@
-export const HRMIS_STORAGE_KEY = "pakiza_gov360_hrmis_v2";
+export const HRMIS_STORAGE_KEY = "pakiza_gov360_hrmis_v3";
 
 export const HRMIS_MAIN_USER = {
   id: "usr-tahmid",
