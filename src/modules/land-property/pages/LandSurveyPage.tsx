@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Eye } from "lucide-react";
+import { CheckCircle2, Eye, Globe2, Map } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+import { BangladeshLandMap } from "../components/BangladeshLandMap";
 import { useLandDb } from "../hooks/useLandDb";
 import { reconcileSurveyMismatch } from "../services/landService";
 import { formatAreaSummary } from "../utils/landAreaUtils";
@@ -52,6 +53,8 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
   const meta = META[mode];
 
   const [selectedLandId, setSelectedLandId] = useState<string>(db.lands[0]?.id || "");
+  const [mapViewMode, setMapViewMode] = useState<"BD_MAP" | "MOUZA_PARCELS">("BD_MAP");
+  const [selectedRegion, setSelectedRegion] = useState<{ label: string; lands: LandRecord[] } | null>(null);
   const selectedLand = db.lands.find((l) => l.id === selectedLandId) || db.lands[0];
 
   const rows = useMemo(() => {
@@ -113,96 +116,189 @@ export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
       />
 
       {mode === "MOUZA_MAP" ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          {/* Interactive SVG Cadastral Map */}
-          <div className="xl:col-span-8 rounded-2xl bg-card border border-border/80 p-4 shadow-xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="font-extrabold text-foreground">
-                Cadastral Parcel Layout (Pure-Frontend SVG Map)
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold">
-                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bbf7d0] border border-[#15803d]" /> Mutated</span>
-                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fde68a] border border-[#d97706]" /> Pending</span>
-                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fecaca] border border-[#dc2626]" /> Encroached</span>
-                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bfdbfe] border border-[#2563eb]" /> Vacant</span>
-                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#ddd6fe] border border-[#7c3aed]" /> Leased</span>
-              </div>
+        <div className="space-y-4">
+          {/* View Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card border border-border/80 px-4 py-2.5">
+            <div className="text-xs font-semibold text-muted-foreground">
+              {isBn ? "মানচিত্র মোড নির্বাচন করুন" : "Choose interactive map view"}
             </div>
-
-            <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-900/70 p-2 overflow-x-auto">
-              <svg viewBox="0 0 500 415" className="w-full min-w-[440px] h-auto">
-                {db.lands
-                  .filter((l) => Boolean(l.mapCoords))
-                  .map((l) => {
-                    const style = getPlotFill(l);
-                    const isSelected = l.id === selectedLand?.id;
-                    const pts = l.mapCoords!.split(" ").map((p) => p.split(",").map(Number));
-                    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
-                    const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-                    return (
-                      <g
-                        key={l.id}
-                        onClick={() => setSelectedLandId(l.id)}
-                        className="cursor-pointer transition-opacity hover:opacity-90"
-                      >
-                        <polygon
-                          points={l.mapCoords}
-                          fill={style.fill}
-                          stroke={isSelected ? "#0f172a" : style.stroke}
-                          strokeWidth={isSelected ? 3.5 : 1.8}
-                        />
-                        <text
-                          x={cx}
-                          y={cy - 2}
-                          textAnchor="middle"
-                          className="fill-slate-900 font-bold text-[10px] pointer-events-none"
-                        >
-                          D-{l.dags[0]?.dagNo}
-                        </text>
-                        <text
-                          x={cx}
-                          y={cy + 10}
-                          textAnchor="middle"
-                          className="fill-slate-700 text-[8px] pointer-events-none"
-                        >
-                          {l.totalAreaDecimal}d
-                        </text>
-                      </g>
-                    );
-                  })}
-              </svg>
+            <div className="inline-flex rounded-xl border border-border bg-muted/30 p-0.5">
+              <button
+                type="button"
+                onClick={() => setMapViewMode("BD_MAP")}
+                className={`h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  mapViewMode === "BD_MAP" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Globe2 className="size-3.5" />
+                <span>{isBn ? "বাংলাদেশ পোর্টফোলিও ম্যাপ" : "Bangladesh Portfolio Map"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapViewMode("MOUZA_PARCELS")}
+                className={`h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  mapViewMode === "MOUZA_PARCELS" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Map className="size-3.5" />
+                <span>{isBn ? "মৌজা দাগ লেআউট" : "Mouza Parcel Layout"}</span>
+              </button>
             </div>
           </div>
 
-          {/* Selected Dag Detail Card */}
-          <div className="xl:col-span-4 rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3 text-xs">
-            <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
-              Selected Parcel Details
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            {/* Interactive Map Area */}
+            <div className="xl:col-span-8 rounded-2xl bg-card border border-border/80 p-4 shadow-xs space-y-3">
+              {mapViewMode === "BD_MAP" ? (
+                <BangladeshLandMap
+                  lands={db.lands}
+                  isBn={isBn}
+                  selectedRegionKey={selectedRegion?.label.toLowerCase() || null}
+                  onSelectRegion={(_lvl, nameEn, regionLands) => {
+                    setSelectedRegion({ label: nameEn, lands: regionLands });
+                    if (regionLands.length > 0) setSelectedLandId(regionLands[0].id);
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="font-extrabold text-foreground">
+                      {isBn ? "ক্যাডাস্ট্রাল মৌজা দাগ লেআউট" : "Cadastral Parcel Layout (Mouza Sheet)"}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold">
+                      <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bbf7d0] border border-[#15803d]" /> Mutated</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fde68a] border border-[#d97706]" /> Pending</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fecaca] border border-[#dc2626]" /> Encroached</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bfdbfe] border border-[#2563eb]" /> Vacant</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#ddd6fe] border border-[#7c3aed]" /> Leased</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-900/70 p-2 overflow-x-auto">
+                    <svg viewBox="0 0 500 415" className="w-full min-w-[440px] h-auto">
+                      <defs>
+                        <pattern id="mouzaGrid" width="25" height="25" patternUnits="userSpaceOnUse">
+                          <path d="M 25 0 L 0 0 0 25" fill="none" stroke="rgba(100,116,139,0.14)" strokeWidth="0.7" />
+                        </pattern>
+                      </defs>
+                      <rect x="0" y="0" width="500" height="415" fill="url(#mouzaGrid)" rx="8" />
+                      {db.lands
+                        .filter((l) => Boolean(l.mapCoords))
+                        .map((l) => {
+                          const style = getPlotFill(l);
+                          const isSelected = l.id === selectedLand?.id;
+                          const pts = l.mapCoords!.split(" ").map((p) => p.split(",").map(Number));
+                          const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+                          const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+                          return (
+                            <g
+                              key={l.id}
+                              onClick={() => setSelectedLandId(l.id)}
+                              className="cursor-pointer transition-opacity hover:opacity-90"
+                            >
+                              <polygon
+                                points={l.mapCoords}
+                                fill={style.fill}
+                                stroke={isSelected ? "#0f172a" : style.stroke}
+                                strokeWidth={isSelected ? 3.5 : 1.8}
+                                strokeLinejoin="round"
+                              />
+                              <text
+                                x={cx}
+                                y={cy - 2}
+                                textAnchor="middle"
+                                className="fill-slate-900 font-bold text-[10px] pointer-events-none"
+                              >
+                                D-{l.dags[0]?.dagNo}
+                              </text>
+                              <text
+                                x={cx}
+                                y={cy + 10}
+                                textAnchor="middle"
+                                className="fill-slate-700 text-[8px] pointer-events-none"
+                              >
+                                {l.totalAreaDecimal}d
+                              </text>
+                            </g>
+                          );
+                        })}
+                    </svg>
+                  </div>
+                </>
+              )}
             </div>
-            {selectedLand && (
-              <>
-                <div className="space-y-1">
-                  <div className="font-mono font-bold text-primary">{selectedLand.propertyNo}</div>
-                  <div className="text-base font-extrabold text-foreground">{selectedLand.name}</div>
-                  <div className="text-muted-foreground">
-                    {selectedLand.geo.mouza} (JL {selectedLand.geo.jlNo}) • {selectedLand.surveyType} KH {selectedLand.khatianNo}
+
+            {/* Selected Region / Dag Detail Card */}
+            <div className="xl:col-span-4 rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-4 text-xs">
+              {mapViewMode === "BD_MAP" && selectedRegion && (
+                <div className="space-y-2 pb-3 border-b border-border">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                      {selectedRegion.label} ({selectedRegion.lands.length} plots)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRegion(null)}
+                      className="text-[10.5px] text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {selectedRegion.lands.length === 0 ? (
+                      <div className="text-muted-foreground py-2">No plots registered in this region.</div>
+                    ) : (
+                      selectedRegion.lands.map((rl) => (
+                        <button
+                          key={rl.id}
+                          type="button"
+                          onClick={() => setSelectedLandId(rl.id)}
+                          className={`w-full text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+                            rl.id === selectedLand?.id
+                              ? "border-primary bg-primary/8"
+                              : "border-border hover:bg-muted/50"
+                          }`}
+                        >
+                          <div className="font-mono font-bold text-primary text-[11px]">{rl.propertyNo}</div>
+                          <div className="font-semibold text-foreground truncate">{rl.name}</div>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
-                <div className="rounded-xl bg-muted/30 border border-border p-3 space-y-1.5">
-                  <div><strong>Area:</strong> {formatAreaSummary(selectedLand.totalAreaDecimal, language)}</div>
-                  <div><strong>Map Area:</strong> {selectedLand.mapAreaDecimal ?? selectedLand.totalAreaDecimal} dec</div>
-                  <div><strong>Status:</strong> {getPlotFill(selectedLand).label}</div>
-                  <div><strong>Use:</strong> {selectedLand.currentUse}</div>
+              )}
+
+              <div className="space-y-3">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                  Selected Parcel Details
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate(`/land-property/land-register/${selectedLand.id}`)}
-                  className="w-full h-9 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Eye className="size-3.5" /> Open Land Profile 360°
-                </button>
-              </>
-            )}
+                {selectedLand && (
+                  <>
+                    <div className="space-y-1">
+                      <div className="font-mono font-bold text-primary">{selectedLand.propertyNo}</div>
+                      <div className="text-base font-extrabold text-foreground">{selectedLand.name}</div>
+                      <div className="text-muted-foreground">
+                        {selectedLand.geo.division} → {selectedLand.geo.district} • {selectedLand.geo.mouza} (JL {selectedLand.geo.jlNo})
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-muted/30 border border-border p-3 space-y-1.5">
+                      <div><strong>Khatian:</strong> {selectedLand.surveyType} KH {selectedLand.khatianNo}</div>
+                      <div><strong>Area:</strong> {formatAreaSummary(selectedLand.totalAreaDecimal, language)}</div>
+                      <div><strong>Map Area:</strong> {selectedLand.mapAreaDecimal ?? selectedLand.totalAreaDecimal} dec</div>
+                      <div><strong>Status:</strong> {getPlotFill(selectedLand).label}</div>
+                      <div><strong>Use:</strong> {selectedLand.currentUse}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/land-property/land-register/${selectedLand.id}`)}
+                      className="w-full h-9 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="size-3.5" /> Open Land Profile 360°
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       ) : (
