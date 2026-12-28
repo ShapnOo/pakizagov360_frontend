@@ -106,7 +106,13 @@ const DEFAULT_DOCS = (): EmployeeDocumentRef[] => [
   { id: "doc-med", docType: "MEDICAL_FIT", title: "Medical Fitness Certificate", refNo: "", uploadedAt: "", verified: false },
 ];
 
-export function HrmisEmployeeRegisterPage({ section }: { section: EmployeeRegisterSection }) {
+export function HrmisEmployeeRegisterPage({
+  section,
+  onNavigate,
+}: {
+  section: EmployeeRegisterSection;
+  onNavigate?: (to: string) => void;
+}) {
   const db = useHrmisDb();
   const { language } = useAppStore();
   const confirm = useConfirm();
@@ -594,10 +600,20 @@ export function HrmisEmployeeRegisterPage({ section }: { section: EmployeeRegist
       label: "Actions",
       render: (r) => (
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => setProfileItem(r)} className="inline-flex size-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer" title="View Employee Profile 360">
+          <button
+            type="button"
+            onClick={() => (onNavigate ? onNavigate(`/hrmis/employees/${r.id}`) : setProfileItem(r))}
+            className="inline-flex size-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer"
+            title="Open Full Profile 360"
+          >
             <Eye className="size-3.5" />
           </button>
-          <button type="button" onClick={() => openEditForm(r)} className="inline-flex size-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer" title="Edit Full PDS">
+          <button
+            type="button"
+            onClick={() => (onNavigate ? onNavigate(`/hrmis/employees/${r.id}/edit`) : openEditForm(r))}
+            className="inline-flex size-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer"
+            title="Edit Full PDS"
+          >
             <Pencil className="size-3.5" />
           </button>
           <button type="button" onClick={() => setProfileItem(r)} className="inline-flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer" title="Service Book A4">
@@ -631,7 +647,11 @@ export function HrmisEmployeeRegisterPage({ section }: { section: EmployeeRegist
         ]}
         primaryAction={
           section === "directory"
-            ? { label: "Add Employee (Full GEMS PDS)", icon: Plus, onClick: resetFormForNew }
+            ? {
+                label: "Add Employee (Full PDS)",
+                icon: Plus,
+                onClick: () => (onNavigate ? onNavigate("/hrmis/employees/new") : resetFormForNew()),
+              }
             : undefined
         }
       />
