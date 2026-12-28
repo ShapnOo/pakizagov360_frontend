@@ -23,6 +23,7 @@ import {
   TAX_STATUS_META,
 } from "../constants/landConstants";
 import { useLandDb } from "../hooks/useLandDb";
+import { BangladeshLandMap } from "../components/BangladeshLandMap";
 import { checkPreTransferGuard } from "../services/landService";
 import { formatAreaSummary } from "../utils/landAreaUtils";
 
@@ -359,35 +360,195 @@ export function LandProfilePage({ landId, onNavigate }: LandProfilePageProps) {
         )}
 
         {tab === "MAP" && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {Math.abs(variance) > 0.01 && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 font-semibold">
-                Map vs Record Variance: <strong>{variance > 0 ? `+${variance}` : variance} dec</strong> (Record: {land.totalAreaDecimal} dec, Map: {land.mapAreaDecimal} dec)
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-2">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>
+                  Map vs Record Variance: <strong>{variance > 0 ? `+${variance}` : variance} dec</strong> (Record: {land.totalAreaDecimal} dec, Map: {land.mapAreaDecimal} dec)
+                </span>
               </div>
             )}
-            <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-900 p-4 flex justify-center">
-              <svg viewBox="0 0 500 220" className="w-full max-w-lg h-48">
-                <polygon
-                  points="130,35 370,35 390,175 110,175"
-                  fill={land.possessionStatus === "ENCROACHED" ? "#fecaca" : "#bfdbfe"}
-                  stroke={land.possessionStatus === "ENCROACHED" ? "#dc2626" : "#1d4ed8"}
-                  strokeWidth="3"
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Left: Real Bangladesh Admin Locator Map */}
+              <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-muted/15 p-3 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                    {isBn ? "বাংলাদেশ অবস্থান মানচিত্র" : "Bangladesh Location"}
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-muted-foreground">
+                    {land.geo.division} → {land.geo.district}
+                  </span>
+                </div>
+                <BangladeshLandMap
+                  lands={[land]}
+                  isBn={isBn}
+                  compact
+                  focusDivision={land.geo.division}
+                  focusDistrict={land.geo.district}
                 />
-                <text x="250" y="102" textAnchor="middle" className="fill-slate-900 font-bold text-sm">
-                  {land.propertyNo}
-                </text>
-                <text x="250" y="122" textAnchor="middle" className="fill-slate-700 text-xs">
-                  Dag {land.dags.map((d) => d.dagNo).join(", ")} • {land.totalAreaDecimal} dec
-                </text>
-              </svg>
+              </div>
+
+              {/* Right: Enhanced Cadastral Plot Preview with Boundary Labels */}
+              <div className="lg:col-span-7 rounded-2xl border border-border/80 bg-slate-50/90 dark:bg-slate-900/70 p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                      {isBn ? "মৌজা প্লট ও সীমানা নকশা" : "Cadastral Plot & Boundaries"}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Mouza {land.geo.mouza} (JL {land.geo.jlNo}) • {land.surveyType} Khatian {land.khatianNo}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      land.possessionStatus === "ENCROACHED" || land.hasActiveStay
+                        ? "bg-destructive/15 text-destructive border-destructive/25"
+                        : land.possessionStatus === "LEASED"
+                          ? "bg-violet/15 text-violet border-violet/25"
+                          : land.mutationStatus === "COMPLETED"
+                            ? "bg-success/15 text-success border-success/25"
+                            : "bg-warning/15 text-amber-700 border-warning/30"
+                    }`}
+                  >
+                    {isBn
+                      ? POSSESSION_STATUS_META[land.possessionStatus].labelBn
+                      : POSSESSION_STATUS_META[land.possessionStatus].labelEn}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-border/70 bg-white dark:bg-slate-950/60 p-2 relative">
+                  <svg viewBox="0 0 560 260" className="w-full h-[230px] block">
+                    <defs>
+                      <pattern id="plotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+                        <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(100,116,139,0.14)" strokeWidth="0.8" />
+                      </pattern>
+                      <linearGradient id="plotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop
+                          offset="0%"
+                          stopColor={
+                            land.possessionStatus === "ENCROACHED" || land.hasActiveStay
+                              ? "#fee2e2"
+                              : land.possessionStatus === "LEASED"
+                                ? "#ede9fe"
+                                : land.mutationStatus === "COMPLETED"
+                                  ? "#d1fae5"
+                                  : "#fef3c7"
+                          }
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor={
+                            land.possessionStatus === "ENCROACHED" || land.hasActiveStay
+                              ? "#fecaca"
+                              : land.possessionStatus === "LEASED"
+                                ? "#ddd6fe"
+                                : land.mutationStatus === "COMPLETED"
+                                  ? "#a7f3d0"
+                                  : "#fde68a"
+                          }
+                        />
+                      </linearGradient>
+                    </defs>
+
+                    <rect x="0" y="0" width="560" height="260" fill="url(#plotGrid)" rx="10" />
+
+                    {/* Compass N */}
+                    <g transform="translate(36,36)">
+                      <circle cx="0" cy="0" r="16" fill="#fff" stroke="#cbd5e1" strokeWidth="1.2" />
+                      <path d="M0,-10 L4,4 L0,1 L-4,4 Z" fill="#0b6e4f" />
+                      <text x="0" y="13" textAnchor="middle" className="fill-slate-700 text-[7px] font-extrabold">N</text>
+                    </g>
+
+                    {/* North Boundary */}
+                    <text x="280" y="28" textAnchor="middle" className="fill-slate-600 text-[10px] font-bold">
+                      N: {land.boundaries?.north || "Adjacent road / plot"}
+                    </text>
+
+                    {/* South Boundary */}
+                    <text x="280" y="242" textAnchor="middle" className="fill-slate-600 text-[10px] font-bold">
+                      S: {land.boundaries?.south || "Boundary demarcation line"}
+                    </text>
+
+                    {/* West Boundary */}
+                    <text x="92" y="130" textAnchor="end" className="fill-slate-600 text-[9.5px] font-bold">
+                      W: {land.boundaries?.west || "—"}
+                    </text>
+
+                    {/* East Boundary */}
+                    <text x="468" y="130" textAnchor="start" className="fill-slate-600 text-[9.5px] font-bold">
+                      E: {land.boundaries?.east || "—"}
+                    </text>
+
+                    {/* Main Polygon */}
+                    <polygon
+                      points="145,52 415,52 440,206 120,206"
+                      fill="url(#plotGrad)"
+                      stroke={
+                        land.possessionStatus === "ENCROACHED" || land.hasActiveStay
+                          ? "#dc2626"
+                          : land.possessionStatus === "LEASED"
+                            ? "#7c3aed"
+                            : land.mutationStatus === "COMPLETED"
+                              ? "#047857"
+                              : "#d97706"
+                      }
+                      strokeWidth="3"
+                      strokeLinejoin="round"
+                    />
+
+                    {/* Inner dashed setback line */}
+                    <polygon
+                      points="158,64 402,64 424,194 136,194"
+                      fill="none"
+                      stroke="rgba(15,23,42,0.18)"
+                      strokeWidth="1.2"
+                      strokeDasharray="5 4"
+                    />
+
+                    {/* Survey Pillars */}
+                    {[
+                      [145, 52],
+                      [415, 52],
+                      [440, 206],
+                      [120, 206],
+                    ].map(([px, py], i) => (
+                      <g key={i}>
+                        <circle cx={px} cy={py} r="5.5" fill="#0f172a" stroke="#fff" strokeWidth="1.8" />
+                        <text x={px} y={py - 9} textAnchor="middle" className="fill-slate-500 text-[8px] font-bold">
+                          P{i + 1}
+                        </text>
+                      </g>
+                    ))}
+
+                    {/* Center Plot Callout */}
+                    <text x="280" y="116" textAnchor="middle" className="fill-slate-900 font-extrabold text-[15px]">
+                      {land.propertyNo}
+                    </text>
+                    <text x="280" y="136" textAnchor="middle" className="fill-slate-700 font-semibold text-[11px]">
+                      Dag {land.dags.map((d) => d.dagNo).join(", ")} • {land.totalAreaDecimal} dec ({(land.totalAreaDecimal / 100).toFixed(2)} ac)
+                    </text>
+                    <text x="280" y="154" textAnchor="middle" className="fill-slate-600 text-[9.5px] font-mono">
+                      {land.parcelId}
+                    </text>
+                  </svg>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-muted-foreground">
+                    {land.neighbors?.length ? `Neighbors: ${land.neighbors.join(", ")}` : "Survey Pillars: P1–P4 verified"}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("/land-property/survey-map/mouza-map")}
+                    className="h-8 px-3.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer hover:bg-primary/90 transition-colors"
+                  >
+                    Open Full Interactive Map →
+                  </button>
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate("/land-property/survey-map/mouza-map")}
-              className="h-8 px-3 rounded-lg bg-primary/10 text-primary text-xs font-bold cursor-pointer"
-            >
-              Open Full Interactive Mouza Map →
-            </button>
           </div>
         )}
 
