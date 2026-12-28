@@ -59,6 +59,22 @@ export function ProcPlanningPage({ currentPath, onNavigate }: ProcPlanningPagePr
   // Requisition Quick View Modal
   const [viewingReq, setViewingReq] = useState<PurchaseRequisition | null>(null);
 
+  // Form #3: Specification, BOQ & Official Cost Estimate modal
+  const [boqOpen, setBoqOpen] = useState(false);
+  const [boqPkgId, setBoqPkgId] = useState(db.packages[0]?.id || "");
+  const [boqDesc, setBoqDesc] = useState("");
+  const [boqQty, setBoqQty] = useState("10");
+  const [boqRate, setBoqRate] = useState("50000");
+  const [boqBasis, setBoqBasis] = useState("MARKET_SURVEY");
+  const [boqVat, setBoqVat] = useState("10");
+  const [boqAit, setBoqAit] = useState("5");
+  const [boqEco, setBoqEco] = useState("");
+  const boqSubtotal = Math.max(0, (Number(boqQty) || 0) * (Number(boqRate) || 0));
+  const boqTotalIncl = Math.round(boqSubtotal * (1 + (Number(boqVat) || 0) / 100));
+  const boqBrandHit = ["hp ", "dell", "apple", "cisco", "canon", "samsung", "toyota", "epson"].some(
+    (kw) => boqDesc.toLowerCase().includes(kw) && !boqDesc.toLowerCase().includes("equivalent"),
+  );
+
   const openCreateModal = () => {
     setEditingPkg(null);
     setPkgCode(`GD-2026-${String(db.packages.length + 1).padStart(3, "0")}`);
@@ -400,7 +416,9 @@ export function ProcPlanningPage({ currentPath, onNavigate }: ProcPlanningPagePr
         primaryAction={
           canWrite && sub === "app"
             ? { label: "New APP Package (Form #1)", icon: Plus, onClick: openCreateModal }
-            : undefined
+            : canWrite && sub === "estimate"
+              ? { label: "BOQ & Cost Estimate (Form #3)", icon: Plus, onClick: () => setBoqOpen(true) }
+              : undefined
         }
       />
 
@@ -520,6 +538,106 @@ export function ProcPlanningPage({ currentPath, onNavigate }: ProcPlanningPagePr
             </table>
           </div>
         )}
+      </ViewModal>
+
+      {/* Form #3: Specification, BOQ & Sealed Official Cost Estimate */}
+      <ViewModal
+        open={boqOpen}
+        onOpenChange={(o) => !o && setBoqOpen(false)}
+        title="Specification, BOQ & Official Cost Estimate (Form #3)"
+        subtitle="Sealed estimate updates package baseline and logs an immutable BID_ACCESS entry"
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setBoqOpen(false)} className="h-9 px-4 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!boqDesc.trim() || boqSubtotal <= 0) {
+                  toast.error("BOQ description, quantity, and rate (> 0) are required.");
+                  return;
+                }
+                const targetPkg = db.packages.find((p) => p.id === boqPkgId);
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    {
+                      ...curr,
+                      packages: curr.packages.map((p) =>
+                        p.id === boqPkgId
+                          ? {
+                              ...p,
+                              estimatedCostExclVat: boqSubtotal,
+                              approvingTier: getDofpApprovingTier(boqSubtotal),
+                              stage: p.stage === "APP_PLANNED" ? "DOCUMENT_READY" : p.stage,
+                            }
+                          : p,
+                      ),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "BOQ_ESTIMATE_SEALED",
+                      category: "BID_ACCESS",
+                      entityRef: targetPkg?.packageCode || boqPkgId,
+                      summary: `Sealed BOQ estimate (${boqBasis}): ৳${boqSubtotal.toLocaleString()} excl. VAT (incl. VAT ৳${boqTotalIncl.toLocaleString()}).`,
+                    },
+                  ),
+                );
+                toast.success(`Sealed cost estimate saved for ${targetPkg?.packageCode || "package"}.`);
+                setBoqOpen(false);
+                setBoqDesc("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Seal &amp; Save Estimate
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label="Target Package *"
+              value={boqPkgId}
+              onChange={(e) => setBoqPkgId(e.target.value)}
+              options={db.packages.map((p) => ({ value: p.id, label: `${p.packageCode} — ${p.title}` }))}
+            />
+            <FormSelect
+              label="Rate Basis *"
+              value={boqBasis}
+              onChange={(e) => setBoqBasis(e.target.value)}
+              options={[
+                { value: "MARKET_SURVEY", label: "Market Survey (3+ Quotations)" },
+                { value: "PRIOR_CONTRACT", label: "Prior Contract Rate" },
+                { value: "PWD_SCHEDULE", label: "PWD / RHD Rate Schedule" },
+              ]}
+            />
+          </div>
+          <FormInput
+            label="BOQ Item Description / Technical Spec *"
+            value={boqDesc}
+            onChange={(e) => setBoqDesc(e.target.value)}
+            placeholder="e.g. Core i7 Business Laptop or equivalent, 16GB RAM, 512GB SSD"
+          />
+          {boqBrandHit && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-800 font-semibold flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" />
+              Brand name detected — PPR 2025 requires adding &quot;or equivalent&quot; for neutral competition.
+            </div>
+          )}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <FormInput label="Qty *" type="number" min="1" value={boqQty} onChange={(e) => setBoqQty(e.target.value)} />
+            <FormInput label="Unit Rate (BDT) *" type="number" min="0" value={boqRate} onChange={(e) => setBoqRate(e.target.value)} />
+            <FormInput label="VAT (%)" type="number" min="0" value={boqVat} onChange={(e) => setBoqVat(e.target.value)} />
+            <FormInput label="AIT (%)" type="number" min="0" value={boqAit} onChange={(e) => setBoqAit(e.target.value)} />
+          </div>
+          <FormInput label="SPP / Eco-Criteria (Optional)" value={boqEco} onChange={(e) => setBoqEco(e.target.value)} placeholder="e.g. Energy Star certified, recyclable packaging" />
+          <div className="rounded-xl bg-primary/5 border border-primary/25 p-3 grid grid-cols-3 gap-2">
+            <div><span className="text-[10px] text-muted-foreground block">Excl. VAT</span><strong>৳{boqSubtotal.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Incl. VAT ({boqVat}%)</span><strong className="text-primary">৳{boqTotalIncl.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">DOFP Tier</span><strong>{getDofpApprovingTier(boqSubtotal)}</strong></div>
+          </div>
+        </div>
       </ViewModal>
     </div>
   );
