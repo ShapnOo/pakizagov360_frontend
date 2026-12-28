@@ -16,12 +16,14 @@ import {
   addPayAdjustment,
   advancePayBillStatus,
   generateMonthlyPayBill,
+  savePayFixation,
 } from "../services/hrmisService";
 import type {
   EmployeeRecord,
   MonthlyPayBill,
   PayBillLine,
   PayComponentAdjustment,
+  PayFixationRecord,
 } from "../types";
 
 export type PayrollSection = "fixation" | "pay-bill" | "components" | "arrears-bonus" | "pay-slips";
@@ -42,9 +44,51 @@ export function HrmisPayrollPage({ section }: { section: PayrollSection }) {
 
   const [genOpen, setGenOpen] = useState(false);
   const [adjOpen, setAdjOpen] = useState(false);
+  const [fixOpen, setFixOpen] = useState(false);
   const [selectedBill, setSelectedBill] = useState<MonthlyPayBill | null>(null);
   const [slipLine, setSlipLine] = useState<{ line: PayBillLine; period: string } | null>(null);
   const [taxEmp, setTaxEmp] = useState<EmployeeRecord | null>(null);
+
+  // Pay Fixation Form (#16)
+  const [fxEmpId, setFxEmpId] = useState(db.employees[0]?.id ?? "");
+  const [fxReason, setFxReason] = useState<PayFixationRecord["reason"]>("PROMOTION");
+  const [fxGrade, setFxGrade] = useState("5");
+  const [fxStep, setFxStep] = useState("4");
+  const [fxBasic, setFxBasic] = useState("49450");
+  const [fxEffDate, setFxEffDate] = useState("2026-07-01");
+  const [fxCrossFy, setFxCrossFy] = useState(false);
+  const [fxArrear, setFxArrear] = useState("0");
+  const [fxIbasRef, setFxIbasRef] = useState("");
+
+  const handleSaveFixation = async () => {
+    const emp = db.employees.find((e) => e.id === fxEmpId) ?? db.employees[0];
+    if (!emp) return;
+    const newBasic = Math.max(8250, Number(fxBasic) || emp.basicPay);
+    const ok = await confirm({
+      title: `Save Pay Fixation (Form #16) for ${emp.fullNameEn}?`,
+      description: `৳${emp.basicPay.toLocaleString("en-IN")} → ৳${newBasic.toLocaleString("en-IN")} (Grade ${fxGrade}, Step ${fxStep})${fxCrossFy ? " • Cross-FY Arrear Flagged" : ""}`,
+      confirmLabel: "Yes, Save Fixation",
+    });
+    if (!ok) return;
+    savePayFixation({
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeName: emp.fullNameEn,
+      reason: fxReason,
+      payScaleName: db.institution.activePayScaleName,
+      grade: Number(fxGrade) || emp.grade,
+      step: Number(fxStep) || emp.step,
+      previousBasicPay: emp.basicPay,
+      newBasicPay: newBasic,
+      effectiveDate: fxEffDate,
+      crossFyArrear: fxCrossFy,
+      arrearAmountBdt: Number(fxArrear) || 0,
+      ibasFixationRefNo: fxIbasRef.trim() || undefined,
+      status: "APPROVED",
+    });
+    toast.success(`Pay fixation updated for ${emp.employeeCode}.`);
+    setFixOpen(false);
+  };
 
   // Generate Pay Bill Form (#17)
   const [pbOfficeId, setPbOfficeId] = useState(db.offices[0]?.id ?? "OFF-HQ-01");
@@ -266,11 +310,39 @@ export function HrmisPayrollPage({ section }: { section: PayrollSection }) {
         primaryAction={
           section === "pay-bill"
             ? { label: "Generate Pay Bill (Form #17)", icon: FileSpreadsheet, onClick: () => setGenOpen(true) }
-            : section === "components" || section === "arrears-bonus"
-              ? { label: "Add Adjustment (Form #18)", icon: Plus, onClick: () => setAdjOpen(true) }
-              : undefined
+            : section === "fixation"
+              ? { label: "New Pay Fixation (Form #16)", icon: Plus, onClick: () => setFixOpen(true) }
+              : section === "components" || section === "arrears-bonus"
+                ? { label: "Add Adjustment (Form #18)", icon: Plus, onClick: () => setAdjOpen(true) }
+                : undefined
         }
       />
+
+      {section === "pay-bill" && (
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">6-Stage Official Pay Bill & iBAS++ Approval Pipeline</h3>
+            {latestBill?.status === "DISBURSED" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700 border border-emerald-200">
+                <Lock className="size-3" /> Period Locked (Immutable)
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 text-[10.5px] font-bold">
+            {["1. Prepare", "2. Verify (HR)", "3. Tax / AIT", "4. Pre-Audit", "5. Head Approve", "6. EFT Disbursed"].map((st, idx) => (
+              <div key={st} className={`rounded-lg border px-2.5 py-2 text-center ${idx < 3 ? "border-primary/25 bg-primary/5 text-primary" : "border-border bg-muted/30 text-muted-foreground"}`}>
+                {st}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+            <div className="rounded-lg border border-border bg-muted/20 p-2.5"><span className="text-muted-foreground">Gross Total:</span> <strong className="font-mono">৳{(latestBill?.totalGrossBdt ?? 0).toLocaleString("en-IN")}</strong></div>
+            <div className="rounded-lg border border-border bg-muted/20 p-2.5"><span className="text-muted-foreground">Deductions:</span> <strong className="font-mono text-rose-700">৳{(latestBill?.totalDeductionBdt ?? 0).toLocaleString("en-IN")}</strong></div>
+            <div className="rounded-lg border border-border bg-muted/20 p-2.5"><span className="text-muted-foreground">Net Payable:</span> <strong className="font-mono text-emerald-700">৳{(latestBill?.totalNetBdt ?? 0).toLocaleString("en-IN")}</strong></div>
+            <div className="rounded-lg border border-border bg-muted/20 p-2.5"><span className="text-muted-foreground">LPC Locked:</span> <strong className="font-mono text-amber-700">{(latestBill?.lines ?? []).filter((l) => Boolean(l.blockedReason)).length}</strong></div>
+          </div>
+        </div>
+      )}
 
       {section === "arrears-bonus" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -301,6 +373,42 @@ export function HrmisPayrollPage({ section }: { section: PayrollSection }) {
         )}
         {section === "pay-slips" && <DataTable data={allSlipLines} columns={slipCols} exportFilename="hrmis-pay-slips" />}
       </div>
+
+      {/* Form #16: Pay Fixation */}
+      <ViewModal
+        open={fixOpen}
+        onOpenChange={setFixOpen}
+        title="Pay Fixation — iBAS++ Ready (Form #16)"
+        subtitle="Updates employee Grade, Step & Basic Pay with Cross-FY Arrear flag (EC-09)"
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <button type="button" onClick={() => setFixOpen(false)} className="h-9 rounded-lg border border-border px-4 text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleSaveFixation} className="h-9 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground cursor-pointer">Save Fixation</button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <FormSelect label="Employee" value={fxEmpId} onChange={(e) => setFxEmpId(e.target.value)} options={db.employees.map((e) => ({ value: e.id, label: `${e.employeeCode} — ${e.fullNameEn}` }))} />
+          <div className="grid grid-cols-2 gap-3">
+            <FormSelect label="Fixation Reason" value={fxReason} onChange={(e) => setFxReason(e.target.value as PayFixationRecord["reason"])} options={[{ value: "PROMOTION", label: "Promotion" }, { value: "NEW_PAY_SCALE", label: "New Pay Scale" }, { value: "HIGHER_GRADE", label: "Higher Grade / Time Scale" }, { value: "INITIAL_JOINING", label: "Initial Joining" }, { value: "CORRECTION", label: "Correction" }]} />
+            <FormInput label="Effective Date" type="date" value={fxEffDate} onChange={(e) => setFxEffDate(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <FormInput label="New Grade" type="number" value={fxGrade} onChange={(e) => setFxGrade(e.target.value)} />
+            <FormInput label="New Step" type="number" value={fxStep} onChange={(e) => setFxStep(e.target.value)} />
+            <FormInput label="New Basic (BDT)" type="number" value={fxBasic} onChange={(e) => setFxBasic(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FormInput label="Arrear Amount (BDT)" type="number" value={fxArrear} onChange={(e) => setFxArrear(e.target.value)} />
+            <FormInput label="iBAS++ Fixation Ref No" value={fxIbasRef} onChange={(e) => setFxIbasRef(e.target.value)} placeholder="iBAS-FIX-2026-88" />
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+            <input type="checkbox" checked={fxCrossFy} onChange={(e) => setFxCrossFy(e.target.checked)} className="size-4 accent-primary" />
+            Cross-Fiscal-Year Arrear (EC-09: Prior-year budget code verification required)
+          </label>
+        </div>
+      </ViewModal>
 
       {/* Form #17: Generate Pay Bill */}
       <ViewModal
