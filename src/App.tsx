@@ -40,6 +40,7 @@ import { LandMutationPage, type LandMutationMode } from "@/modules/land-property
 import { LandCorrespondencePage, type LandCorrMode } from "@/modules/land-property/pages/LandCorrespondencePage";
 import { LandLeasePage, type LandLeaseMode } from "@/modules/land-property/pages/LandLeasePage";
 import { LandLegalPage, type LandLegalMode } from "@/modules/land-property/pages/LandLegalPage";
+import { LandAcquisitionPage, type LandAcqMode } from "@/modules/land-property/pages/LandAcquisitionPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -486,6 +487,14 @@ export function App() {
     "/land-property/encroachment-legal/eviction": "EVICTION",
   };
   const activeLandLegal = landLegalMap[cleanPath];
+  const landAcqMap: Record<string, LandAcqMode> = {
+    "/land-property/acquisition-handover/cases": "CASES",
+    "/land-property/acquisition-handover/award-payment": "AWARD_PAYMENT",
+    "/land-property/acquisition-handover/handover-takeover": "HANDOVER",
+    "/land-property/acquisition-handover/office-transfer": "OFFICE_TRANSFER",
+    "/land-property/acquisition-handover/gazette": "GAZETTE",
+  };
+  const activeLandAcq = landAcqMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -752,6 +761,8 @@ export function App() {
           <LandLeasePage mode={activeLandLease} onNavigate={handleNavigate} />
         ) : activeLandLegal ? (
           <LandLegalPage mode={activeLandLegal} onNavigate={handleNavigate} />
+        ) : activeLandAcq ? (
+          <LandAcquisitionPage mode={activeLandAcq} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
