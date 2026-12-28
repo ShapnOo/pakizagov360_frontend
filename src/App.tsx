@@ -34,6 +34,7 @@ import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
 import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPage";
 import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/pages/MyDeskQueuePage";
 import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property/pages/LandRegisterPage";
+import { LandProfilePage } from "@/modules/land-property/pages/LandProfilePage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -439,6 +440,10 @@ export function App() {
     "/land-property/land-register/vacant": "VACANT",
   };
   const activeLandRegister = landRegisterMap[cleanPath];
+  const landProfileMatch =
+    cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
+      ? cleanPath.replace("/land-property/land-register/", "")
+      : null;
   const activeCspSettings = cspSettingsMap[cleanPath];
   return (
     <AppShell
@@ -689,6 +694,8 @@ export function App() {
           <MyDeskQueuePage mode={activeLandDesk} onNavigate={handleNavigate} />
         ) : activeLandRegister ? (
           <LandRegisterPage mode={activeLandRegister} onNavigate={handleNavigate} />
+        ) : landProfileMatch ? (
+          <LandProfilePage landId={landProfileMatch} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
