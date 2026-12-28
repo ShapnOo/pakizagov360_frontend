@@ -47,6 +47,7 @@ import { LandReportsPage, type LandReportMode } from "@/modules/land-property/pa
 import { LandSettingsPage, type LandSettingsMode } from "@/modules/land-property/pages/LandSettingsPage";
 import { LandPortalPage } from "@/modules/land-property/pages/LandPortalPage";
 import { ProcurementDashboardPage } from "@/modules/procurement-asset/pages/ProcurementDashboardPage";
+import { ProcMyDeskPage } from "@/modules/procurement-asset/pages/ProcMyDeskPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -600,6 +601,8 @@ export function App() {
             {isProcurementModule ? (
               cleanPath === "/procurement/dashboard" ? (
                 <ProcurementDashboardPage onNavigate={handleNavigate} />
+              ) : cleanPath.startsWith("/procurement/my-desk") ? (
+                <ProcMyDeskPage currentPath={cleanPath} onNavigate={handleNavigate} />
               ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
