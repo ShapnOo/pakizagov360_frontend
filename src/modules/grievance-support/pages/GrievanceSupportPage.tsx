@@ -3,6 +3,7 @@ import { ArrowRightCircle, BookPlus, PhoneCall, Plus, Star } from "lucide-react"
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -31,6 +32,7 @@ const META: Record<SupportSection, { en: string; bn: string }> = {
 export function GrievanceSupportPage({ section }: { section: SupportSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,11 +56,13 @@ export function GrievanceSupportPage({ section }: { section: SupportSection }) {
   const [csRating, setCsRating] = useState("5");
   const [csComment, setCsComment] = useState("");
 
-  const handleSaveTicket = () => {
+  const handleSaveTicket = async () => {
     if (!tkName.trim() || !tkTopic.trim()) {
       toast.error("Citizen name and topic are required.");
       return;
     }
+    const ok = await confirm({ title: "Save this helpdesk ticket?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     addHelpdeskTicket({
       citizenName: tkName,
       mobile: tkMobile || "017XX-XXXXXX",
@@ -77,11 +81,13 @@ export function GrievanceSupportPage({ section }: { section: SupportSection }) {
     setTkSummary("");
   };
 
-  const handleSaveKb = () => {
+  const handleSaveKb = async () => {
     if (!kbQEn.trim() || !kbAEn.trim()) {
       toast.error("English question & answer are required.");
       return;
     }
+    const ok = await confirm({ title: "Publish this FAQ article?", confirmLabel: "Yes, Publish" });
+    if (!ok) return;
     saveKnowledgeArticle({
       code: `FAQ-${String(db.knowledgeArticles.length + 1).padStart(3, "0")}`,
       category: kbCategory,
@@ -99,11 +105,13 @@ export function GrievanceSupportPage({ section }: { section: SupportSection }) {
     setKbABn("");
   };
 
-  const handleSaveCsat = () => {
+  const handleSaveCsat = async () => {
     if (!csComment.trim()) {
       toast.error("Comment is required.");
       return;
     }
+    const ok = await confirm({ title: "Save CSAT feedback?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     submitCsatFeedback({
       trackingNo: csTracking || undefined,
       citizenName: csName || "Citizen",
@@ -130,7 +138,9 @@ export function GrievanceSupportPage({ section }: { section: SupportSection }) {
         r.status !== "CONVERTED_COMPLAINT" ? (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const ok = await confirm({ title: `Convert ticket ${r.ticketNo} into a formal complaint?`, confirmLabel: "Yes, Convert" });
+              if (!ok) return;
               const res = convertTicketToComplaint(r.id);
               if (res.ok) toast.success(`Converted to ${res.data?.trackingNo}`);
               else toast.error(res.error ?? "Conversion failed");
@@ -156,7 +166,9 @@ export function GrievanceSupportPage({ section }: { section: SupportSection }) {
         r.status === "PENDING" ? (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const ok = await confirm({ title: `Mark callback ${r.requestNo} as completed?`, confirmLabel: "Yes, Complete" });
+              if (!ok) return;
               updateCallbackStatus(r.id, "COMPLETED", "Citizen assisted by phone.");
               toast.success("Callback marked completed.");
             }}
