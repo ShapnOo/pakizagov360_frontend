@@ -27,6 +27,7 @@ import type {
   RecruitmentCircular,
   SanctionedPost,
   ServiceBookEntry,
+  SpecialAssignment,
 } from "../types";
 import {
   calendarDaysInclusive,
@@ -393,8 +394,22 @@ export function recordJoiningWithLpc(lpcId: string): ServiceResult {
   return { ok: true };
 }
 
-// ---------------------------------------------------------------------------
-// 3. LEAVE, EX-BD GO & PASSPORT NOC (BR-04, BR-05, BR-06)
+export function saveSpecialAssignment(input: Omit<SpecialAssignment, "id">): ServiceResult<SpecialAssignment> {
+  const rec: SpecialAssignment = { ...input, id: uid("sa") };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    specialAssignments: [rec, ...curr.specialAssignments],
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "SPECIAL_ASSIGNMENT_RECORDED",
+      entityRef: rec.goMemoNo,
+      category: "LPC",
+      details: `${rec.assignmentType} for ${rec.employeeName} (${rec.hostOrganization}) — LSC ৳${rec.lscAmountBdt}, PC ৳${rec.pcAmountBdt}`,
+    }),
+  }));
+  return { ok: true, data: rec };
+}
 // ---------------------------------------------------------------------------
 
 export function submitLeaveApplication(input: {
