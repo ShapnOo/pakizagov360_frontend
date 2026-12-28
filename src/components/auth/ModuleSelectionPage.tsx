@@ -123,6 +123,7 @@ const ERP_MODULES: ModuleCardItem[] = [
     code: "M-09",
     nameEn: "Grievance & Support",
     nameBn: "অভিযোগ ও সহায়তা",
+    badgeEn: "100%",
     descEn: "Citizen GRS ticketing, escalation & resolution SLA.",
     descBn: "অভিযোগ প্রতিকার (GRS), তদন্ত ও নিষ্পত্তি।",
     tags: ["GRS", "SLA"],
