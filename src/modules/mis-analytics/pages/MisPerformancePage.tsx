@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Plus, Printer, ShieldCheck } from "lucide-react";
+import { Eye, Plus, Printer, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
@@ -45,6 +46,8 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
   const [evAchieved, setEvAchieved] = useState("85");
   const [evFile, setEvFile] = useState("");
   const [evExpl, setEvExpl] = useState("");
+  const [viewPlan, setViewPlan] = useState<StrategicPlanItem | null>(null);
+  const [viewEvidence, setViewEvidence] = useState<QuarterlyEvidence | null>(null);
 
   const totalWeight = useMemo(
     () => db.plans.reduce((s, p) => s + p.weight, 0),
@@ -73,7 +76,14 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
     { key: "weight", label: "Weight", accessor: (p) => p.weight, render: (p) => <span className="tabular-nums font-bold text-xs text-primary">{p.weight}%</span> },
     { key: "prog", label: "Achieved / Target", accessor: (p) => p.achievedValue, render: (p) => <span className="tabular-nums text-xs font-semibold">{p.achievedValue} / {p.targetValue}</span> },
     { key: "ev", label: "Evidence Type", accessor: (p) => p.evidenceType, render: (p) => <span className="px-2 py-0.5 rounded bg-muted text-[10px] font-bold">{p.evidenceType.replace(/_/g, " ")}</span> },
-    { key: "status", label: "Status", accessor: (p) => p.status, render: (p) => <TrafficLightBadge status={p.status} language={language} compact /> },
+    { key: "status", label: "Status / View", accessor: (p) => p.status, render: (p) => (
+      <div className="inline-flex items-center gap-1.5">
+        <TrafficLightBadge status={p.status} language={language} compact />
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewPlan(p); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      </div>
+    ) },
   ];
 
   const sdgKpis = useMemo(() => db.kpis.filter((k) => Boolean(k.sdgTargetCode)), [db.kpis]);
@@ -160,6 +170,9 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
             { key: "status", label: "Status / Review", accessor: (e) => e.status, render: (e) => (
               <div className="inline-flex items-center gap-1.5">
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${e.status === "VERIFIED" ? "bg-success/15 text-success" : e.status === "RETURNED" ? "bg-destructive/15 text-destructive" : "bg-sky-500/15 text-sky-700"}`}>{e.status}</span>
+                <button type="button" onClick={(ev) => { ev.stopPropagation(); setViewEvidence(e); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
                 {canWrite && e.status === "SUBMITTED" && (
                   <>
                     <button
@@ -353,6 +366,69 @@ export function MisPerformancePage({ currentPath, onNavigate }: MisPerformancePa
           </div>
         </div>
       </ViewModal>
+
+      {/* Official Printable Strategic Plan Activity View */}
+      <GovRecordViewModal
+        open={Boolean(viewPlan)}
+        onClose={() => setViewPlan(null)}
+        title="Official GPMS / APA Plan Activity"
+        formTitle="বার্ষিক কর্মসম্পাদন কার্যক্রম / Strategic Plan Sheet (Form #2)"
+        refNo={viewPlan ? `GPMS-${viewPlan.fiscalYear}-${viewPlan.id.toUpperCase()}` : "—"}
+        classification="PUBLIC"
+        sections={
+          viewPlan
+            ? [
+                {
+                  title: "Activity & Weighting Specification",
+                  fields: [
+                    { label: "Framework", value: viewPlan.frameworkType === "GPMS_3YEAR" ? "GPMS 2026 (3-Year Strategic)" : "APA (Legacy Annual)" },
+                    { label: "Fiscal Year", value: `FY ${viewPlan.fiscalYear}` },
+                    { label: "Strategic Objective", value: viewPlan.strategicObjective, fullWidth: true },
+                    { label: "Activity Name", value: viewPlan.activityName, fullWidth: true },
+                    { label: "Weight Allocation", value: `${viewPlan.weight}%` },
+                    { label: "Responsible Unit", value: viewPlan.responsibleUnit },
+                    { label: "Target / Achieved", value: `${viewPlan.achievedValue} / ${viewPlan.targetValue}` },
+                    { label: "Evidence Type", value: viewPlan.evidenceType.replace(/_/g, " ") },
+                    { label: "Inter-Ministry Dependency", value: viewPlan.interMinistryDependency || "None", fullWidth: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        preparedBy="Planning / GPMS Officer"
+      />
+
+      {/* Official Printable Quarterly Evidence View */}
+      <GovRecordViewModal
+        open={Boolean(viewEvidence)}
+        onClose={() => setViewEvidence(null)}
+        title="Official Quarterly Evidence Verification Slip"
+        formTitle="ত্রৈমাসিক প্রমাণপত্র / Quarterly Review Evidence (Form #3)"
+        refNo={viewEvidence ? `EV-${viewEvidence.quarter}-${viewEvidence.id.slice(-4)}` : "—"}
+        date={viewEvidence?.submittedAt}
+        classification="INTERNAL"
+        sections={
+          viewEvidence
+            ? [
+                {
+                  title: "Progress & Evidence Record",
+                  fields: [
+                    { label: "Quarter", value: viewEvidence.quarter },
+                    { label: "Status", value: viewEvidence.status },
+                    { label: "Achieved Value", value: String(viewEvidence.achievedValue) },
+                    { label: "Submitted By", value: viewEvidence.submittedBy },
+                    { label: "Evidence File", value: viewEvidence.evidenceFileName || "System Auto Verified", fullWidth: true, mono: true },
+                    { label: "Corrective Action", value: viewEvidence.correctiveAction || "N/A", fullWidth: true },
+                    { label: "Recovery Target Date", value: viewEvidence.recoveryTargetDate || "N/A" },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Official Explanation"
+        notes={viewEvidence?.explanation}
+        preparedBy={viewEvidence?.submittedBy || profile.nameEn}
+      />
     </div>
   );
 }
