@@ -3,6 +3,7 @@ import { Eye, Pencil, Plus, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -19,6 +20,7 @@ interface ProcVendorsPageProps {
 
 export function ProcVendorsPage({ currentPath, onNavigate }: ProcVendorsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -109,9 +111,15 @@ export function ProcVendorsPage({ currentPath, onNavigate }: ProcVendorsPageProp
               </button>
               <button
                 type="button"
-                onClick={(e) => {
+                onClick={async (e) => {
                   e.stopPropagation();
                   const nextDebar = v.debarmentStatus !== "DEBARRED";
+                  const ok = await confirm({
+                    title: nextDebar ? `Debar vendor "${v.vendorName}"?` : `Reinstate vendor "${v.vendorName}"?`,
+                    confirmLabel: nextDebar ? "Yes, Debar" : "Yes, Reinstate",
+                    variant: nextDebar ? "destructive" : "default",
+                  });
+                  if (!ok) return;
                   const res = toggleVendorDebarment(v.id, nextDebar, `BPPA-DEB-2026-${Math.floor(10 + Math.random() * 89)}`, profile.nameEn, activeRole);
                   if (!res.ok) { toast.error(res.error); return; }
                   toast.success(nextDebar ? `${v.vendorName} debarred.` : `${v.vendorName} reinstated.`);
