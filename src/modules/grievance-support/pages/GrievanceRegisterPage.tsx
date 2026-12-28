@@ -8,7 +8,13 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { useAppStore } from "@/stores/useAppStore";
 import { ComplaintProfile360Modal } from "../components/ComplaintProfile360Modal";
 import { GrievanceSlaBadge, GrievanceStatusBadge } from "../components/GrievanceStatusBadge";
-import { BD_DIVISIONS, INTAKE_CHANNEL_LABELS, SENSITIVITY_OPTIONS } from "../constants/grievanceConstants";
+import {
+  BD_DIVISIONS,
+  canRoleViewComplaint,
+  getMaskedComplainantExport,
+  INTAKE_CHANNEL_LABELS,
+  SENSITIVITY_OPTIONS,
+} from "../constants/grievanceConstants";
 import { useGrievanceDb } from "../hooks/useGrievanceDb";
 import type { ComplaintRecord } from "../types";
 
@@ -25,7 +31,7 @@ const REGISTER_META: Record<RegisterSection, { en: string; bn: string }> = {
 
 export function GrievanceRegisterPage({ section }: { section: RegisterSection }) {
   const db = useGrievanceDb();
-  const { language } = useAppStore();
+  const { activeRole, language } = useAppStore();
   const isBn = language === "bn";
 
   const [division, setDivision] = useState("ALL");
@@ -35,6 +41,7 @@ export function GrievanceRegisterPage({ section }: { section: RegisterSection })
 
   const rows = useMemo(() => {
     return db.complaints.filter((c) => {
+      if (!canRoleViewComplaint(c.sensitivity, activeRole)) return false;
       if (section === "active" && ["CLOSED", "REJECTED_NON_MAINTAINABLE", "MERGED_DUPLICATE"].includes(c.status)) return false;
       if (section === "anonymous" && !c.complainant.isAnonymous) return false;
       if (section === "closed" && c.status !== "CLOSED") return false;
@@ -70,13 +77,10 @@ export function GrievanceRegisterPage({ section }: { section: RegisterSection })
     {
       key: "complainant",
       label: "Complainant",
+      accessor: (r) => getMaskedComplainantExport(r.complainant, activeRole),
       render: (r) => (
         <span className="text-xs font-medium">
-          {r.complainant.isWhistleblowerProtected
-            ? "[PROTECTED — ACT 2011]"
-            : r.complainant.isAnonymous
-              ? "Anonymous"
-              : r.complainant.fullName ?? "—"}
+          {getMaskedComplainantExport(r.complainant, activeRole)}
         </span>
       ),
     },
