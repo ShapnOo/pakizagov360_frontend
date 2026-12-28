@@ -31,6 +31,8 @@ import { PublicDakTrackPage } from "@/modules/e-office/pages/PublicDakTrackPage"
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
 import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
+import { useGrievanceDb } from "@/modules/grievance-support/hooks/useGrievanceDb";
+import { computeSlaStatus } from "@/modules/grievance-support/services/slaEngine";
 import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPage";
 import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/pages/MyDeskQueuePage";
 import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property/pages/LandRegisterPage";
@@ -128,6 +130,30 @@ export function App() {
   const { badgeCounts } = useEOfficeDb();
   const { badgeCounts: cspBadgeCounts } = useCspDb();
   const { badgeCounts: landBadgeCounts } = useLandDb();
+  const grsDb = useGrievanceDb();
+  const grsBadgeCounts = useMemo(() => {
+    const active = grsDb.complaints.filter(
+      (c) => !["CLOSED", "REJECTED_NON_MAINTAINABLE", "MERGED_DUPLICATE"].includes(c.status),
+    );
+    const grsAssigned = active.filter((c) => Boolean(c.assignedOfficerId)).length;
+    const grsApprovals = grsDb.resolutions.filter((r) => r.status === "IN_APPROVAL").length;
+    const grsOverdue = active.filter((c) => {
+      const h = computeSlaStatus(c, grsDb.holidays).health;
+      return h === "OVERDUE" || h === "DUE_SOON";
+    }).length;
+    const grsPortalNew = grsDb.complaints.filter(
+      (c) => (c.channel === "CITIZEN_PORTAL" || c.channel === "ANONYMOUS_PORTAL") && c.status === "SUBMITTED",
+    ).length;
+    const grsUnassigned = active.filter((c) => !c.assignedOfficerId).length;
+    return {
+      grsDesk: grsAssigned + grsApprovals + grsOverdue,
+      grsAssigned,
+      grsApprovals,
+      grsOverdue,
+      grsPortalNew,
+      grsUnassigned,
+    };
+  }, [grsDb.complaints, grsDb.resolutions, grsDb.holidays]);
   const profile = DEMO_ROLE_PROFILES[activeRole];
 
   const [stage, setStage] = useState<AuthStage>(() => {
@@ -275,7 +301,7 @@ export function App() {
 
   if (cleanPath.startsWith("/portal/grievance")) {
     const sub = cleanPath.replace("/portal/grievance", "").replace(/^\//, "").split("/")[0];
-    const validTabs: CitizenGrievanceTab[] = ["home", "submit", "anonymous", "track", "appeal", "rti", "help", "feedback"];
+    const validTabs: CitizenGrievanceTab[] = ["home", "submit", "anonymous", "track", "my-complaints", "reply", "appeal", "rti", "help", "feedback"];
     const initialTab: CitizenGrievanceTab = validTabs.includes(sub as CitizenGrievanceTab)
       ? (sub as CitizenGrievanceTab)
       : "home";
@@ -659,9 +685,11 @@ export function App() {
           ? cspBadgeCounts
           : isLandModule
             ? landBadgeCounts
-            : isGrievanceModule || isHrmisModule || isMisModule || isProcurementModule
-              ? {}
-              : badgeCounts
+            : isGrievanceModule
+              ? grsBadgeCounts
+              : isHrmisModule || isMisModule || isProcurementModule
+                ? {}
+                : badgeCounts
       }
       currentPath={cleanPath}
       onNavigate={handleNavigate}
