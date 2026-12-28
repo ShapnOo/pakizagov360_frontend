@@ -35,6 +35,7 @@ import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPa
 import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/pages/MyDeskQueuePage";
 import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property/pages/LandRegisterPage";
 import { LandProfilePage } from "@/modules/land-property/pages/LandProfilePage";
+import { LandDocumentsPage, type LandDocMode } from "@/modules/land-property/pages/LandDocumentsPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -440,6 +441,14 @@ export function App() {
     "/land-property/land-register/vacant": "VACANT",
   };
   const activeLandRegister = landRegisterMap[cleanPath];
+  const landDocMap: Record<string, LandDocMode> = {
+    "/land-property/documents/vault": "VAULT",
+    "/land-property/documents/deeds-khatian": "DEEDS_KHATIAN",
+    "/land-property/documents/maps-porcha": "MAPS_PORCHA",
+    "/land-property/documents/missing": "MISSING",
+    "/land-property/documents/certified-copy": "CERTIFIED_COPY",
+  };
+  const activeLandDoc = landDocMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -696,6 +705,8 @@ export function App() {
           <LandRegisterPage mode={activeLandRegister} onNavigate={handleNavigate} />
         ) : landProfileMatch ? (
           <LandProfilePage landId={landProfileMatch} onNavigate={handleNavigate} />
+        ) : activeLandDoc ? (
+          <LandDocumentsPage mode={activeLandDoc} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
