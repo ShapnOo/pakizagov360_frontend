@@ -22,6 +22,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table/
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -53,6 +54,7 @@ interface MisExecutivePageProps {
 
 export function MisExecutivePage({ currentPath, onNavigate }: MisExecutivePageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -215,8 +217,10 @@ export function MisExecutivePage({ currentPath, onNavigate }: MisExecutivePagePr
           {canWrite && r.exp && !r.exp.reviewed && (
             <button
               type="button"
-              onClick={(e) => {
+              onClick={async (e) => {
                 e.stopPropagation();
+                const ok = await confirm({ title: `Close red-KPI exception for ${r.kpi.kpiCode}?`, description: "Marks this exception reviewed and logs it to the audit trail.", confirmLabel: "Yes, Close" });
+                if (!ok) return;
                 const res = markExplanationReviewed(r.kpi.id, profile.nameEn, activeRole);
                 if (!res.ok) {
                   toast.error(res.error);
@@ -533,7 +537,9 @@ export function MisExecutivePage({ currentPath, onNavigate }: MisExecutivePagePr
             <button type="button" onClick={() => setBriefOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const ok = await confirm({ title: `Generate brief pack (${briefType})?`, description: "Compiles an official A4 executive meeting brief pack.", confirmLabel: "Yes, Generate" });
+                if (!ok) return;
                 const res = generateBriefPack(
                   {
                     meetingType: briefType,
