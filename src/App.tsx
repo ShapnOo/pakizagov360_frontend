@@ -60,6 +60,16 @@ import { ProcVendorsPage } from "@/modules/procurement-asset/pages/ProcVendorsPa
 import { ProcReportsPage } from "@/modules/procurement-asset/pages/ProcReportsPage";
 import { ProcSettingsPage } from "@/modules/procurement-asset/pages/ProcSettingsPage";
 import { VendorPortalPage } from "@/modules/procurement-asset/pages/VendorPortalPage";
+import { MisExecutivePage } from "@/modules/mis-analytics/pages/MisExecutivePage";
+import { MisMyDeskPage } from "@/modules/mis-analytics/pages/MisMyDeskPage";
+import { MisPerformancePage } from "@/modules/mis-analytics/pages/MisPerformancePage";
+import { MisDomainOpsPage } from "@/modules/mis-analytics/pages/MisDomainOpsPage";
+import { MisDomainFinancePage } from "@/modules/mis-analytics/pages/MisDomainFinancePage";
+import { MisGisPage } from "@/modules/mis-analytics/pages/MisGisPage";
+import { MisReportsPage } from "@/modules/mis-analytics/pages/MisReportsPage";
+import { MisGovernancePage } from "@/modules/mis-analytics/pages/MisGovernancePage";
+import { MisSettingsPage } from "@/modules/mis-analytics/pages/MisSettingsPage";
+import { MisPublicPortalPage } from "@/modules/mis-analytics/pages/MisPublicPortalPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -139,6 +149,7 @@ export function App() {
         window.location.pathname.startsWith("/hrmis") ||
         window.location.pathname.startsWith("/mis") ||
         window.location.pathname.startsWith("/procurement") ||
+        window.location.pathname.startsWith("/public/mis") ||
         window.location.pathname.startsWith("/portal")
       ) {
         return window.location.pathname;
@@ -225,6 +236,17 @@ export function App() {
     [activeModuleId],
   );
   const activeRoute = flattened.find((item) => item.to === cleanPath);
+
+  if (cleanPath.startsWith("/public/mis")) {
+    return (
+      <MisPublicPortalPage
+        currentPath={cleanPath}
+        onNavigate={(to) => {
+          handleNavigate(to);
+        }}
+      />
+    );
+  }
 
   if (cleanPath.startsWith("/vendor")) {
     return (
@@ -702,54 +724,28 @@ export function App() {
         </div>
               )
       ) : isMisModule ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-primary">
-                {language === "bn"
-                  ? `${activeRoute?.parentBn || "এমআইএস ও অ্যানালিটিক্স"} • মডিউল ১০`
-                  : `${activeRoute?.parentEn || "MIS & Analytics"} • Module 10`}
-              </div>
-              <h2 className="text-lg font-extrabold text-foreground">
-                {activeRoute
-                  ? language === "bn"
-                    ? activeRoute.labelBn
-                    : activeRoute.labelEn
-                  : language === "bn"
-                    ? "মন্ত্রণালয় সারসংক্ষেপ"
-                    : "Ministry Overview"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Route: <code className="text-primary font-semibold">{cleanPath}</code>
-                {" • "}
-                Active Role:{" "}
-                <span className="font-bold text-foreground">
-                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
-                </span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleNavigate("/e-office/dashboard")}
-              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>{language === "bn" ? "ই-অফিসে ফিরুন" : "Switch to e-Office"}</span>
-              <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-          <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-10 text-center space-y-2">
-            <div className="text-sm font-extrabold text-foreground">
-              {language === "bn"
-                ? "এমআইএস ও অ্যানালিটিক্স সাইডবার মেনু ও রাউট সফলভাবে যুক্ত হয়েছে"
-                : "MIS & Analytics sidebar menu & route wired successfully"}
-            </div>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              {language === "bn"
-                ? `এই মডিউলের ${flattened.length}টি মেনু এন্ট্রি অন্য মডিউলের একই টপবার ও সাইডবারে যুক্ত করা হয়েছে। পরবর্তী ধাপে পেজগুলো তৈরি করা হবে।`
-                : `All ${flattened.length} MIS & Analytics menu entries are live inside the exact same Topbar & Sidebar shell as the other modules. Ready for page-by-page design next.`}
-            </p>
-          </div>
-        </div>
+        cleanPath.startsWith("/mis/my-desk") ? (
+          <MisMyDeskPage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/performance") ? (
+          <MisPerformancePage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/analytics/revenue") ||
+          cleanPath.startsWith("/mis/analytics/budget-adp") ||
+          cleanPath.startsWith("/mis/analytics/procurement-asset") ||
+          cleanPath.startsWith("/mis/analytics/hrmis") ? (
+          <MisDomainFinancePage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/analytics") ? (
+          <MisDomainOpsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/gis") ? (
+          <MisGisPage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/reports") ? (
+          <MisReportsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/governance") ? (
+          <MisGovernancePage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/mis/settings") ? (
+          <MisSettingsPage currentPath={cleanPath} onNavigate={handleNavigate} />
+        ) : (
+          <MisExecutivePage currentPath={cleanPath} onNavigate={handleNavigate} />
+        )
       ) : isHrmisModule ? (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
