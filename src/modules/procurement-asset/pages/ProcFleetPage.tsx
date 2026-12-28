@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Fuel, Navigation } from "lucide-react";
+import { CheckCircle2, Eye, Fuel, Navigation, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -8,6 +8,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { closeVehicleRepair, issueVehicleFuel, logVehicleTrip } from "../services/procService";
 import { getEffectiveFuelCeiling } from "../utils/fuelCeilingCalc";
 import type { VehicleMaintenanceRecord, VehicleRecord } from "../types/vehicle.types";
@@ -41,6 +42,24 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
   const [repTarget, setRepTarget] = useState<VehicleMaintenanceRecord | null>(null);
   const [oldPartsReturned, setOldPartsReturned] = useState(false);
 
+  // View & Edit Vehicle modals
+  const [viewingVeh, setViewingVeh] = useState<VehicleRecord | null>(null);
+  const [editingVeh, setEditingVeh] = useState<VehicleRecord | null>(null);
+  const [eDriver, setEDriver] = useState("");
+  const [eStatus, setEStatus] = useState<VehicleRecord["status"]>("ACTIVE");
+  const [eFitExp, setEFitExp] = useState("");
+  const [eTaxExp, setETaxExp] = useState("");
+  const [eInsExp, setEInsExp] = useState("");
+
+  const openEditVeh = (v: VehicleRecord) => {
+    setEditingVeh(v);
+    setEDriver(v.assignedDriver);
+    setEStatus(v.status);
+    setEFitExp(v.fitnessExpiry);
+    setETaxExp(v.taxTokenExpiry);
+    setEInsExp(v.insuranceExpiry);
+  };
+
   const vehCols: DataTableColumn<VehicleRecord>[] = [
     { key: "reg", label: "Reg No", sortable: true, accessor: (v) => v.regNo, render: (v) => <span className="font-mono font-bold text-primary text-xs">{v.regNo}</span> },
     { key: "model", label: "Model & Driver", accessor: (v) => `${v.model} ${v.assignedDriver}`, render: (v) => <div><div className="font-bold text-xs">{v.model}</div><div className="text-[10.5px] text-muted-foreground">{v.assignedDriver} • {v.fuelType}</div></div> },
@@ -60,6 +79,30 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
     },
     { key: "fit", label: "Fitness Expiry", accessor: (v) => v.fitnessExpiry, render: (v) => <span className="tabular-nums text-xs">{v.fitnessExpiry}</span> },
     { key: "status", label: "Status", accessor: (v) => v.status, render: (v) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${v.status === "ACTIVE" ? "bg-success/15 text-success" : "bg-warning/15 text-amber-800"}`}>{v.status}</span> },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (v) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setViewingVeh(v); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); openEditVeh(v); }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -204,6 +247,105 @@ export function ProcFleetPage({ currentPath, onNavigate }: ProcFleetPageProps) {
             </button>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Vehicle Compliance Modal */}
+      <ViewModal open={Boolean(viewingVeh)} onOpenChange={(o) => !o && setViewingVeh(null)} title={viewingVeh ? `${viewingVeh.regNo} — Vehicle Compliance & Fuel` : "Vehicle Profile"} size="md">
+        {viewingVeh && (() => {
+          const { ceiling, unit } = getEffectiveFuelCeiling(viewingVeh.vehicleClass, viewingVeh.fuelType, db.settings.austerityCutEnabled);
+          const pct = ceiling > 0 ? Math.min(100, Math.round((viewingVeh.monthlyFuelUsed / ceiling) * 100)) : 0;
+          const over = viewingVeh.monthlyFuelUsed > ceiling;
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+                <div><span className="text-[10px] text-muted-foreground block">Reg No</span><strong className="font-mono text-primary">{viewingVeh.regNo}</strong></div>
+                <div><span className="text-[10px] text-muted-foreground block">Status</span><span className="font-bold">{viewingVeh.status}</span></div>
+                <div><span className="text-[10px] text-muted-foreground block">Model &amp; Class</span><strong>{viewingVeh.model} ({viewingVeh.vehicleClass})</strong></div>
+                <div><span className="text-[10px] text-muted-foreground block">Assigned Driver</span><strong>{viewingVeh.assignedDriver}</strong></div>
+                <div><span className="text-[10px] text-muted-foreground block">Fuel Type</span><strong>{viewingVeh.fuelType}</strong></div>
+                <div><span className="text-[10px] text-muted-foreground block">Odometer</span><strong className="tabular-nums">{viewingVeh.currentOdometerKm.toLocaleString()} km</strong></div>
+              </div>
+              <div className="rounded-xl border border-border p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Monthly Fuel vs MoPA Ceiling</span>
+                  <strong className={`tabular-nums ${over ? "text-destructive" : "text-foreground"}`}>{viewingVeh.monthlyFuelUsed} / {ceiling} {unit} ({pct}%)</strong>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                  <div className={`h-full rounded-full transition-all ${over ? "bg-destructive" : pct > 85 ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-border p-2.5 text-center"><span className="text-[10px] text-muted-foreground block">Fitness Expiry</span><strong className="tabular-nums">{viewingVeh.fitnessExpiry}</strong></div>
+                <div className="rounded-lg border border-border p-2.5 text-center"><span className="text-[10px] text-muted-foreground block">Tax Token Expiry</span><strong className="tabular-nums">{viewingVeh.taxTokenExpiry}</strong></div>
+                <div className="rounded-lg border border-border p-2.5 text-center"><span className="text-[10px] text-muted-foreground block">Insurance Expiry</span><strong className="tabular-nums">{viewingVeh.insuranceExpiry}</strong></div>
+              </div>
+              <div className="flex justify-end gap-2">
+                {canWrite && (
+                  <button type="button" onClick={() => { const t = viewingVeh; setViewingVeh(null); openEditVeh(t); }} className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <Pencil className="size-3" /> Edit Vehicle
+                  </button>
+                )}
+                <button type="button" onClick={() => setViewingVeh(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+              </div>
+            </div>
+          );
+        })()}
+      </ViewModal>
+
+      {/* Edit Vehicle Modal */}
+      <ViewModal open={Boolean(editingVeh)} onOpenChange={(o) => !o && setEditingVeh(null)} title={editingVeh ? `Edit Vehicle — ${editingVeh.regNo}` : "Edit Vehicle"}>
+        {editingVeh && (
+          <div className="space-y-3">
+            <FormInput label="Assigned Driver *" value={eDriver} onChange={(e) => setEDriver(e.target.value)} />
+            <FormSelect
+              label="Status"
+              value={eStatus}
+              onChange={(e) => setEStatus(e.target.value as VehicleRecord["status"])}
+              options={[
+                { value: "ACTIVE", label: "ACTIVE" },
+                { value: "UNDER_REPAIR", label: "UNDER REPAIR" },
+                { value: "GROUNDED", label: "GROUNDED" },
+                { value: "CONDEMNED", label: "CONDEMNED" },
+              ]}
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <FormInput label="Fitness Expiry" type="date" value={eFitExp} onChange={(e) => setEFitExp(e.target.value)} />
+              <FormInput label="Tax Token Expiry" type="date" value={eTaxExp} onChange={(e) => setETaxExp(e.target.value)} />
+              <FormInput label="Insurance Expiry" type="date" value={eInsExp} onChange={(e) => setEInsExp(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingVeh(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateProcDb((d) => {
+                    const next = {
+                      ...d,
+                      vehicles: d.vehicles.map((v) =>
+                        v.id === editingVeh.id
+                          ? { ...v, assignedDriver: eDriver.trim() || v.assignedDriver, status: eStatus, fitnessExpiry: eFitExp, taxTokenExpiry: eTaxExp, insuranceExpiry: eInsExp }
+                          : v,
+                      ),
+                    };
+                    return appendProcAuditLog(next, {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "VEHICLE_UPDATED",
+                      category: "GENERAL",
+                      entityRef: editingVeh.regNo,
+                      summary: `Updated vehicle ${editingVeh.regNo} (${eStatus})`,
+                    });
+                  });
+                  toast.success(`Updated vehicle ${editingVeh.regNo}.`);
+                  setEditingVeh(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
