@@ -86,6 +86,22 @@ import { GrievanceSensitivePage, type SensitiveSection } from "@/modules/grievan
 import { GrievanceReportsPage, type ReportSection } from "@/modules/grievance-support/pages/GrievanceReportsPage";
 import { GrievanceSettingsPage, type SettingsSection } from "@/modules/grievance-support/pages/GrievanceSettingsPage";
 import { GrievanceCitizenPortalPage, type CitizenGrievanceTab } from "@/modules/grievance-support/pages/GrievanceCitizenPortalPage";
+import { useHrmisDb } from "@/modules/hrmis-payroll/hooks/useHrmisDb";
+import { HrmisDashboardPage } from "@/modules/hrmis-payroll/pages/HrmisDashboardPage";
+import { HrmisMyDeskPage, type HrmisDeskSection } from "@/modules/hrmis-payroll/pages/HrmisMyDeskPage";
+import { HrmisOrganogramPage, type OrganogramSection } from "@/modules/hrmis-payroll/pages/HrmisOrganogramPage";
+import { HrmisEmployeeRegisterPage, type EmployeeRegisterSection } from "@/modules/hrmis-payroll/pages/HrmisEmployeeRegisterPage";
+import { HrmisRecruitmentPage, type RecruitmentSection } from "@/modules/hrmis-payroll/pages/HrmisRecruitmentPage";
+import { HrmisPostingPage, type PostingSection } from "@/modules/hrmis-payroll/pages/HrmisPostingPage";
+import { HrmisLeaveAttendancePage, type AttendanceSection } from "@/modules/hrmis-payroll/pages/HrmisLeaveAttendancePage";
+import { HrmisAcrCompliancePage, type AcrSection } from "@/modules/hrmis-payroll/pages/HrmisAcrCompliancePage";
+import { HrmisPromotionPage, type PromotionSection } from "@/modules/hrmis-payroll/pages/HrmisPromotionPage";
+import { HrmisPayrollPage, type PayrollSection } from "@/modules/hrmis-payroll/pages/HrmisPayrollPage";
+import { HrmisRetirementPage, type RetirementSection } from "@/modules/hrmis-payroll/pages/HrmisRetirementPage";
+import { HrmisDisciplinaryPage, type DisciplinarySection } from "@/modules/hrmis-payroll/pages/HrmisDisciplinaryPage";
+import { HrmisReportsPage, type ReportsSection } from "@/modules/hrmis-payroll/pages/HrmisReportsPage";
+import { HrmisSettingsPage, type SettingsSection as HrmisSettingsSection } from "@/modules/hrmis-payroll/pages/HrmisSettingsPage";
+import { HrmisEssPortalPage, type EssRoute } from "@/modules/hrmis-payroll/pages/HrmisEssPortalPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -131,6 +147,21 @@ export function App() {
   const { badgeCounts: cspBadgeCounts } = useCspDb();
   const { badgeCounts: landBadgeCounts } = useLandDb();
   const grsDb = useGrievanceDb();
+  const hrmisDb = useHrmisDb();
+  const hrmisBadgeCounts = useMemo(() => {
+    const hrmisInbox =
+      hrmisDb.leaveApps.filter((l) => l.status === "PENDING").length +
+      hrmisDb.gpfAdvances.filter((g) => g.status === "PENDING").length;
+    const hrmisApprovals =
+      hrmisDb.postingOrders.filter((p) => p.status === "PENDING_APPROVAL").length +
+      hrmisDb.payBills.filter((b) => b.status === "VERIFIED").length;
+    const hrmisPrlDue = hrmisDb.employees.filter((e) => {
+      if (!e.retirementDate) return false;
+      const diffDays = (new Date(e.retirementDate).getTime() - Date.now()) / 86400_000;
+      return diffDays >= 0 && diffDays <= 365;
+    }).length;
+    return { hrmisInbox, hrmisApprovals, hrmisPrlDue };
+  }, [hrmisDb.leaveApps, hrmisDb.gpfAdvances, hrmisDb.postingOrders, hrmisDb.payBills, hrmisDb.employees]);
   const grsBadgeCounts = useMemo(() => {
     const active = grsDb.complaints.filter(
       (c) => !["CLOSED", "REJECTED_NON_MAINTAINABLE", "MERGED_DUPLICATE"].includes(c.status),
@@ -297,6 +328,13 @@ export function App() {
         }}
       />
     );
+  }
+
+  if (cleanPath.startsWith("/ess")) {
+    const sub = cleanPath.replace("/ess", "").replace(/^\//, "").split("/")[0];
+    const validEss: EssRoute[] = ["dashboard", "profile", "attendance", "leave", "pay-slips", "gpf", "acr", "requests"];
+    const initialTab: EssRoute = validEss.includes(sub as EssRoute) ? (sub as EssRoute) : "dashboard";
+    return <HrmisEssPortalPage initialTab={initialTab} onExitToErp={() => handleNavigate("/hrmis/dashboard")} />;
   }
 
   if (cleanPath.startsWith("/portal/grievance")) {
@@ -687,9 +725,11 @@ export function App() {
             ? landBadgeCounts
             : isGrievanceModule
               ? grsBadgeCounts
-              : isHrmisModule || isMisModule || isProcurementModule
-                ? {}
-                : badgeCounts
+              : isHrmisModule
+                ? hrmisBadgeCounts
+                : isMisModule || isProcurementModule
+                  ? {}
+                  : badgeCounts
       }
       currentPath={cleanPath}
       onNavigate={handleNavigate}
@@ -798,54 +838,63 @@ export function App() {
           <MisExecutivePage currentPath={cleanPath} onNavigate={handleNavigate} />
         )
       ) : isHrmisModule ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-primary">
-                {language === "bn"
-                  ? `${activeRoute?.parentBn || "এইচআরএমআইএস ও পে-রোল"} • মডিউল ০৭`
-                  : `${activeRoute?.parentEn || "HRMIS & Payroll"} • Module 07`}
-              </div>
-              <h2 className="text-lg font-extrabold text-foreground">
-                {activeRoute
-                  ? language === "bn"
-                    ? activeRoute.labelBn
-                    : activeRoute.labelEn
-                  : language === "bn"
-                    ? "নির্বাহী এইচআর ও পে-রোল ড্যাশবোর্ড"
-                    : "Executive HR & Payroll Dashboard"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Route: <code className="text-primary font-semibold">{cleanPath}</code>
-                {" • "}
-                Active Role:{" "}
-                <span className="font-bold text-foreground">
-                  {language === "bn" ? profile.labelBn : profile.labelEn} ({activeRole})
-                </span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleNavigate("/e-office/dashboard")}
-              className="h-9 px-4 rounded-lg border border-border bg-card hover:bg-muted text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>{language === "bn" ? "ই-অফিসে ফিরুন" : "Switch to e-Office"}</span>
-              <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-          <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-10 text-center space-y-2">
-            <div className="text-sm font-extrabold text-foreground">
-              {language === "bn"
-                ? "এইচআরএমআইএস ও পে-রোল সাইডবার মেনু ও রাউট সফলভাবে যুক্ত হয়েছে"
-                : "HRMIS & Payroll sidebar menu & route wired successfully"}
-            </div>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              {language === "bn"
-                ? `এই মডিউলের ${flattened.length}টি মেনু এন্ট্রি অন্য মডিউলের একই টপবার ও সাইডবারে যুক্ত করা হয়েছে। পরবর্তী ধাপে পেজগুলো তৈরি করা হবে।`
-                : `All ${flattened.length} HRMIS & Payroll menu entries are live inside the exact same Topbar & Sidebar shell as the other modules. Ready for page-by-page design next.`}
-            </p>
-          </div>
-        </div>
+        cleanPath === "/hrmis/dashboard" || cleanPath === "/hrmis" ? (
+          <HrmisDashboardPage onNavigate={handleNavigate} />
+        ) : cleanPath.startsWith("/hrmis/my-desk/") ? (
+          <HrmisMyDeskPage
+            section={(cleanPath.replace("/hrmis/my-desk/", "").split("/")[0] || "inbox") as HrmisDeskSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/organogram/") ? (
+          <HrmisOrganogramPage
+            section={(cleanPath.replace("/hrmis/organogram/", "").split("/")[0] || "tree") as OrganogramSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/employees/") ? (
+          <HrmisEmployeeRegisterPage
+            section={(cleanPath.replace("/hrmis/employees/", "").split("/")[0] || "directory") as EmployeeRegisterSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/recruitment/") ? (
+          <HrmisRecruitmentPage
+            section={(cleanPath.replace("/hrmis/recruitment/", "").split("/")[0] || "requisitions") as RecruitmentSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/posting/") ? (
+          <HrmisPostingPage
+            section={(cleanPath.replace("/hrmis/posting/", "").split("/")[0] || "orders") as PostingSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/attendance/") ? (
+          <HrmisLeaveAttendancePage
+            section={(cleanPath.replace("/hrmis/attendance/", "").split("/")[0] || "daily") as AttendanceSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/acr/") ? (
+          <HrmisAcrCompliancePage
+            section={(cleanPath.replace("/hrmis/acr/", "").split("/")[0] || "cycles") as AcrSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/promotion/") ? (
+          <HrmisPromotionPage
+            section={(cleanPath.replace("/hrmis/promotion/", "").split("/")[0] || "gradation") as PromotionSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/payroll/") ? (
+          <HrmisPayrollPage
+            section={(cleanPath.replace("/hrmis/payroll/", "").split("/")[0] || "pay-bill") as PayrollSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/retirement/") ? (
+          <HrmisRetirementPage
+            section={(cleanPath.replace("/hrmis/retirement/", "").split("/")[0] || "gpf-accounts") as RetirementSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/disciplinary/") ? (
+          <HrmisDisciplinaryPage
+            section={(cleanPath.replace("/hrmis/disciplinary/", "").split("/")[0] || "proceedings") as DisciplinarySection}
+          />
+        ) : cleanPath.startsWith("/hrmis/reports/") ? (
+          <HrmisReportsPage
+            section={(cleanPath.replace("/hrmis/reports/", "").split("/")[0] || "manpower") as ReportsSection}
+          />
+        ) : cleanPath.startsWith("/hrmis/settings/") ? (
+          <HrmisSettingsPage
+            section={(cleanPath.replace("/hrmis/settings/", "").split("/")[0] || "institution") as HrmisSettingsSection}
+          />
+        ) : (
+          <HrmisDashboardPage onNavigate={handleNavigate} />
+        )
       ) : isGrievanceModule ? (
         cleanPath === "/grievance/dashboard" || cleanPath === "/grievance" ? (
           <GrievanceDashboardPage onNavigate={handleNavigate} />
