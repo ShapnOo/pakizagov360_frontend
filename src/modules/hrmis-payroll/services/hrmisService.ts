@@ -6,6 +6,7 @@ import { getHrmisDb, updateHrmisDb } from "../data/mockHrmisDb";
 import type {
   AcrRecord,
   AssetDeclarationRecord,
+  CandidateRecord,
   DepartmentalProceeding,
   EmployeeRecord,
   GpfAdvanceRequest,
@@ -208,6 +209,88 @@ export function saveRecruitmentCircular(c: Omit<RecruitmentCircular, "id">): Ser
       entityRef: c.circularNo,
       category: "PDS",
       details: `${c.postTitle} (${c.vacancies} vacancies, quota: ${c.quotaSplitSummary})`,
+    }),
+  }));
+  return { ok: true };
+}
+
+export function saveCandidateRecord(c: Omit<CandidateRecord, "id" | "totalMarks">): ServiceResult<CandidateRecord> {
+  const db = getHrmisDb();
+  if (db.candidates.some((x) => x.circularId === c.circularId && x.nid === c.nid)) {
+    return { ok: false, error: `EC-08 Guard: Duplicate candidate NID (${c.nid}) in this circular.` };
+  }
+  const rec: CandidateRecord = {
+    ...c,
+    id: uid("cnd"),
+    totalMarks: Number(c.writtenMarks || 0) + Number(c.vivaMarks || 0),
+  };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    candidates: [rec, ...curr.candidates],
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "CANDIDATE_ADDED",
+      entityRef: rec.rollNo,
+      category: "PDS",
+      details: `${rec.name} (${rec.quotaCode}) — Total ${rec.totalMarks} marks`,
+    }),
+  }));
+  return { ok: true, data: rec };
+}
+
+export function updateCandidateStatus(
+  candidateId: string,
+  status: CandidateRecord["status"],
+): ServiceResult {
+  const db = getHrmisDb();
+  const cnd = db.candidates.find((x) => x.id === candidateId);
+  if (!cnd) return { ok: false, error: "Candidate not found." };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    candidates: curr.candidates.map((x) => (x.id === candidateId ? { ...x, status } : x)),
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: `CANDIDATE_${status}`,
+      entityRef: cnd.rollNo,
+      category: "PDS",
+      details: `${cnd.name} moved to ${status}.`,
+    }),
+  }));
+  return { ok: true };
+}
+
+export function confirmEmployeeService(employeeId: string, memoNo: string): ServiceResult {
+  const db = getHrmisDb();
+  const emp = db.employees.find((e) => e.id === employeeId);
+  if (!emp) return { ok: false, error: "Employee not found." };
+  if (!emp.ftcCompleted || !emp.deptExamPassed) {
+    return {
+      ok: false,
+      error: "Confirmation requires both Foundation Training Course (FTC) completion and Departmental Exam pass.",
+    };
+  }
+  const entry: ServiceBookEntry = {
+    id: uid("sb"),
+    employeeId: emp.id,
+    entryDate: today(),
+    entryType: "CONFIRMATION",
+    memoNo: memoNo.trim() || `CONF-2026-${Math.floor(100 + Math.random() * 899)}`,
+    descriptionEn: `Service confirmed in Grade ${emp.grade} (${emp.designationEn}) after FTC & Departmental Exam verification.`,
+    verifiedBy: HRMIS_MAIN_USER.name,
+  };
+  updateHrmisDb((curr) => ({
+    ...curr,
+    employees: curr.employees.map((e) => (e.id === employeeId ? { ...e, confirmed: true, updatedAt: nowIso() } : e)),
+    serviceBook: [entry, ...curr.serviceBook],
+    auditLogs: pushAudit(curr, {
+      actorName: HRMIS_MAIN_USER.name,
+      actorRole: "SUPER_ADMIN",
+      action: "SERVICE_CONFIRMED",
+      entityRef: emp.employeeCode,
+      category: "PDS",
+      details: `Confirmed via ${entry.memoNo}.`,
     }),
   }));
   return { ok: true };
