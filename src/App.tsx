@@ -42,6 +42,7 @@ import { LandLeasePage, type LandLeaseMode } from "@/modules/land-property/pages
 import { LandLegalPage, type LandLegalMode } from "@/modules/land-property/pages/LandLegalPage";
 import { LandAcquisitionPage, type LandAcqMode } from "@/modules/land-property/pages/LandAcquisitionPage";
 import { LandTaxPage, type LandTaxMode } from "@/modules/land-property/pages/LandTaxPage";
+import { LandSurveyPage, type LandSurveyMode } from "@/modules/land-property/pages/LandSurveyPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -504,6 +505,13 @@ export function App() {
     "/land-property/tax-valuation/maintenance": "MAINTENANCE",
   };
   const activeLandTax = landTaxMap[cleanPath];
+  const landSurveyMap: Record<string, LandSurveyMode> = {
+    "/land-property/survey-map/mouza-map": "MOUZA_MAP",
+    "/land-property/survey-map/demarcation": "DEMARCATION",
+    "/land-property/survey-map/survey-reports": "SURVEY_REPORTS",
+    "/land-property/survey-map/mismatch": "MISMATCH",
+  };
+  const activeLandSurvey = landSurveyMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -774,6 +782,8 @@ export function App() {
           <LandAcquisitionPage mode={activeLandAcq} onNavigate={handleNavigate} />
         ) : activeLandTax ? (
           <LandTaxPage mode={activeLandTax} onNavigate={handleNavigate} />
+        ) : activeLandSurvey ? (
+          <LandSurveyPage mode={activeLandSurvey} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
