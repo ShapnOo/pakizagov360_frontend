@@ -1,0 +1,271 @@
+import { useState } from "react";
+import { Download, Printer } from "lucide-react";
+import { toast } from "sonner";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
+import { GradeBadge } from "@/components/shared/feedback/GradeBadge";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { MaskedPiiField } from "@/components/shared/forms/MaskedPiiField";
+import { useAppStore } from "@/stores/useAppStore";
+import { EmployeeStatusBadge, LpcLockBadge } from "./EmployeeStatusBadge";
+import { useHrmisDb } from "../hooks/useHrmisDb";
+import { logHrmisPiiReveal } from "../services/hrmisService";
+import { computeGpfSlabProfit } from "../services/payrollEngine";
+import type { EmployeeRecord } from "../types";
+
+type TabId = "overview" | "service-book" | "leave" | "acr" | "payroll" | "gpf" | "disciplinary" | "audit";
+
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "service-book", label: "Service Book" },
+  { id: "leave", label: "Leave & Att." },
+  { id: "acr", label: "ACR & Assets" },
+  { id: "payroll", label: "Payroll & PSR" },
+  { id: "gpf", label: "GPF & Pension" },
+  { id: "disciplinary", label: "Disciplinary" },
+  { id: "audit", label: "Docs & Audit" },
+];
+
+export function EmployeeProfile360Modal({
+  employee,
+  open,
+  onClose,
+}: {
+  employee: EmployeeRecord | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const db = useHrmisDb();
+  const { activeRole, language } = useAppStore();
+  const [tab, setTab] = useState<TabId>("overview");
+  const [printOpen, setPrintOpen] = useState(false);
+
+  if (!employee) return null;
+  const live = db.employees.find((e) => e.id === employee.id) ?? employee;
+  const canSeeSensitive = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN" || activeRole === "LEGAL" || activeRole === "SO";
+  const gpfProj = computeGpfSlabProfit(live.gpfBalance, db.institution.gpfProfitSlabs);
+
+  const handleExportGems = () => {
+    const payload = {
+      schema: "gems.gov.bd/pds/v2",
+      gemsId: live.gemsId,
+      employeeCode: live.employeeCode,
+      nameEn: live.fullNameEn,
+      nameBn: live.fullNameBn,
+      grade: live.grade,
+      cadreType: live.cadreType,
+      batch: live.batchLabel,
+      officeId: live.currentOfficeId,
+      joiningDate: live.joiningDate,
+      retirementDate: live.retirementDate,
+      ftcCompleted: live.ftcCompleted,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${live.gemsId ?? live.employeeCode}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("GEMS PDS JSON exported.");
+  };
+
+  return (
+    <>
+      <ViewModal
+        open={open}
+        onOpenChange={(o) => !o && onClose()}
+        title={`${language === "bn" ? live.fullNameBn : live.fullNameEn} — ${live.employeeCode}`}
+        subtitle={`${live.designationEn} • ${live.currentOfficeId} • GEMS: ${live.gemsId ?? "—"}`}
+        size="xl"
+        fixedHeight
+        badge={<GradeBadge grade={live.grade} cadreType={live.cadreType} showClass compact />}
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <EmployeeStatusBadge status={live.status} />
+              <LpcLockBadge status={live.lpcStatus} />
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={handleExportGems} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-bold cursor-pointer">
+                <Download className="size-3.5" /> GEMS JSON
+              </button>
+              <button type="button" onClick={() => setPrintOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white cursor-pointer">
+                <Printer className="size-3.5" /> Service Book A4
+              </button>
+              <button type="button" onClick={onClose} className="h-9 rounded-lg border border-border px-3.5 text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        }
+      >
+        <div className="flex h-full flex-col gap-3">
+          <div className="flex flex-wrap gap-1.5 border-b border-border pb-2.5">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`h-8 rounded-lg px-2.5 text-[11px] font-bold cursor-pointer ${
+                  tab === t.id ? "bg-primary text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 overflow-y-auto pr-1 space-y-3 text-xs">
+            {tab === "overview" && (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase text-muted-foreground">Personal & Identity (Masked)</h4>
+                  <div><span className="text-muted-foreground">NID: </span><MaskedPiiField value={live.nid} maskText="[MASKED NID]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "nid")} /></div>
+                  <div><span className="text-muted-foreground">Mobile: </span><MaskedPiiField value={live.mobile} maskText="[MASKED MOBILE]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "mobile")} /></div>
+                  <div><span className="text-muted-foreground">Bank A/C: </span><MaskedPiiField value={live.bankAccount.accountNo} maskText="[MASKED BANK A/C]" canReveal={canSeeSensitive} onReveal={() => logHrmisPiiReveal(live.id, live.employeeCode, "bankAccount")} /></div>
+                  <p><span className="text-muted-foreground">DOB / Retirement:</span> <strong>{live.dob}</strong> → <strong className="text-primary">{live.retirementDate}</strong> {live.isFreedomFighter ? "(FF Age 60)" : ""}</p>
+                  <p><span className="text-muted-foreground">FTC / Dept Exam:</span> <strong>{live.ftcCompleted ? `FTC ✓ (${live.ftcBatch})` : "Pending"}</strong> • {live.deptExamPassed ? "Dept Exam ✓" : "Pending"}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase text-muted-foreground">Nominees (Must Sum 100%)</h4>
+                  {live.nominees.map((n) => (
+                    <div key={n.id} className="flex justify-between rounded-lg bg-card px-3 py-2 border border-border/60">
+                      <span className="font-bold">{n.name} ({n.relation})</span>
+                      <span className="font-mono font-extrabold text-emerald-700">{n.sharePct}%</span>
+                    </div>
+                  ))}
+                  <p className="text-[10.5px] font-bold text-emerald-700">Total Share: {live.nominees.reduce((s, n) => s + n.sharePct, 0)}% ✓</p>
+                </div>
+              </div>
+            )}
+
+            {tab === "service-book" && (
+              <div className="space-y-2">
+                {db.serviceBook.filter((s) => s.employeeId === live.id).map((s) => (
+                  <div key={s.id} className="rounded-xl border border-border bg-card p-3">
+                    <div className="flex justify-between">
+                      <span className="font-bold text-primary">{s.entryType} • {s.memoNo}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{s.entryDate}</span>
+                    </div>
+                    <p className="mt-1">{s.descriptionEn}</p>
+                  </div>
+                ))}
+                {db.serviceBook.filter((s) => s.employeeId === live.id).length === 0 && (
+                  <p className="text-muted-foreground">Initial joining recorded on {live.joiningDate}.</p>
+                )}
+              </div>
+            )}
+
+            {tab === "leave" && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="text-[10.5px] font-bold uppercase text-emerald-800">Full Avg Pay EL (1/11)</p>
+                  <p className="mt-1 text-2xl font-extrabold text-emerald-950">{live.earnedLeaveFullDays}d</p>
+                </div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
+                  <p className="text-[10.5px] font-bold uppercase text-sky-800">Half Avg Pay EL (1/12)</p>
+                  <p className="mt-1 text-2xl font-extrabold text-sky-950">{live.earnedLeaveHalfDays}d</p>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-[10.5px] font-bold uppercase text-amber-800">Casual Leave Used</p>
+                  <p className="mt-1 text-2xl font-extrabold text-amber-950">{live.casualLeaveUsedThisYear} / 20d</p>
+                </div>
+              </div>
+            )}
+
+            {tab === "acr" && (
+              <div className="space-y-2">
+                {db.acrRecords.filter((a) => a.employeeId === live.id).map((a) => (
+                  <div key={a.id} className="rounded-xl border border-border bg-card p-3 flex justify-between">
+                    <div><p className="font-bold">ACR {a.assessmentYear} — {a.overallGrade} ({a.scoreNumeric}/100)</p><p className="text-muted-foreground">RO: {a.reportingOfficerName} • CS: {a.countersigningOfficerName}</p></div>
+                    <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 h-fit">{a.status}</span>
+                  </div>
+                ))}
+                {db.assetDeclarations.filter((ad) => ad.employeeId === live.id).map((ad) => (
+                  <div key={ad.id} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
+                    <p className="font-bold">Asset Declaration FY {ad.fiscalYear} — {ad.status}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === "payroll" && (
+              <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                <p><span className="text-muted-foreground">Basic Pay:</span> <strong className="font-mono">৳{live.basicPay.toLocaleString("en-IN")}</strong> (Grade {live.grade}, Step {live.step})</p>
+                <p><span className="text-muted-foreground">House Rent Tier:</span> <strong>{live.houseRentTier}</strong></p>
+                <p><span className="text-muted-foreground">Bank:</span> {live.bankAccount.bankName} — {live.bankAccount.branchName} (Routing: {live.bankAccount.routingNo})</p>
+                <p><span className="text-muted-foreground">PSR Tax Return (Sec 264):</span> <strong className={live.psrSubmitted ? "text-emerald-700" : "text-rose-700"}>{live.psrSubmitted ? `Submitted (${live.psrAckNo})` : "Pending"}</strong></p>
+              </div>
+            )}
+
+            {tab === "gpf" && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-1">
+                  <p className="text-[10.5px] font-bold uppercase text-indigo-800">GPF Account & Balance</p>
+                  <p className="font-mono text-2xl font-extrabold text-indigo-950">৳{live.gpfBalance.toLocaleString("en-IN")}</p>
+                  <p className="text-[11px] text-indigo-900">{live.gpfAccountNo} • Sub: {live.gpfSubscriptionPct}%</p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
+                  <p className="text-[10.5px] font-bold uppercase text-emerald-800">Projected Annual Slab Profit</p>
+                  <p className="font-mono text-2xl font-extrabold text-emerald-950">৳{gpfProj.totalProfitBdt.toLocaleString("en-IN")}</p>
+                  <p className="text-[11px] text-emerald-900">Effective rate: {gpfProj.effectiveRatePct}% (13/12/11%)</p>
+                </div>
+              </div>
+            )}
+
+            {tab === "disciplinary" && (
+              <div className="space-y-2">
+                {!canSeeSensitive ? (
+                  <p className="text-muted-foreground italic">Disciplinary history is restricted to HR, Legal, and Approving roles.</p>
+                ) : db.proceedings.filter((p) => p.employeeId === live.id).length === 0 ? (
+                  <p className="text-emerald-700 font-bold">Clean record — no active or past proceedings.</p>
+                ) : (
+                  db.proceedings.filter((p) => p.employeeId === live.id).map((p) => (
+                    <div key={p.id} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
+                      <p className="font-bold text-rose-900">{p.caseNo} — {p.allegationGround} ({p.status})</p>
+                      <p className="text-rose-800">{p.isSuspended ? `Suspended • Subsistence: ৳${p.subsistenceAllowanceMonthlyBdt}/mo` : p.specificPenalty ?? "In Progress"}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === "audit" && (
+              <div className="space-y-2">
+                {db.auditLogs.filter((a) => a.entityRef === live.employeeCode).map((a) => (
+                  <div key={a.id} className="rounded-xl border border-border bg-card p-3">
+                    <p className="font-bold">{a.action} — <span className="font-mono text-[10px] text-muted-foreground">{a.timestamp.slice(0, 16).replace("T", " ")}</span></p>
+                    <p className="text-muted-foreground">{a.details}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </ViewModal>
+
+      {printOpen && (
+        <GovRecordViewModal
+          open={printOpen}
+          onClose={() => setPrintOpen(false)}
+          title={`Digital Service Book — ${live.employeeCode}`}
+          formTitle="DIGITAL SERVICE BOOK EXTRACT (FORM B)"
+          refNo={live.employeeCode}
+          date={new Date().toISOString().slice(0, 10)}
+          wingName="Establishment & Record Wing • Ministry of Public Infrastructure & Estates"
+          sections={[
+            {
+              title: "Officer Summary",
+              fields: [
+                { label: "Name (EN)", value: live.fullNameEn },
+                { label: "Name (BN)", value: live.fullNameBn },
+                { label: "Employee ID / GEMS", value: `${live.employeeCode} / ${live.gemsId ?? "—"}`, mono: true },
+                { label: "Grade & Cadre", value: `Grade ${live.grade} (${live.cadreType})` },
+                { label: "Joining Date", value: live.joiningDate, mono: true },
+                { label: "Retirement Date", value: live.retirementDate, mono: true },
+              ],
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+}
