@@ -37,6 +37,7 @@ import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property
 import { LandProfilePage } from "@/modules/land-property/pages/LandProfilePage";
 import { LandDocumentsPage, type LandDocMode } from "@/modules/land-property/pages/LandDocumentsPage";
 import { LandMutationPage, type LandMutationMode } from "@/modules/land-property/pages/LandMutationPage";
+import { LandCorrespondencePage, type LandCorrMode } from "@/modules/land-property/pages/LandCorrespondencePage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -459,6 +460,14 @@ export function App() {
     "/land-property/mutation/register": "REGISTER",
   };
   const activeLandMutation = landMutationMap[cleanPath];
+  const landCorrMap: Record<string, LandCorrMode> = {
+    "/land-property/correspondence/notices": "NOTICES",
+    "/land-property/correspondence/applications": "APPLICATIONS",
+    "/land-property/correspondence/inter-ministry": "INTER_MINISTRY",
+    "/land-property/correspondence/replies-awaited": "REPLIES_AWAITED",
+    "/land-property/correspondence/register": "REGISTER",
+  };
+  const activeLandCorr = landCorrMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -719,6 +728,8 @@ export function App() {
           <LandDocumentsPage mode={activeLandDoc} onNavigate={handleNavigate} />
         ) : activeLandMutation ? (
           <LandMutationPage mode={activeLandMutation} onNavigate={handleNavigate} />
+        ) : activeLandCorr ? (
+          <LandCorrespondencePage mode={activeLandCorr} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
