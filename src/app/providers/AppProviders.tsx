@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
+import { ConfirmProvider } from "@/components/shared/feedback/ConfirmProvider";
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -21,8 +22,10 @@ export function AppProviders({ children }: AppProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
-      <Toaster position="top-right" richColors closeButton />
+      <ConfirmProvider>
+        {children}
+        <Toaster position="top-right" richColors closeButton />
+      </ConfirmProvider>
     </QueryClientProvider>
   );
 }
