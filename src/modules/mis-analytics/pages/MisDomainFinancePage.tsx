@@ -11,8 +11,8 @@ import {
   YAxis,
 } from "recharts";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
-import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { useAppStore } from "@/stores/useAppStore";
 import { MIS_SOURCE_MODULES, type MisSourceModule } from "../constants/misConstants";
@@ -198,23 +198,46 @@ export function MisDomainFinancePage({ currentPath, onNavigate }: MisDomainFinan
         onClose={() => setInspectKpi(null)}
       />
 
-      <ViewModal open={Boolean(viewingProject)} onOpenChange={(o) => !o && setViewingProject(null)} title={viewingProject ? `${viewingProject.projectCode} — ADP Project Details` : "ADP Project"} size="md">
-        {viewingProject && (
-          <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4">
-              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Project Name</span><strong className="text-sm">{viewingProject.projectName}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Wing</span><strong>{viewingProject.ministryWing}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Completion Date</span><strong className="tabular-nums">{viewingProject.completionDate}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Total / RADP (Cr)</span><strong className="tabular-nums">৳{viewingProject.totalAllocationCr} / ৳{viewingProject.radpRevisedCr} Cr</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">GoB / Project Aid</span><strong className="tabular-nums">৳{viewingProject.gobAllocationCr} / ৳{viewingProject.paAllocationCr} Cr</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Cumulative Spent</span><strong className="tabular-nums text-primary">৳{viewingProject.expenditureCr} Cr</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Slow-Moving Flag</span><strong className={viewingProject.slowMovingFlag ? "text-destructive" : "text-success"}>{viewingProject.slowMovingFlag ? "Yes (IMED Watch)" : "On Schedule"}</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Physical Progress</span><strong className="tabular-nums text-emerald-700 text-sm">{viewingProject.physicalProgressPct}%</strong></div>
-              <div><span className="text-[10px] text-muted-foreground block">Financial Progress</span><strong className="tabular-nums text-blue-700 text-sm">{viewingProject.financialProgressPct}%</strong></div>
-            </div>
-          </div>
-        )}
-      </ViewModal>
+      <GovRecordViewModal
+        open={Boolean(viewingProject)}
+        onClose={() => setViewingProject(null)}
+        title={viewingProject ? `${viewingProject.projectCode} — IMED ADP Project Sheet` : "ADP Project"}
+        formTitle="বার্ষিক উন্নয়ন কর্মসূচি প্রতিবেদন / IMED ADP Project Summary"
+        refNo={viewingProject?.projectCode || "—"}
+        date={viewingProject?.completionDate}
+        classification="PUBLIC"
+        wingName={`${viewingProject?.ministryWing || "Planning & Budget Wing"} • IMED Monitoring`}
+        sections={
+          viewingProject
+            ? [
+                {
+                  title: "1. Project Identity & Allocation",
+                  fields: [
+                    { label: "Project Name", value: viewingProject.projectName, fullWidth: true },
+                    { label: "Responsible Wing", value: viewingProject.ministryWing },
+                    { label: "Target Completion Date", value: viewingProject.completionDate },
+                    { label: "Original Allocation", value: `৳${viewingProject.totalAllocationCr} Cr` },
+                    { label: "Revised RADP Allocation", value: `৳${viewingProject.radpRevisedCr} Cr` },
+                    { label: "GoB Portion", value: `৳${viewingProject.gobAllocationCr} Cr` },
+                    { label: "Project Aid (PA) Portion", value: `৳${viewingProject.paAllocationCr} Cr` },
+                  ],
+                },
+                {
+                  title: "2. IMED Physical vs Financial Progress",
+                  fields: [
+                    { label: "Cumulative Expenditure", value: `৳${viewingProject.expenditureCr} Cr` },
+                    { label: "IMED Slow-Moving Watch", value: viewingProject.slowMovingFlag ? "YES — REQUIRES REVIEW" : "No (On Track)" },
+                    { label: "Physical Progress %", value: `${viewingProject.physicalProgressPct}%` },
+                    { label: "Financial Progress %", value: `${viewingProject.financialProgressPct}%` },
+                  ],
+                },
+              ]
+            : []
+        }
+        preparedBy="Project Director / Planning Cell"
+        verifiedBy="IMED Focal Point"
+        approvedBy="Secretary / Head"
+      />
     </div>
   );
 }
