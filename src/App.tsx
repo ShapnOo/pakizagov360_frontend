@@ -31,6 +31,7 @@ import { PublicDakTrackPage } from "@/modules/e-office/pages/PublicDakTrackPage"
 import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
 import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
+import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -664,6 +665,9 @@ export function App() {
           </div>
         </div>
       ) : isLandModule ? (
+        cleanPath === "/land-property/dashboard" ? (
+          <LandDashboardPage onNavigate={handleNavigate} />
+        ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
@@ -712,6 +716,7 @@ export function App() {
             </p>
           </div>
         </div>
+        )
       ) : isCitizenModule ? (
         cleanPath === "/citizen-services/dashboard" ? (
           <OfficerDashboardPage onNavigate={handleNavigate} />
