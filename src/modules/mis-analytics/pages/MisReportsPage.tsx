@@ -18,6 +18,7 @@ import {
   YAxis,
 } from "recharts";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -84,6 +85,8 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
   // Mark External Submission as Submitted modal
   const [markSubTarget, setMarkSubTarget] = useState<ExternalSubmission | null>(null);
   const [markSubMemo, setMarkSubMemo] = useState("");
+  const [viewingRpt, setViewingRpt] = useState<ReportDefinition | null>(null);
+  const [viewingSub, setViewingSub] = useState<ExternalSubmission | null>(null);
 
   const previewData = useMemo(
     () =>
@@ -106,9 +109,19 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
     { key: "meta", label: "Chart / Period", accessor: (r) => r.chartType, render: (r) => <span className="text-xs font-semibold">{r.chartType} • {r.fiscalYear} {r.quarter}</span> },
     {
       key: "actions",
-      label: "Export",
+      label: "Actions",
       render: (r) => (
         <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewingRpt(r);
+            }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -352,6 +365,9 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
             { key: "status", label: "Status / Action", accessor: (s) => s.status, render: (s) => (
               <div className="inline-flex items-center gap-1.5">
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === "SUBMITTED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{s.status}</span>
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewingSub(s); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
                 {canWrite && s.status !== "SUBMITTED" && (
                   <button
                     type="button"
@@ -476,6 +492,65 @@ export function MisReportsPage({ currentPath, onNavigate }: MisReportsPageProps)
           </div>
         </div>
       </ViewModal>
+
+      {/* Official Report Catalogue View */}
+      <GovRecordViewModal
+        open={Boolean(viewingRpt)}
+        onClose={() => setViewingRpt(null)}
+        title={viewingRpt ? `${viewingRpt.reportCode} — Official Report Sheet` : "Report"}
+        formTitle="প্রতিবেদন বিবরণী / Official MIS Report Catalogue Entry"
+        refNo={viewingRpt?.reportCode || "—"}
+        date={viewingRpt?.createdAt}
+        classification={viewingRpt?.classification || "INTERNAL"}
+        sections={
+          viewingRpt
+            ? [
+                {
+                  title: "Report Specification",
+                  fields: [
+                    { label: "Title", value: viewingRpt.title, fullWidth: true },
+                    { label: "Period", value: `FY ${viewingRpt.fiscalYear} • ${viewingRpt.quarter}` },
+                    { label: "Chart Type", value: viewingRpt.chartType },
+                    { label: "Comparison Mode", value: viewingRpt.comparisonMode },
+                    { label: "Dimensions", value: viewingRpt.dimensions.join(", ") },
+                    { label: "Included KPIs", value: viewingRpt.selectedKpiIds.join(", "), fullWidth: true, mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Official Purpose"
+        notes={viewingRpt?.purpose}
+        preparedBy={viewingRpt?.createdBy || profile.nameEn}
+      />
+
+      {/* Official External Submission Receipt View */}
+      <GovRecordViewModal
+        open={Boolean(viewingSub)}
+        onClose={() => setViewingSub(null)}
+        title="Official External Submission Record"
+        formTitle="বাহ্যিক জমা বিবরণী / External Statutory Return (Form #15)"
+        refNo={viewingSub?.memoRefNo || "PENDING-DISPATCH"}
+        date={viewingSub?.submittedDate || viewingSub?.dueDate}
+        classification="INTERNAL"
+        sections={
+          viewingSub
+            ? [
+                {
+                  title: "Submission Tracking",
+                  fields: [
+                    { label: "Submission Title", value: viewingSub.submissionTitle, fullWidth: true },
+                    { label: "Recipient Body", value: viewingSub.recipientBody },
+                    { label: "Status", value: viewingSub.status },
+                    { label: "Due Date", value: viewingSub.dueDate },
+                    { label: "Submitted Date", value: viewingSub.submittedDate || "Not yet submitted" },
+                    { label: "Proof File", value: viewingSub.proofFileName || "Pending upload", mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }
