@@ -255,6 +255,31 @@ export const BD_DIVISIONS = [
   "Mymensingh",
 ] as const;
 
+export const SEA_SH_ALLOWED_ROLES = ["SUPER_ADMIN", "GRO", "LEGAL"] as const;
+
+/**
+ * Spec §1.2.3 & §5.6: Hides SEA/SH confidential complaints from general queues (DESK/FIELD/UDC/REG).
+ */
+export function canRoleViewComplaint(sensitivity: SensitivityLevel, role: string): boolean {
+  if (sensitivity === "SEA_SH_CONFIDENTIAL") {
+    return (SEA_SH_ALLOWED_ROLES as readonly string[]).includes(role);
+  }
+  return true;
+}
+
+export function getMaskedComplainantExport(
+  complainant: { isAnonymous?: boolean; isWhistleblowerProtected?: boolean; fullName?: string },
+  role: string,
+): string {
+  if (complainant.isWhistleblowerProtected) {
+    return role === "SUPER_ADMIN" || role === "GRO" || role === "LEGAL"
+      ? "[PROTECTED — ACT 2011]"
+      : "[PROTECTED — ACT 2011]";
+  }
+  if (complainant.isAnonymous) return "[ANONYMOUS]";
+  return complainant.fullName ?? "—";
+}
+
 export const DEFAULT_GRIEVANCE_CATEGORIES = [
   { code: "SERVICE_DELAY", en: "Service Delivery Delay", bn: "সেবা প্রদানে বিলম্ব" },
   { code: "STAFF_CONDUCT", en: "Officer Misconduct / Harassment", bn: "কর্মকর্তার অসদাচরণ / হয়রানি" },
