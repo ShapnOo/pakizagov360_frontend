@@ -1,0 +1,218 @@
+import { useMemo, useState } from "react";
+import { CheckCircle2, Eye } from "lucide-react";
+import { toast } from "sonner";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
+import { useLandDb } from "../hooks/useLandDb";
+import { reconcileSurveyMismatch } from "../services/landService";
+import { formatAreaSummary } from "../utils/landAreaUtils";
+import type { LandRecord, SurveyDemarcation } from "../types/landTypes";
+
+export type LandSurveyMode =
+  | "MOUZA_MAP"
+  | "DEMARCATION"
+  | "SURVEY_REPORTS"
+  | "MISMATCH";
+
+const META: Record<LandSurveyMode, { en: string; bn: string }> = {
+  MOUZA_MAP: { en: "Interactive Mouza Map (SVG)", bn: "মৌজা নকশা (ইন্টারেক্টিভ)" },
+  DEMARCATION: { en: "Demarcation Logs", bn: "সীমানা চিহ্নিতকরণ" },
+  SURVEY_REPORTS: { en: "Survey Reports", bn: "জরিপ প্রতিবেদন" },
+  MISMATCH: { en: "Map vs Record Mismatch", bn: "নকশা ও রেকর্ডের অমিল" },
+};
+
+function getPlotFill(l: LandRecord): { fill: string; stroke: string; label: string } {
+  if (l.possessionStatus === "ENCROACHED" || l.hasActiveStay) {
+    return { fill: "#fecaca", stroke: "#dc2626", label: "Encroached / Stay" };
+  }
+  if (l.possessionStatus === "LEASED") {
+    return { fill: "#ddd6fe", stroke: "#7c3aed", label: "Leased" };
+  }
+  if (l.possessionStatus === "VACANT") {
+    return { fill: "#bfdbfe", stroke: "#2563eb", label: "Vacant" };
+  }
+  if (l.mutationStatus !== "COMPLETED") {
+    return { fill: "#fde68a", stroke: "#d97706", label: "Mutation Pending" };
+  }
+  return { fill: "#bbf7d0", stroke: "#15803d", label: "Mutated / Own" };
+}
+
+interface LandSurveyPageProps {
+  mode: LandSurveyMode;
+  onNavigate: (to: string) => void;
+}
+
+export function LandSurveyPage({ mode, onNavigate }: LandSurveyPageProps) {
+  const { activeRole, language } = useAppStore();
+  const isBn = language === "bn";
+  const profile = DEMO_ROLE_PROFILES[activeRole];
+  const canWrite = activeRole !== "AUD";
+  const { db } = useLandDb();
+  const meta = META[mode];
+
+  const [selectedLandId, setSelectedLandId] = useState<string>(db.lands[0]?.id || "");
+  const selectedLand = db.lands.find((l) => l.id === selectedLandId) || db.lands[0];
+
+  const rows = useMemo(() => {
+    if (mode === "MISMATCH") {
+      return db.surveys.filter((s) => Math.abs(s.varianceDecimal) > 0.01);
+    }
+    return db.surveys;
+  }, [db.surveys, mode]);
+
+  const cols: DataTableColumn<SurveyDemarcation>[] = [
+    { key: "wo", label: "Work Order", accessor: (s) => s.workOrderNo, render: (s) => <span className="font-mono font-bold text-primary text-xs">{s.workOrderNo}</span> },
+    { key: "land", label: "Plot / Sheet", accessor: (s) => `${s.landId} ${s.mapSheetNo}`, render: (s) => <span className="text-xs font-bold">{db.lands.find((l) => l.id === s.landId)?.propertyNo || s.landId} • {s.mapSheetNo}</span> },
+    { key: "record", label: "Record (Dec)", accessor: (s) => s.recordAreaDecimal, render: (s) => <span className="tabular-nums text-xs">{s.recordAreaDecimal}</span> },
+    { key: "measured", label: "Measured (Dec)", accessor: (s) => s.measuredAreaDecimal, render: (s) => <span className="tabular-nums text-xs font-semibold">{s.measuredAreaDecimal}</span> },
+    {
+      key: "variance",
+      label: "Variance",
+      accessor: (s) => s.varianceDecimal,
+      render: (s) => (
+        <span className={`font-bold tabular-nums text-xs ${Math.abs(s.varianceDecimal) > 0.01 ? "text-destructive" : "text-success"}`}>
+          {s.varianceDecimal > 0 ? `+${s.varianceDecimal}` : s.varianceDecimal} dec
+        </span>
+      ),
+    },
+    { key: "pillars", label: "Pillars", accessor: (s) => s.pillarsInstalled, render: (s) => <span className="tabular-nums text-xs">{s.pillarsInstalled}</span> },
+    {
+      key: "status",
+      label: "Status",
+      accessor: (s) => (s.reconciled ? "RECONCILED" : "MISMATCH"),
+      render: (s) =>
+        s.reconciled ? (
+          <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Reconciled</span>
+        ) : canWrite ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              reconcileSurveyMismatch(s.id, profile.nameEn, activeRole);
+              toast.success(`Reconciled variance for ${s.workOrderNo}.`);
+            }}
+            className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <CheckCircle2 className="size-3" /> Reconcile
+          </button>
+        ) : (
+          <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">Open</span>
+        ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "ভূমি ও সম্পত্তি" : "Land & Property", onClick: () => onNavigate("/land-property/dashboard") },
+          { label: isBn ? "জরিপ ও নকশা" : "Survey & Map" },
+          { label: isBn ? meta.bn : meta.en },
+        ]}
+      />
+
+      {mode === "MOUZA_MAP" ? (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          {/* Interactive SVG Cadastral Map */}
+          <div className="xl:col-span-8 rounded-2xl bg-card border border-border/80 p-4 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-extrabold text-foreground">
+                Cadastral Parcel Layout (Pure-Frontend SVG Map)
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold">
+                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bbf7d0] border border-[#15803d]" /> Mutated</span>
+                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fde68a] border border-[#d97706]" /> Pending</span>
+                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#fecaca] border border-[#dc2626]" /> Encroached</span>
+                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#bfdbfe] border border-[#2563eb]" /> Vacant</span>
+                <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#ddd6fe] border border-[#7c3aed]" /> Leased</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-900/70 p-2 overflow-x-auto">
+              <svg viewBox="0 0 500 415" className="w-full min-w-[440px] h-auto">
+                {db.lands
+                  .filter((l) => Boolean(l.mapCoords))
+                  .map((l) => {
+                    const style = getPlotFill(l);
+                    const isSelected = l.id === selectedLand?.id;
+                    const pts = l.mapCoords!.split(" ").map((p) => p.split(",").map(Number));
+                    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+                    const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+                    return (
+                      <g
+                        key={l.id}
+                        onClick={() => setSelectedLandId(l.id)}
+                        className="cursor-pointer transition-opacity hover:opacity-90"
+                      >
+                        <polygon
+                          points={l.mapCoords}
+                          fill={style.fill}
+                          stroke={isSelected ? "#0f172a" : style.stroke}
+                          strokeWidth={isSelected ? 3.5 : 1.8}
+                        />
+                        <text
+                          x={cx}
+                          y={cy - 2}
+                          textAnchor="middle"
+                          className="fill-slate-900 font-bold text-[10px] pointer-events-none"
+                        >
+                          D-{l.dags[0]?.dagNo}
+                        </text>
+                        <text
+                          x={cx}
+                          y={cy + 10}
+                          textAnchor="middle"
+                          className="fill-slate-700 text-[8px] pointer-events-none"
+                        >
+                          {l.totalAreaDecimal}d
+                        </text>
+                      </g>
+                    );
+                  })}
+              </svg>
+            </div>
+          </div>
+
+          {/* Selected Dag Detail Card */}
+          <div className="xl:col-span-4 rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3 text-xs">
+            <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+              Selected Parcel Details
+            </div>
+            {selectedLand && (
+              <>
+                <div className="space-y-1">
+                  <div className="font-mono font-bold text-primary">{selectedLand.propertyNo}</div>
+                  <div className="text-base font-extrabold text-foreground">{selectedLand.name}</div>
+                  <div className="text-muted-foreground">
+                    {selectedLand.geo.mouza} (JL {selectedLand.geo.jlNo}) • {selectedLand.surveyType} KH {selectedLand.khatianNo}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-muted/30 border border-border p-3 space-y-1.5">
+                  <div><strong>Area:</strong> {formatAreaSummary(selectedLand.totalAreaDecimal, language)}</div>
+                  <div><strong>Map Area:</strong> {selectedLand.mapAreaDecimal ?? selectedLand.totalAreaDecimal} dec</div>
+                  <div><strong>Status:</strong> {getPlotFill(selectedLand).label}</div>
+                  <div><strong>Use:</strong> {selectedLand.currentUse}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(`/land-property/land-register/${selectedLand.id}`)}
+                  className="w-full h-9 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Eye className="size-3.5" /> Open Land Profile 360°
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={cols}
+          data={rows}
+          exportFilename={`land-survey-${mode.toLowerCase()}`}
+          onRowClick={(s) => onNavigate(`/land-property/land-register/${s.landId}`)}
+        />
+      )}
+    </div>
+  );
+}
