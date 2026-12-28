@@ -36,6 +36,7 @@ import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/page
 import { LandRegisterPage, type LandRegisterMode } from "@/modules/land-property/pages/LandRegisterPage";
 import { LandProfilePage } from "@/modules/land-property/pages/LandProfilePage";
 import { LandDocumentsPage, type LandDocMode } from "@/modules/land-property/pages/LandDocumentsPage";
+import { LandMutationPage, type LandMutationMode } from "@/modules/land-property/pages/LandMutationPage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -449,6 +450,15 @@ export function App() {
     "/land-property/documents/certified-copy": "CERTIFIED_COPY",
   };
   const activeLandDoc = landDocMap[cleanPath];
+  const landMutationMap: Record<string, LandMutationMode> = {
+    "/land-property/mutation/new": "NEW",
+    "/land-property/mutation/verification": "VERIFICATION",
+    "/land-property/mutation/hearing-objection": "HEARING",
+    "/land-property/mutation/awaiting-dcr": "AWAITING_DCR",
+    "/land-property/mutation/rejected": "REJECTED",
+    "/land-property/mutation/register": "REGISTER",
+  };
+  const activeLandMutation = landMutationMap[cleanPath];
   const landProfileMatch =
     cleanPath.startsWith("/land-property/land-register/") && !activeLandRegister
       ? cleanPath.replace("/land-property/land-register/", "")
@@ -707,6 +717,8 @@ export function App() {
           <LandProfilePage landId={landProfileMatch} onNavigate={handleNavigate} />
         ) : activeLandDoc ? (
           <LandDocumentsPage mode={activeLandDoc} onNavigate={handleNavigate} />
+        ) : activeLandMutation ? (
+          <LandMutationPage mode={activeLandMutation} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
