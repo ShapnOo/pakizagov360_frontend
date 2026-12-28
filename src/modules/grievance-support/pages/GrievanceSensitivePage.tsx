@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { MaskedPiiField } from "@/components/shared/forms/MaskedPiiField";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
@@ -43,6 +44,7 @@ const META: Record<SensitiveSection, { en: string; bn: string }> = {
 export function GrievanceSensitivePage({ section }: { section: SensitiveSection }) {
   const db = useGrievanceDb();
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const canRevealPii = activeRole === "SUPER_ADMIN" || activeRole === "GRO" || activeRole === "LEGAL";
 
@@ -69,11 +71,13 @@ export function GrievanceSensitivePage({ section }: { section: SensitiveSection 
     [db.complaints],
   );
 
-  const handleCreateRti = () => {
+  const handleCreateRti = async () => {
     if (!rtiName.trim() || !rtiInfo.trim()) {
       toast.error("Applicant name and requested information are required.");
       return;
     }
+    const ok = await confirm({ title: "Register this RTI Act 2009 request?", description: "Statutory clock starts immediately.", confirmLabel: "Yes, Register" });
+    if (!ok) return;
     createRtiRequest({
       applicantName: rtiName,
       mobile: rtiMobile || "017XX-XXXXXX",
@@ -89,8 +93,10 @@ export function GrievanceSensitivePage({ section }: { section: SensitiveSection 
     setRtiInfo("");
   };
 
-  const handleAttachDoc = () => {
+  const handleAttachDoc = async () => {
     if (!attachTarget || !selectedEvidenceId) return;
+    const ok = await confirm({ title: `Attach document to RTI reply ${attachTarget.rtiNo}?`, description: "RTI Sec 2 Note-Sheet Exclusion guard will validate eligibility.", confirmLabel: "Yes, Attach" });
+    if (!ok) return;
     const res = attachDocToRti(attachTarget.id, selectedEvidenceId);
     if (res.ok) {
       toast.success("Document attached to RTI reply.");
@@ -100,12 +106,14 @@ export function GrievanceSensitivePage({ section }: { section: SensitiveSection 
     }
   };
 
-  const handleCreateReferral = () => {
+  const handleCreateReferral = async () => {
     const c = db.complaints.find((x) => x.id === refComplaintId);
     if (!c || !refSummary.trim()) {
       toast.error("Complaint and summary are required.");
       return;
     }
+    const ok = await confirm({ title: `Create ${refType} referral for ${c.trackingNo}?`, confirmLabel: "Yes, Create Referral" });
+    if (!ok) return;
     addAccReferral({
       complaintId: c.id,
       trackingNo: c.trackingNo,
@@ -158,7 +166,9 @@ export function GrievanceSensitivePage({ section }: { section: SensitiveSection 
       render: (r) => (
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
+            const ok = await confirm({ title: `Toggle safety plan for ${r.caseNo}?`, confirmLabel: "Yes, Update" });
+            if (!ok) return;
             updateSeaShCase(r.id, { safetyPlanActive: !r.safetyPlanActive });
             toast.success("SEA/SH safety plan updated.");
           }}
