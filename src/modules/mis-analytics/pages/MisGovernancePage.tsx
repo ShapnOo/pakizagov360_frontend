@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table/
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -31,6 +32,7 @@ interface MisGovernancePageProps {
 
 export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -139,8 +141,10 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
         {canWrite && q.status !== "RESOLVED" && (
           <button
             type="button"
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
+              const ok = await confirm({ title: `Resolve quality issue ${q.issueNo}?`, confirmLabel: "Yes, Resolve" });
+              if (!ok) return;
               updateMisDb((curr) =>
                 appendMisAuditLog(
                   { ...curr, qualityIssues: curr.qualityIssues.map((x) => (x.id === q.id ? { ...x, status: "RESOLVED", resolutionNote: `Resolved by ${profile.nameEn}` } : x)) },
@@ -278,8 +282,14 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
             {canWrite && (
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const next = !q2Locked;
+                  const ok = await confirm({
+                    title: next ? "Lock FY 2026–27 Q2 reporting period?" : "Reopen FY 2026–27 Q2 reporting period?",
+                    confirmLabel: next ? "Yes, Lock Period" : "Yes, Reopen",
+                    variant: next ? "destructive" : "default",
+                  });
+                  if (!ok) return;
                   setQ2Locked(next);
                   updateMisDb((curr) =>
                     appendMisAuditLog(curr, { actorName: profile.nameEn, actorRole: activeRole, action: next ? "PERIOD_LOCKED" : "PERIOD_REOPENED", category: "GOVERNANCE", entityRef: "FY2026-27-Q2", summary: `${next ? "Locked" : "Reopened"} FY 2026-27 Q2 reporting period.` }),
@@ -482,7 +492,9 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
           canWrite && viewingRec?.status === "PENDING_REVIEW" ? (
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const ok = await confirm({ title: `Approve reconciliation for ${viewingRec.metricName}?`, confirmLabel: "Yes, Approve" });
+                if (!ok) return;
                 updateMisDb((curr) =>
                   appendMisAuditLog(
                     { ...curr, reconciliations: curr.reconciliations.map((x) => (x.id === viewingRec.id ? { ...x, status: "VARIANCE_EXPLAINED", approvedBy: profile.nameEn } : x)) },
