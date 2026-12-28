@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BellRing, CheckCircle2, Eye, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -42,6 +43,8 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
   const [actSync, setActSync] = useState(true);
 
   const [viewReport, setViewReport] = useState<ReportDefinition | null>(null);
+  const [viewAlert, setViewAlert] = useState<AlertEvent | null>(null);
+  const [viewAction, setViewAction] = useState<FollowUpAction | null>(null);
 
   const alertCols: DataTableColumn<AlertEvent>[] = [
     { key: "sev", label: "Severity", accessor: (a) => a.severity, render: (a) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${a.severity === "RED" ? "bg-destructive/15 text-destructive" : "bg-amber-500/15 text-amber-800"}`}>{a.severity}</span> },
@@ -49,15 +52,19 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
     { key: "status", label: "Status", accessor: (a) => (a.acknowledged ? "ACK" : "OPEN"), render: (a) => a.acknowledged ? <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Acknowledged</span> : <span className="px-2 py-0.5 rounded-full bg-destructive/12 text-destructive text-[10px] font-bold">Action Needed</span> },
     {
       key: "actions",
-      label: "Action",
-      render: (a) =>
-        canWrite && !a.acknowledged ? (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setAckTarget(a); }} className="h-7 px-2.5 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-            <BellRing className="size-3" /> Acknowledge
+      label: "Actions",
+      render: (a) => (
+        <div className="inline-flex items-center gap-1">
+          <button type="button" onClick={(e) => { e.stopPropagation(); setViewAlert(a); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <Eye className="size-3" /> View
           </button>
-        ) : (
-          <span className="text-[10.5px] text-muted-foreground">{a.resolutionEta || "—"}</span>
-        ),
+          {canWrite && !a.acknowledged ? (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setAckTarget(a); }} className="h-7 px-2 rounded-lg bg-primary text-primary-foreground text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <BellRing className="size-3" /> Ack
+            </button>
+          ) : null}
+        </div>
+      ),
     },
   ];
 
@@ -69,28 +76,32 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
     { key: "status", label: "Status", accessor: (a) => a.status, render: (a) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${a.status === "CLOSED" ? "bg-success/15 text-success" : a.status === "IN_PROGRESS" ? "bg-sky-500/15 text-sky-700" : "bg-amber-500/15 text-amber-800"}`}>{a.status}</span> },
     {
       key: "act",
-      label: "Update",
-      render: (a) =>
-        canWrite && a.status !== "CLOSED" ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              updateMisDb((curr) =>
-                appendMisAuditLog(
-                  { ...curr, actions: curr.actions.map((x) => (x.id === a.id ? { ...x, status: "CLOSED" } : x)) },
-                  { actorName: profile.nameEn, actorRole: activeRole, action: "FOLLOWUP_CLOSED", category: "GOVERNANCE", entityRef: a.actionNo, summary: `Closed follow-up action ${a.actionNo}.` },
-                ),
-              );
-              toast.success(`Closed ${a.actionNo}.`);
-            }}
-            className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-          >
-            <CheckCircle2 className="size-3" /> Close
+      label: "Actions",
+      render: (a) => (
+        <div className="inline-flex items-center gap-1">
+          <button type="button" onClick={(e) => { e.stopPropagation(); setViewAction(a); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            <Eye className="size-3" /> View
           </button>
-        ) : (
-          <span className="text-[10.5px] text-muted-foreground">Done</span>
-        ),
+          {canWrite && a.status !== "CLOSED" && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                updateMisDb((curr) =>
+                  appendMisAuditLog(
+                    { ...curr, actions: curr.actions.map((x) => (x.id === a.id ? { ...x, status: "CLOSED" } : x)) },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "FOLLOWUP_CLOSED", category: "GOVERNANCE", entityRef: a.actionNo, summary: `Closed follow-up action ${a.actionNo}.` },
+                  ),
+                );
+                toast.success(`Closed ${a.actionNo}.`);
+              }}
+              className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <CheckCircle2 className="size-3" /> Close
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -206,19 +217,99 @@ export function MisMyDeskPage({ currentPath, onNavigate }: MisMyDeskPageProps) {
         </div>
       </ViewModal>
 
-      {/* View Saved Report Details */}
-      <ViewModal open={Boolean(viewReport)} onOpenChange={(o) => !o && setViewReport(null)} title={viewReport ? `${viewReport.reportCode} — ${viewReport.title}` : "Report Details"}>
-        {viewReport && (
-          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
-            <div><span className="text-[10px] text-muted-foreground block">Classification</span><strong>{viewReport.classification}</strong></div>
-            <div><span className="text-[10px] text-muted-foreground block">Chart Type</span><strong>{viewReport.chartType}</strong></div>
-            <div><span className="text-[10px] text-muted-foreground block">Period</span><strong>FY {viewReport.fiscalYear} {viewReport.quarter}</strong></div>
-            <div><span className="text-[10px] text-muted-foreground block">Created By</span><strong>{viewReport.createdBy}</strong></div>
-            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Purpose</span><p>{viewReport.purpose}</p></div>
-            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Included KPIs</span><strong>{viewReport.selectedKpiIds.join(", ")}</strong></div>
-          </div>
-        )}
-      </ViewModal>
+      {/* Official Printable Report Definition View */}
+      <GovRecordViewModal
+        open={Boolean(viewReport)}
+        onClose={() => setViewReport(null)}
+        title={viewReport ? `${viewReport.reportCode} — Official Report Specification` : "Report Details"}
+        formTitle="প্রতিবেদন নির্দেশিকা / Official MIS Report Specification"
+        refNo={viewReport?.reportCode || "—"}
+        date={viewReport?.createdAt}
+        classification={viewReport?.classification || "INTERNAL"}
+        sections={
+          viewReport
+            ? [
+                {
+                  title: "Report Metadata & Scope",
+                  fields: [
+                    { label: "Report Title", value: viewReport.title, fullWidth: true },
+                    { label: "Fiscal Year / Quarter", value: `FY ${viewReport.fiscalYear} • ${viewReport.quarter}` },
+                    { label: "Chart Type", value: viewReport.chartType },
+                    { label: "Comparison Mode", value: viewReport.comparisonMode },
+                    { label: "Dimensions", value: viewReport.dimensions.join(", ") },
+                    { label: "Viewer Roles", value: viewReport.viewerRoles.join(", ") },
+                    { label: "Created By", value: viewReport.createdBy },
+                    { label: "Included KPIs", value: viewReport.selectedKpiIds.join(", "), fullWidth: true, mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Official Purpose & Intended Audience"
+        notes={viewReport?.purpose}
+        preparedBy={viewReport?.createdBy || profile.nameEn}
+      />
+
+      {/* Official Printable Alert Event View */}
+      <GovRecordViewModal
+        open={Boolean(viewAlert)}
+        onClose={() => setViewAlert(null)}
+        title="Official Alert & Escalation Notice"
+        formTitle="সতর্কতা বিজ্ঞপ্তি / Threshold Alert Notice (Form #8)"
+        refNo={viewAlert?.targetRef || "—"}
+        date={viewAlert?.triggeredAt.slice(0, 10)}
+        classification="INTERNAL"
+        sections={
+          viewAlert
+            ? [
+                {
+                  title: "Alert Summary",
+                  fields: [
+                    { label: "Alert Title", value: viewAlert.title, fullWidth: true },
+                    { label: "Severity", value: viewAlert.severity },
+                    { label: "Acknowledgement Status", value: viewAlert.acknowledged ? "ACKNOWLEDGED" : "PENDING ACTION" },
+                    { label: "Root Cause", value: viewAlert.rootCause || "Pending focal point submission", fullWidth: true },
+                    { label: "Resolution ETA", value: viewAlert.resolutionEta || "Not set" },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Action Taken"
+        notes={viewAlert?.actionTaken}
+        preparedBy="Automated MIS Alert Engine"
+      />
+
+      {/* Official Printable Follow-Up Action Directive View */}
+      <GovRecordViewModal
+        open={Boolean(viewAction)}
+        onClose={() => setViewAction(null)}
+        title={viewAction ? `${viewAction.actionNo} — Official Directive` : "Directive"}
+        formTitle="ফলো-আপ নির্দেশনা / Meeting Follow-Up Directive (Form #10)"
+        refNo={viewAction?.actionNo || "—"}
+        date={viewAction?.createdAt}
+        classification="INTERNAL"
+        sections={
+          viewAction
+            ? [
+                {
+                  title: "Directive Assignment",
+                  fields: [
+                    { label: "Assigned Unit", value: viewAction.assignedUnit },
+                    { label: "Due Date", value: viewAction.dueDate },
+                    { label: "Current Status", value: viewAction.status },
+                    { label: "e-Office Letter Sync", value: viewAction.syncToEOfficeLetter ? "Enabled (Linked to Dak/Potro)" : "Manual Tracking" },
+                    { label: "Linked KPI", value: viewAction.kpiId || "N/A", mono: true },
+                    { label: "Progress Update", value: viewAction.progressUpdate || "Pending update" },
+                  ],
+                },
+              ]
+            : []
+        }
+        notesTitle="Official Directive Text"
+        notes={viewAction?.directiveText}
+        preparedBy={profile.nameEn}
+      />
     </div>
   );
 }
