@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRightLeft, QrCode } from "lucide-react";
+import { ArrowRightLeft, Pencil, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { QrLabelCard } from "@/components/shared/data-display/QrLabelCard";
@@ -9,6 +9,7 @@ import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { transferAssetCustody } from "../services/procService";
 import type { FixedAsset } from "../types/asset.types";
 
@@ -26,6 +27,10 @@ export function ProcAssetsPage({ currentPath, onNavigate }: ProcAssetsPageProps)
   const sub = currentPath.split("/").pop() || "register";
 
   const [viewingAsset, setViewingAsset] = useState<FixedAsset | null>(null);
+  const [editingAsset, setEditingAsset] = useState<FixedAsset | null>(null);
+  const [editRoom, setEditRoom] = useState("");
+  const [editCond, setEditCond] = useState<FixedAsset["condition"]>("GOOD");
+  const [editWarranty, setEditWarranty] = useState("");
 
   // Form #17: Custody Transfer modal
   const [xferOpen, setXferOpen] = useState(false);
@@ -65,6 +70,21 @@ export function ProcAssetsPage({ currentPath, onNavigate }: ProcAssetsPageProps)
           >
             <QrCode className="size-3" /> QR
           </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditingAsset(a);
+                setEditRoom(a.locationRoom);
+                setEditCond(a.condition);
+                setEditWarranty(a.warrantyExpiry || "");
+              }}
+              className="h-7 px-2 rounded-lg border border-border hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
         </div>
       ),
     },
@@ -136,6 +156,40 @@ export function ProcAssetsPage({ currentPath, onNavigate }: ProcAssetsPageProps)
             </div>
           </div>
         )}
+      </ViewModal>
+
+      {/* Edit Asset Modal */}
+      <ViewModal open={Boolean(editingAsset)} onOpenChange={(o) => !o && setEditingAsset(null)} title={editingAsset ? `Edit Asset — ${editingAsset.assetCode}` : "Edit Asset"}>
+        <div className="space-y-3">
+          <FormInput label="Location / Room *" value={editRoom} onChange={(e) => setEditRoom(e.target.value)} />
+          <FormSelect label="Condition" value={editCond} onChange={(e) => setEditCond(e.target.value as FixedAsset["condition"])} options={[{ value: "GOOD", label: "Good" }, { value: "NEEDS_REPAIR", label: "Needs Repair" }, { value: "UNSERVICEABLE", label: "Unserviceable" }]} />
+          <FormInput label="Warranty Expiry" type="date" value={editWarranty} onChange={(e) => setEditWarranty(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditingAsset(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editingAsset) return;
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    {
+                      ...curr,
+                      assets: curr.assets.map((a) =>
+                        a.id === editingAsset.id ? { ...a, locationRoom: editRoom.trim(), condition: editCond, warrantyExpiry: editWarranty || undefined } : a,
+                      ),
+                    },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "ASSET_UPDATED", category: "GENERAL", entityRef: editingAsset.assetCode, summary: `Updated room/condition for ${editingAsset.assetCode}.` },
+                  ),
+                );
+                toast.success(`Updated ${editingAsset.assetCode}.`);
+                setEditingAsset(null);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
       </ViewModal>
 
       {/* Form #17: Custody Transfer */}
