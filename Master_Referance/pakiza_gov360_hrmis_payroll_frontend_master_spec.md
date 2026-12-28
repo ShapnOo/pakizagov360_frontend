@@ -605,3 +605,82 @@ AC-08 [PII Masking & Audit Reveal]
 | **ACR & Asset Declaration Compliance** | `≥ 95%` | Submitted / Total Active Employees |
 | **PRL Readiness Lead Time** | `≥ 90 days prior` | Cases initiated 3+ months before PRL |
 | **Pension Settlement Time** | `≤ 30 working days` | Retirement date → PPO Issued |
+
+
+---
+
+## 10. Zero-Duplication Master Blueprint: Forms, Fields & BD Govt Official Views
+
+### 10.1 Zero-Duplication Reuse Matrix (`deliverable-consistency-check`)
+
+Every UI primitive below has **ONE canonical location**. **No module-local duplicate** of these components may be created inside `src/modules/hrmis-payroll/`:
+
+| Capability | Canonical Shared Path (Reuse Only) | HRMIS Usage |
+| :--- | :--- | :--- |
+| Table + Sort + Search + CSV/Print | `src/components/shared/data-table/DataTable.tsx` | All 54 Officer list screens |
+| Page Header / Breadcrumb / Pills | `src/components/shared/page-header/PageHeader.tsx` | All 54 Officer screens |
+| Official BD Govt Printable A4 View | `src/components/shared/feedback/GovRecordViewModal.tsx` | All 12 Official Govt Print Views (§10.2) |
+| Global "Are You Sure?" Confirmation | `src/components/shared/feedback/ConfirmProvider.tsx` (`useConfirm()`) | Every Save, Submit, Approve, Return, Issue, Lock, Close, Delete |
+| Modal Shell | `src/components/shared/feedback/ViewModal.tsx` | Profile 360, Add/Edit Forms |
+| Searchable Dropdown (Zero raw `<select>`) | `src/components/shared/form/FormSelect.tsx` | All forms & filter bars |
+| PII Masking + Audit Reveal | `src/components/shared/forms/MaskedPiiField.tsx` | NID, Mobile, Bank A/C, Asset Declaration |
+| Statutory Sensitivity Badge | `src/components/shared/feedback/SensitivityBadge.tsx` | ACR, Asset Declaration, Disciplinary |
+| Status / Approval / SLA | `src/components/shared/feedback/StatusPill.tsx`, `ApprovalChainStrip.tsx`, `SlaCountdownBadge.tsx` | All approval & case queues |
+| **ONLY New Shared Component** | `src/components/shared/feedback/GradeBadge.tsx` | `Grade 1–20` + Class (`I–IV`) + Cadre/Non-Cadre pill |
+
+---
+
+### 10.2 Complete Bangladesh Government Official Printable Views (12 Standard A4 Formats)
+
+Every official document below renders inside `GovRecordViewModal` with the standard **Bangladesh Government A4 layout**:
+- **Top Header:** `গণপ্রজাতন্ত্রী বাংলাদেশ সরকার` • Ministry / Directorate / Office Name • Wing/Section
+- **Reference Strip:** `স্মারক নং (Memo No)` (left) • `তারিখ / Date (Bangla + English)` (right) • Classification Pill (`PUBLIC` / `INTERNAL` / `CONFIDENTIAL`)
+- **Structured Body:** Key-value official table (no casual card clutter) + exact statutory clause reference
+- **Signatory Block:** `প্রস্তুতকারী (Prepared By)` → `যাচাইকারী (Verified By)` → `অনুমোদনকারী (Approved By)`
+- **Distribution (`অনুলিপি`):** Standard copy-to list where applicable
+
+| # | Official Govt Document / Form | Standard Ref / Format | Key Sections Rendered in `GovRecordViewModal` |
+| :-: | :--- | :--- | :--- |
+| **1** | **Last Pay Certificate (LPC)** | **Bangladesh Form ATC 5A** | Tracking No, Employee ID, Grade/Step, Basic Pay, Next Increment Date, GPF A/C & Balance, Welfare/Group Insurance, Active Loans, EL Full/Half Balance, Releasing & Receiving Office Sign-Off |
+| **2** | **Monthly Pay Slip & Salary Certificate** | **iBAS++ Pay Slip + QR Verify** | Earnings (`Basic`, `House Rent`, `Medical`, `Education`, `Tiffin/Charge`), Deductions (`GPF`, `Welfare`, `Group Ins`, `AIT`, `Loan Installment`), Net Payable (in figures + words), Bank/EFT Ref |
+| **3** | **Annual AIT Tax Certificate** | **Income Tax Act 2023** | Employee TIN & PSR Status, FY Gross Taxable Income, Allowable Deductions, Total Tax Deducted at Source (Challan Refs) |
+| **4** | **Digital Service Book Extract** | **Service Book (Form B)** | Personal & Nominee Summary (masked), FTC/Dept Exam Status, Chronological Posting / Promotion / Increment / Leave / Disciplinary Ledger |
+| **5** | **Posting / Transfer Order (বদলি আদেশ)** | **Official GO / Office Order** | Memo No, Employee(s), Current Post → Target Office & Post, Joining Time Days, TA/DA Applicability, Release & LPC Instruction, Distribution (`অনুলিপি`) |
+| **6** | **Ex-Bangladesh Leave GO (বহিঃবাংলাদেশ ছুটি)** | **MoPA Standard GO** | Country, Passport No & Expiry, Travel Dates (35-day window), Leave Type/R&R Conversion, **All 5 Mandatory Statutory Conditions** printed verbatim |
+| **7** | **Passport NOC (অনাপত্তি সনদ)** | **MoHA / Passport Dept Format** | Employee Name, Father/Mother/Spouse, NID, Office/Designation, Permanent Address, Purpose, Validity (6 months), Authorized Seal Block |
+| **8** | **Confirmation / Promotion Order** | **Establishment GO** | Memo No, DPC Date, Grade/Step Transition, Effective Date, FTC & Dept Exam Verification Line, Distribution (`অনুলিপি`) |
+| **9** | **Show-Cause Notice (কারণ দর্শানোর নোটিশ)** | **Rules 2018 Format** | Charge Sheet Ref, Specific Allegation Ground, Reply Deadline Days, Instruction for Personal Hearing Request, Sealed Confidentiality Banner |
+| **10** | **Suspension / Final Penalty Order** | **Rules 2018 Format** | Suspension Effective Date, Subsistence Allowance (`50% Basic + Full Allowances`), Inquiry Officer Findings Summary, Minor/Major Penalty Clause |
+| **11** | **PRL, 18-Month Lump Grant & Pension Order (PPO)** | **CAO / iBAS++ Pension Form** | Qualifying Service Years, Last Basic Pay, Step-by-Step Formula Breakdown (Surrender Rate, Gross/Net Pension, Gratuity, Lump Grant), Family Pension Checklist Status |
+| **12** | **GEMS PDS Profile Sheet** | **`gems.gov.bd` Compatible** | Grade 1–20, Cadre/Batch, Education, Foreign/Local Training, Posting History, D-ACR Status (JSON export + Printable A4) |
+
+---
+
+### 10.3 Canonical Form Register (25 Exact Forms — Zero Duplicate Fields)
+
+Forms **#1–#22** remain the canonical core forms from **§6**, with the **delta updates** below and **3 new non-overlapping forms (#23–#25)** so every government gap from §9 is captured in **one exact place**:
+
+#### Delta Updates to Existing Forms (§6)
+- **Form #4 (Vacancy Requisition & Circular):** Default `quotaBreakdown` pre-seeded to **93% Merit / 5% FF Children / 1% Ethnic Minority / 1% Challenged & Third Gender** (editable per circular).
+- **Form #9 (Deputation, Lien & Additional Charge):** Add `lscAmountBdt` (Leave Salary Contribution), `pcAmountBdt` (Pension Contribution), `contributionBearingEntity`, `chargeAllowanceCapBdt`, `minChargeDays` (`15`).
+- **Form #12 (ACR / APAR):** Lock canonical internal `scoreNumeric` (`0–100`) mapped to grade labels; store legacy `1–4` scale as derived display only.
+- **Form #17 (Monthly Pay Bill):** Enforce `Math.round()` per line component (iBAS++ rounding rule) and `DISBURSED` immutability (supplementary/arrear bill only after disbursement).
+- **Form #21 (PRL, Pension & Family Pension):** Add `immediateGrantBdt` (Funeral/Burial + Welfare Fund Lump Grant) and `welfareFundClaimStatus` for `Death in Service` cases.
+- **Form #22 (Universal Institution & Rules Setup):** Add `UNIVERSAL_PENSION_PROTTOY` to `pensionScheme` enum (`GOVT_PENSION_GPF` | `CPF_GRATUITY` | `UNIVERSAL_PENSION_PROTTOY`).
+- **Employee `Payroll & Tax` Tab (linked to Form #16/#18):** Add `psrSubmitted` (boolean), `psrFiscalYear`, `psrAckNo` (Income Tax Act 2023 Sec 264 compliance).
+
+#### 3 New Forms Added (Zero Overlap with #1–#22)
+| # | Form Name & Route | Exact Fields, Types & Validation Rules |
+| :-: | :--- | :--- |
+| **23** | **Standalone Passport NOC** (`/hrmis/attendance/leave-apps` & `/ess/leave`) | `employeeId` (auto/req), `nocPurpose` (Official / Personal / Medical / Pilgrimage), `fatherName` (req), `motherName` (req), `passportType` (Ordinary / Official / Diplomatic), `previousPassportNo` (opt), `validUntil` (auto `+6 months`), `forwardingOfficerId` (req), `memoNo` (auto), `declarationAccepted` (must be `true`). |
+| **24** | **Proxy / Acting Approver Delegation** (`/hrmis/my-desk/inbox` & `/hrmis/settings/workflows`) | `principalOfficerId` (req), `delegateOfficerId` (req `!== principalOfficerId`), `workflowScopes` (multi-select: Leave / Transfer / ACR / Pay Bill / GPF / Pension), `fromDate` (req), `toDate` (req `>= fromDate`), `reason` (req: Leave / Foreign Training / Official Tour), `officeOrderMemoNo` (opt), `isActive` (boolean). |
+| **25** | **Legacy Opening Balance Import** (`/hrmis/settings/integrations`) | `employeeId` (req), `asOfDate` (req), `openingElFullDays` (num `>= 0`), `openingElHalfDays` (num `>= 0`), `openingGpfBalanceBdt` (num `>= 0`), `activeHouseLoanBalanceBdt` (num `>= 0`), `activeCarLoanBalanceBdt` (num `>= 0`), `lastRecreationLeaveDate` (opt date), `sourceFileRef` (CSV/manual note), `verifiedByAccounts` (bool — triggers Audit Log). |
+
+---
+
+### 10.4 Verification Summary (Zero Duplication Guarantee)
+- **Officer Routes:** Exactly **54** routes (14 main menus — **zero** redundant status-split pages).
+- **Employee Self-Service Routes:** Exactly **8** routes under `/ess/*` (**zero** ERP navigation leaks).
+- **Forms:** Exactly **25** canonical forms (#1–#22 core + #23 Passport NOC + #24 Proxy Delegation + #25 Opening Balance Cutover).
+- **Official Printable A4 Views:** Exactly **12** standardized Bangladesh Government formats — all powered by **one** shared `GovRecordViewModal.tsx`.
+- **Confirmation Modals:** All mutating actions powered by **one** shared `useConfirm()` hook (`ConfirmProvider.tsx`).
