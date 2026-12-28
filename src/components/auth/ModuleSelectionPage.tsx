@@ -101,6 +101,7 @@ const ERP_MODULES: ModuleCardItem[] = [
     accentBar: "from-amber-500 to-orange-500",
     active: true,
     entryPath: "/procurement/dashboard",
+    badgeEn: "100%",
   },
   {
     id: "hrmis-payroll",
@@ -222,6 +223,9 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
     });
   }, [query, filter]);
 
+  const activeModules = filtered.filter((m) => m.active);
+  const availableModules = filtered.filter((m) => !m.active);
+
   const initials = profile.nameEn
     .split(" ")
     .filter(Boolean)
@@ -262,7 +266,7 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
 
       {/* Sleek Glass Header */}
       <header className="sticky top-0 z-20 border-b border-border/60 bg-card/80 backdrop-blur-xl">
-        <div className="w-full px-5 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-14 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg bg-gradient-to-br from-[#006A4E] to-[#1D4ED8] text-white flex items-center justify-center shadow-sm font-black text-xs tracking-tight">
               PG
@@ -325,7 +329,7 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 w-full px-5 lg:px-8 py-6 flex flex-col justify-center gap-6">
+      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-6 sm:px-10 lg:px-14 py-7 flex flex-col gap-7">
         {/* Compact Executive Hero Banner */}
         <section className="relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-r from-[#064e3b] via-[#0f3d6e] to-[#1e1b4b] text-white p-6 lg:p-7 shadow-[0_14px_40px_rgba(15,23,42,0.14)]">
           <div
@@ -396,92 +400,142 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
           </div>
         </section>
 
-        {/* Symmetric 5-Cards-Per-Line Grid (10 modules = 2 crisp rows!) */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-          {filtered.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                onClick={() => handleOpen(mod)}
-                className={`group relative text-left rounded-2xl bg-card/95 backdrop-blur-sm border transition-all duration-200 flex flex-col justify-between gap-4 p-4.5 overflow-hidden cursor-pointer ${
-                  mod.active
-                    ? "border-border/75 hover:border-primary/40 shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:shadow-[0_16px_36px_rgba(15,23,42,0.12)] hover:-translate-y-1"
-                    : "border-dashed border-border/80 bg-card/70 hover:bg-card hover:shadow-md hover:-translate-y-0.5"
-                }`}
-              >
-                {/* Top gradient accent strip */}
-                <div
-                  className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${mod.accentBar} ${
-                    mod.active ? "opacity-85 group-hover:opacity-100" : "opacity-35 group-hover:opacity-75"
-                  } transition-opacity`}
-                />
-                {/* Soft corner glow orb */}
-                <div
-                  className={`pointer-events-none absolute -top-8 -right-8 size-24 rounded-full ${mod.glow} blur-xl transition-transform duration-300 group-hover:scale-125`}
-                />
+        {/* Active Modules Section */}
+        {activeModules.length > 0 && (
+          <section className="space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                <span className="size-2 rounded-full bg-emerald-500" />
+                <span>{isBn ? "সক্রিয় মডিউলসমূহ" : "Active Modules"}</span>
+                <span className="text-xs font-bold text-muted-foreground">
+                  ({activeModules.length})
+                </span>
+              </h2>
+            </div>
 
-                <div className="relative space-y-3 pt-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div
-                      className={`size-11 rounded-xl bg-gradient-to-br ${mod.gradient} text-white flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-105 ${
-                        !mod.active ? "opacity-80" : ""
-                      }`}
-                    >
-                      <Icon className="size-5" />
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <span className="font-mono text-[9.5px] font-bold text-muted-foreground">
-                        {mod.code}
-                      </span>
-                      {mod.active ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[9.5px] font-extrabold inline-flex items-center gap-1">
-                          <span className="size-1.5 rounded-full bg-emerald-500" />
-                          {mod.badgeEn || "Active"}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[9.5px] font-bold">
-                          {isBn ? "শীঘ্রই" : "Planned"}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-[14.5px] font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug">
-                      {isBn ? mod.nameBn : mod.nameEn}
-                    </h3>
-                    <p className="text-[11.5px] text-muted-foreground mt-1 leading-relaxed line-clamp-2">
-                      {isBn ? mod.descBn : mod.descEn}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="relative flex items-center justify-between gap-2 pt-3 border-t border-border/60">
-                  <div className="flex flex-wrap gap-1">
-                    {mod.tags.map((t) => (
-                      <span
-                        key={t}
-                        className="px-1.5 py-0.5 rounded bg-muted/80 text-[9.5px] font-semibold text-muted-foreground"
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-extrabold shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                      mod.active ? "text-primary" : "text-muted-foreground"
-                    }`}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              {activeModules.map((mod) => {
+                const Icon = mod.icon;
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => handleOpen(mod)}
+                    className="group relative text-left rounded-2xl bg-card/95 backdrop-blur-sm border border-border/75 hover:border-primary/40 shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:shadow-[0_16px_36px_rgba(15,23,42,0.12)] hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between gap-4 p-4.5 overflow-hidden cursor-pointer"
                   >
-                    {mod.active ? (isBn ? "খুলুন" : "Open") : isBn ? "তথ্য" : "Preview"}
-                    <ArrowRight className="size-3.5" />
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </section>
+                    <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${mod.accentBar} opacity-85 group-hover:opacity-100 transition-opacity`} />
+                    <div className={`pointer-events-none absolute -top-8 -right-8 size-24 rounded-full ${mod.glow} blur-xl transition-transform duration-300 group-hover:scale-125`} />
+
+                    <div className="relative space-y-3 pt-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className={`size-11 rounded-xl bg-gradient-to-br ${mod.gradient} text-white flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-105`}>
+                          <Icon className="size-5" />
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="font-mono text-[9.5px] font-bold text-muted-foreground">{mod.code}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[9.5px] font-extrabold inline-flex items-center gap-1">
+                            <span className="size-1.5 rounded-full bg-emerald-500" />
+                            {mod.badgeEn || "Active"}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <h3 className="text-[14.5px] font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug">
+                          {isBn ? mod.nameBn : mod.nameEn}
+                        </h3>
+                        <p className="text-[11.5px] text-muted-foreground mt-1 leading-relaxed line-clamp-2">
+                          {isBn ? mod.descBn : mod.descEn}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="relative flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                      <div className="flex flex-wrap gap-1">
+                        {mod.tags.map((t) => (
+                          <span key={t} className="px-1.5 py-0.5 rounded bg-muted/80 text-[9.5px] font-semibold text-muted-foreground">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold shrink-0 transition-transform group-hover:translate-x-0.5 text-primary">
+                        {isBn ? "খুলুন" : "Open"}
+                        <ArrowRight className="size-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Available Modules Section */}
+        {availableModules.length > 0 && (
+          <section className="space-y-3.5 pt-2 border-t border-border/60">
+            <div className="flex items-center justify-between pt-4">
+              <h2 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                <span className="size-2 rounded-full bg-amber-500" />
+                <span>{isBn ? "অন্যান্য মডিউল" : "Available Modules"}</span>
+                <span className="text-xs font-bold text-muted-foreground">
+                  ({availableModules.length})
+                </span>
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              {availableModules.map((mod) => {
+                const Icon = mod.icon;
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => handleOpen(mod)}
+                    className="group relative text-left rounded-2xl bg-card/75 backdrop-blur-sm border border-dashed border-border/80 hover:bg-card hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between gap-4 p-4.5 overflow-hidden cursor-pointer"
+                  >
+                    <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${mod.accentBar} opacity-35 group-hover:opacity-75 transition-opacity`} />
+                    <div className={`pointer-events-none absolute -top-8 -right-8 size-24 rounded-full ${mod.glow} blur-xl transition-transform duration-300 group-hover:scale-125`} />
+
+                    <div className="relative space-y-3 pt-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className={`size-11 rounded-xl bg-gradient-to-br ${mod.gradient} text-white flex items-center justify-center shadow-md opacity-80 group-hover:opacity-100 transition-all duration-200 group-hover:scale-105`}>
+                          <Icon className="size-5" />
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="font-mono text-[9.5px] font-bold text-muted-foreground">{mod.code}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[9.5px] font-bold">
+                            {isBn ? "শীঘ্রই" : "Planned"}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <h3 className="text-[14.5px] font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug">
+                          {isBn ? mod.nameBn : mod.nameEn}
+                        </h3>
+                        <p className="text-[11.5px] text-muted-foreground mt-1 leading-relaxed line-clamp-2">
+                          {isBn ? mod.descBn : mod.descEn}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="relative flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                      <div className="flex flex-wrap gap-1">
+                        {mod.tags.map((t) => (
+                          <span key={t} className="px-1.5 py-0.5 rounded bg-muted/80 text-[9.5px] font-semibold text-muted-foreground">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold shrink-0 transition-transform group-hover:translate-x-0.5 text-muted-foreground">
+                        {isBn ? "তথ্য" : "Preview"}
+                        <ArrowRight className="size-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {filtered.length === 0 && (
           <div className="rounded-2xl bg-card border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
