@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ExternalLink, FileText } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, FileText } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
+import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { useAppStore } from "@/stores/useAppStore";
 import { MIS_SOURCE_MODULES, type MisSourceModule } from "../constants/misConstants";
@@ -42,6 +43,7 @@ export function MisDomainFinancePage({ currentPath, onNavigate }: MisDomainFinan
   const sourceMeta = MIS_SOURCE_MODULES.find((m) => m.code === meta.source);
 
   const [inspectKpi, setInspectKpi] = useState<KpiDefinition | null>(null);
+  const [viewingProject, setViewingProject] = useState<AdpProjectMetric | null>(null);
 
   const linkedKpis = useMemo(
     () => db.kpis.filter((k) => k.sourceModule === meta.source),
@@ -64,7 +66,14 @@ export function MisDomainFinancePage({ currentPath, onNavigate }: MisDomainFinan
     { key: "gob", label: "GoB / PA (Cr)", accessor: (p) => p.gobAllocationCr, render: (p) => <span className="tabular-nums text-xs text-muted-foreground">৳{p.gobAllocationCr} / ৳{p.paAllocationCr}</span> },
     { key: "phys", label: "Physical %", accessor: (p) => p.physicalProgressPct, render: (p) => <span className="tabular-nums font-bold text-xs text-emerald-700">{p.physicalProgressPct}%</span> },
     { key: "fin", label: "Financial %", accessor: (p) => p.financialProgressPct, render: (p) => <span className="tabular-nums font-bold text-xs text-blue-700">{p.financialProgressPct}%</span> },
-    { key: "status", label: "IMED Flag", accessor: (p) => p.status, render: (p) => <TrafficLightBadge status={p.status} language={language} compact /> },
+    { key: "status", label: "IMED Flag", accessor: (p) => p.status, render: (p) => (
+      <div className="inline-flex items-center gap-1.5">
+        <TrafficLightBadge status={p.status} language={language} compact />
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingProject(p); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      </div>
+    ) },
   ];
 
   const ibasRec = db.reconciliations.find((r) => r.externalSystem === "iBAS++");
@@ -152,6 +161,24 @@ export function MisDomainFinancePage({ currentPath, onNavigate }: MisDomainFinan
         language={language}
         onClose={() => setInspectKpi(null)}
       />
+
+      <ViewModal open={Boolean(viewingProject)} onOpenChange={(o) => !o && setViewingProject(null)} title={viewingProject ? `${viewingProject.projectCode} — ADP Project Details` : "ADP Project"} size="md">
+        {viewingProject && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4">
+              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Project Name</span><strong className="text-sm">{viewingProject.projectName}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Wing</span><strong>{viewingProject.ministryWing}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Completion Date</span><strong className="tabular-nums">{viewingProject.completionDate}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Total / RADP (Cr)</span><strong className="tabular-nums">৳{viewingProject.totalAllocationCr} / ৳{viewingProject.radpRevisedCr} Cr</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">GoB / Project Aid</span><strong className="tabular-nums">৳{viewingProject.gobAllocationCr} / ৳{viewingProject.paAllocationCr} Cr</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Cumulative Spent</span><strong className="tabular-nums text-primary">৳{viewingProject.expenditureCr} Cr</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Slow-Moving Flag</span><strong className={viewingProject.slowMovingFlag ? "text-destructive" : "text-success"}>{viewingProject.slowMovingFlag ? "Yes (IMED Watch)" : "On Schedule"}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Physical Progress</span><strong className="tabular-nums text-emerald-700 text-sm">{viewingProject.physicalProgressPct}%</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Financial Progress</span><strong className="tabular-nums text-blue-700 text-sm">{viewingProject.financialProgressPct}%</strong></div>
+            </div>
+          </div>
+        )}
+      </ViewModal>
     </div>
   );
 }
