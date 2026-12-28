@@ -1,0 +1,217 @@
+import { useMemo, useState } from "react";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
+import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
+import { FormSelect } from "@/components/shared/form/FormSelect";
+import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useAppStore } from "@/stores/useAppStore";
+import { useMisDb } from "../hooks/useMisDb";
+import type { GisRegionMetric } from "../types/analytics.types";
+
+type MetricKey = "charterCompliancePct" | "grievanceDisposalPct" | "vacancyRatePct" | "adpProgressPct";
+
+const METRIC_META: Record<MetricKey, { label: string; higherBetter: boolean }> = {
+  charterCompliancePct: { label: "Citizen Charter SLA %", higherBetter: true },
+  grievanceDisposalPct: { label: "Grievance Disposal %", higherBetter: true },
+  vacancyRatePct: { label: "Post Vacancy Rate %", higherBetter: false },
+  adpProgressPct: { label: "ADP Progress %", higherBetter: true },
+};
+
+function getBandColor(val: number | null, higherBetter: boolean): { bg: string; text: string; label: string } {
+  if (val === null) return { bg: "url(#noDataHatch)", text: "#475569", label: "No Data" };
+  if (higherBetter) {
+    if (val >= 88) return { bg: "#0f766e", text: "#ffffff", label: "Strong (≥88%)" };
+    if (val >= 80) return { bg: "#14b8a6", text: "#042f2e", label: "Moderate (80–87%)" };
+    if (val >= 75) return { bg: "#f59e0b", text: "#451a03", label: "At Risk (75–79%)" };
+    return { bg: "#dc2626", text: "#ffffff", label: "Critical (<75%)" };
+  }
+  if (val <= 15) return { bg: "#0f766e", text: "#ffffff", label: "Low Vacancy" };
+  if (val <= 20) return { bg: "#14b8a6", text: "#042f2e", label: "Moderate" };
+  if (val <= 25) return { bg: "#f59e0b", text: "#451a03", label: "Elevated" };
+  return { bg: "#dc2626", text: "#ffffff", label: "Critical" };
+}
+
+interface MisGisPageProps {
+  currentPath: string;
+  onNavigate: (to: string) => void;
+}
+
+export function MisGisPage({ currentPath, onNavigate }: MisGisPageProps) {
+  const { language } = useAppStore();
+  const isBn = language === "bn";
+  const { db } = useMisDb();
+  const sub = currentPath.split("/").pop() || "map";
+
+  const [level, setLevel] = useState<"DIVISION" | "DISTRICT">("DIVISION");
+  const [metric, setMetric] = useState<MetricKey>("charterCompliancePct");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const regions = useMemo(
+    () => db.gisRegions.filter((r) => (sub === "hierarchy" ? true : r.level === level)),
+    [db.gisRegions, level, sub],
+  );
+
+  const selected = regions.find((r) => r.id === selectedId) || regions[0];
+  const mMeta = METRIC_META[metric];
+
+  const cols: DataTableColumn<GisRegionMetric>[] = [
+    { key: "name", label: "Region", sortable: true, accessor: (r) => r.nameEn, render: (r) => <div><div className="font-bold text-xs">{isBn ? r.nameBn : r.nameEn}</div><div className="text-[10px] text-muted-foreground font-mono">BBS {r.bbsGeoCode} • {r.level}</div></div> },
+    {
+      key: "val",
+      label: mMeta.label,
+      sortable: true,
+      accessor: (r) => r[metric] ?? -1,
+      render: (r) => {
+        const v = r[metric];
+        return v === null ? (
+          <span className="px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-600 text-[10px] font-bold">No Data</span>
+        ) : (
+          <span className="font-bold tabular-nums text-xs">{v.toFixed(1)}%</span>
+        );
+      },
+    },
+    { key: "off", label: "Offices Reported", accessor: (r) => r.reportedOffices, render: (r) => <span className="tabular-nums text-xs">{r.reportedOffices} / {r.totalOffices}</span> },
+    { key: "n", label: "n", accessor: (r) => r.denominator, render: (r) => <span className="tabular-nums text-xs text-muted-foreground">{r.denominator.toLocaleString("en-IN")}</span> },
+    { key: "fresh", label: "Freshness", accessor: (r) => r.freshness, render: (r) => <DataFreshnessPill state={r.freshness} language={language} /> },
+  ];
+
+  // Simplified geographic schematic layout for the 8 Bangladesh Divisions
+  const divLayout: Record<string, { x: number; y: number; w: number; h: number }> = {
+    Rangpur: { x: 40, y: 20, w: 120, h: 65 },
+    Rajshahi: { x: 30, y: 95, w: 130, h: 75 },
+    Mymensingh: { x: 170, y: 65, w: 115, h: 60 },
+    Sylhet: { x: 295, y: 70, w: 115, h: 70 },
+    Dhaka: { x: 165, y: 135, w: 125, h: 85 },
+    Khulna: { x: 55, y: 185, w: 110, h: 105 },
+    Barishal: { x: 175, y: 230, w: 105, h: 70 },
+    Chattogram: { x: 290, y: 155, w: 120, h: 145 },
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[
+          { label: isBn ? "এমআইএস ও বিশ্লেষণ" : "MIS & Analytics", onClick: () => onNavigate("/mis/executive/overview") },
+          { label: isBn ? "জিআইএস ও মাঠ কর্মসম্পাদন" : "GIS & Field" },
+          { label: sub.replace(/-/g, " ").toUpperCase() },
+        ]}
+      />
+
+      {sub === "map" ? (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-card border border-border/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-56">
+                <FormSelect
+                  label=""
+                  value={metric}
+                  onChange={(e) => setMetric(e.target.value as MetricKey)}
+                  options={Object.entries(METRIC_META).map(([k, v]) => ({ value: k, label: v.label }))}
+                />
+              </div>
+              <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5 text-xs">
+                {(["DIVISION", "DISTRICT"] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setLevel(lvl)}
+                    className={`h-8 px-3 rounded-md font-bold cursor-pointer ${level === lvl ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  >
+                    {lvl === "DIVISION" ? "8 Divisions" : "Sample Districts"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-[10.5px] font-semibold">
+              <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#0f766e]" /> Strong</span>
+              <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#14b8a6]" /> Moderate</span>
+              <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#f59e0b]" /> At Risk</span>
+              <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-[#dc2626]" /> Critical</span>
+              <span className="inline-flex items-center gap-1"><span className="size-3 rounded bg-slate-300 border border-slate-500" /> Grey (No Data)</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-6 rounded-2xl bg-card border border-border/80 p-4 shadow-xs space-y-3">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                Bangladesh {level === "DIVISION" ? "Divisional" : "District"} Choropleth — {mMeta.label}
+              </div>
+              {level === "DIVISION" ? (
+                <svg viewBox="0 0 440 325" className="w-full h-auto rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border">
+                  <defs>
+                    <pattern id="noDataHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="8" height="8" fill="#cbd5e1" />
+                      <line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" strokeWidth="2" />
+                    </pattern>
+                  </defs>
+                  {regions.map((r) => {
+                    const box = divLayout[r.nameEn] || { x: 10, y: 10, w: 90, h: 60 };
+                    const val = r[metric];
+                    const style = getBandColor(val, mMeta.higherBetter);
+                    const active = selected?.id === r.id;
+                    return (
+                      <g key={r.id} onClick={() => setSelectedId(r.id)} className="cursor-pointer">
+                        <rect
+                          x={box.x}
+                          y={box.y}
+                          width={box.w}
+                          height={box.h}
+                          rx="12"
+                          fill={style.bg}
+                          stroke={active ? "#0f172a" : "#ffffff"}
+                          strokeWidth={active ? 3 : 1.5}
+                        />
+                        <text x={box.x + box.w / 2} y={box.y + box.h / 2 - 4} textAnchor="middle" fill={style.text} fontSize="11" fontWeight="800">
+                          {r.nameEn}
+                        </text>
+                        <text x={box.x + box.w / 2} y={box.y + box.h / 2 + 12} textAnchor="middle" fill={style.text} fontSize="10" fontWeight="700">
+                          {val === null ? "No Data" : `${val.toFixed(1)}%`}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {regions.map((r) => {
+                    const val = r[metric];
+                    const missing = val === null;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setSelectedId(r.id)}
+                        className={`rounded-xl border p-3 text-left text-xs cursor-pointer transition ${
+                          selected?.id === r.id ? "border-primary ring-2 ring-primary/20" : "border-border"
+                        } ${missing ? "bg-slate-200/70 dark:bg-slate-800" : "bg-card"}`}
+                      >
+                        <div className="font-bold">{isBn ? r.nameBn : r.nameEn}</div>
+                        <div className="text-[10px] text-muted-foreground">{r.division} • BBS {r.bbsGeoCode}</div>
+                        <div className="text-base font-extrabold mt-1 tabular-nums">
+                          {missing ? "No Data" : `${val.toFixed(1)}%`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {selected && (
+                <div className="rounded-xl bg-muted/30 border border-border p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong>{isBn ? selected.nameBn : selected.nameEn}</strong> ({selected.reportedOffices}/{selected.totalOffices} offices • n = {selected.denominator.toLocaleString("en-IN")})
+                  </div>
+                  <DataFreshnessPill state={selected.freshness} language={language} />
+                </div>
+              )}
+            </div>
+
+            <div className="xl:col-span-6">
+              <DataTable columns={cols} data={regions} exportFilename={`mis-gis-${level.toLowerCase()}`} onRowClick={(r) => setSelectedId(r.id)} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <DataTable columns={cols} data={regions} exportFilename={`mis-gis-${sub}`} />
+      )}
+    </div>
+  );
+}
