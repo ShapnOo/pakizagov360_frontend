@@ -6,6 +6,7 @@ import { ViewModal } from "@/components/shared/feedback/ViewModal";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { LAND_CLASSES, LAND_DOC_TYPES, SURVEY_TYPES } from "../constants/landConstants";
 import { useLandDb } from "../hooks/useLandDb";
@@ -48,6 +49,7 @@ interface LandSettingsPageProps {
 
 export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canAdmin = activeRole === "SUPER_ADMIN" || activeRole === "ADMIN";
@@ -239,7 +241,9 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
     setMouzaUpa("");
   };
 
-  const handleSaveFeeSla = () => {
+  const handleSaveFeeSla = async () => {
+    const ok = await confirm({ title: "Save fee & SLA settings?", confirmLabel: "Yes, Save Settings" });
+    if (!ok) return;
     const parsedSla = Math.max(1, Number(slaDays) || 28);
     updateLandDb((curr) =>
       appendLandAuditLog(
