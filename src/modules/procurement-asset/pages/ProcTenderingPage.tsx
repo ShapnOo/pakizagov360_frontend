@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { PACKAGE_STAGE_META } from "../constants/procConstants";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import {
   addClarification,
   evaluateBid,
@@ -71,6 +72,24 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
   // View Bid & Complaint modals
   const [viewingBid, setViewingBid] = useState<BidEntry | null>(null);
   const [viewingCmp, setViewingCmp] = useState<BidderComplaint | null>(null);
+
+  // Form #6: TOC Tender Opening Sheet modal
+  const [tocOpen, setTocOpen] = useState(false);
+  const [tocPkgId, setTocPkgId] = useState(db.packages[0]?.id || "");
+  const [tocVendorId, setTocVendorId] = useState(db.vendors[0]?.id || "");
+  const [tocMembers, setTocMembers] = useState("Tahmid Afsar Shapno, Farhana Yasmin, Kamrul Islam");
+  const [tocPrice, setTocPrice] = useState("4500000");
+  const [tocSecPresent, setTocSecPresent] = useState(true);
+
+  // Form #10: Consultant TOR, EOI & Negotiation modal
+  const [torOpen, setTorOpen] = useState(false);
+  const [torPkgId, setTorPkgId] = useState(db.packages.find((p) => p.category === "CONSULTANT")?.id || db.packages[0]?.id || "");
+  const [torMethod, setTorMethod] = useState("QCBS");
+  const [torTechW, setTorTechW] = useState("80");
+  const [torFinW, setTorFinW] = useState("20");
+  const [torShortlist, setTorShortlist] = useState("4");
+  const [torFee, setTorFee] = useState("14000000");
+  const [torNotes, setTorNotes] = useState("");
 
   const visiblePackages = useMemo(() => {
     if (sub === "consultant") return db.packages.filter((p) => p.category === "CONSULTANT");
@@ -207,10 +226,14 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
         ]}
         primaryAction={
           canWrite && sub === "egp-sync"
-            ? { label: "+ Clarification (Form #5)", icon: Globe2, onClick: () => setClrOpen(true) }
-            : canWrite && sub === "complaints"
-              ? { label: "+ File Complaint (Form #9)", icon: MessageSquareWarning, onClick: () => setCmpOpen(true) }
-              : undefined
+            ? { label: "Clarification (Form #5)", icon: Globe2, onClick: () => setClrOpen(true) }
+            : canWrite && sub === "evaluation"
+              ? { label: "TOC Opening (Form #6)", icon: Scale, onClick: () => setTocOpen(true) }
+              : canWrite && sub === "consultant"
+                ? { label: "Consultant TOR (Form #10)", icon: BadgeCheck, onClick: () => setTorOpen(true) }
+                : canWrite && sub === "complaints"
+                  ? { label: "File Complaint (Form #9)", icon: MessageSquareWarning, onClick: () => setCmpOpen(true) }
+                  : undefined
         }
       />
 
@@ -433,6 +456,120 @@ export function ProcTenderingPage({ currentPath, onNavigate }: ProcTenderingPage
             <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Grounds</span><p className="text-foreground leading-relaxed">{viewingCmp.grounds}</p></div>
           </div>
         )}
+      </ViewModal>
+
+      {/* Form #6: TOC Tender Opening Sheet Modal */}
+      <ViewModal open={tocOpen} onOpenChange={(o) => !o && setTocOpen(false)} title="TOC Tender Opening Sheet (Form #6)" subtitle="Min 3 TOC members required • Auto-flags Abnormally Low Tender (< 80% estimate)">
+        <div className="space-y-3 text-xs">
+          <FormSelect label="Package *" value={tocPkgId} onChange={(e) => setTocPkgId(e.target.value)} options={db.packages.map((p) => ({ value: p.id, label: `${p.packageCode} — ${p.title}` }))} />
+          <FormSelect label="Bidder / Vendor *" value={tocVendorId} onChange={(e) => setTocVendorId(e.target.value)} options={db.vendors.map((v) => ({ value: v.id, label: v.vendorName }))} />
+          <FormInput label="TOC Members (comma-separated, min 3) *" value={tocMembers} onChange={(e) => setTocMembers(e.target.value)} />
+          <FormInput label="Read-Out Bid Price (BDT) *" type="number" min="0" value={tocPrice} onChange={(e) => setTocPrice(e.target.value)} />
+          <label className="flex items-center gap-2 font-semibold cursor-pointer">
+            <input type="checkbox" checked={tocSecPresent} onChange={(e) => setTocSecPresent(e.target.checked)} className="size-4 accent-primary" />
+            <span>Tender Security Present &amp; Verified</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setTocOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                const members = tocMembers.split(",").map((m) => m.trim()).filter(Boolean);
+                if (members.length < 3) {
+                  toast.error("At least 3 TOC committee members are required.");
+                  return;
+                }
+                const pkg = db.packages.find((p) => p.id === tocPkgId);
+                const price = Math.max(0, Number(tocPrice) || 0);
+                const isAlt = pkg ? price < pkg.estimatedCostExclVat * 0.8 : false;
+                const newBid: BidEntry = {
+                  id: `bid-${Date.now()}`,
+                  packageId: tocPkgId,
+                  vendorId: tocVendorId,
+                  readOutPriceBdt: price,
+                  tenderSecurityPresent: tocSecPresent,
+                  debarmentPassed: db.vendors.find((v) => v.id === tocVendorId)?.debarmentStatus !== "DEBARRED",
+                  responsiveness: "PENDING",
+                  isAbnormallyLow: isAlt,
+                };
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    {
+                      ...curr,
+                      bids: [newBid, ...curr.bids],
+                      packages: curr.packages.map((p) => (p.id === tocPkgId ? { ...p, stage: "OPENED_TOC" } : p)),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "TOC_BID_OPENED",
+                      category: "BID_ACCESS",
+                      entityRef: pkg?.packageCode || tocPkgId,
+                      summary: `Opened bid ৳${price.toLocaleString()} (${members.length} TOC members${isAlt ? ", ALT <80%" : ""}).`,
+                    },
+                  ),
+                );
+                toast.success(`TOC bid logged${isAlt ? " — ALT (<80%) flagged!" : "."}`);
+                setTocOpen(false);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Record Opening
+            </button>
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Form #10: Consultant TOR, EOI & Negotiation Modal */}
+      <ViewModal open={torOpen} onOpenChange={(o) => !o && setTorOpen(false)} title="Consultant TOR, EOI & Negotiation (Form #10)" subtitle="QCBS/FBS/LCS/QBS/SSS/IC • Weights must sum to 100% • Max 6 shortlisted firms">
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect label="Consultant Package *" value={torPkgId} onChange={(e) => setTorPkgId(e.target.value)} options={db.packages.map((p) => ({ value: p.id, label: `${p.packageCode} — ${p.title}` }))} />
+            <FormSelect label="Selection Method *" value={torMethod} onChange={(e) => setTorMethod(e.target.value)} options={[{ value: "QCBS", label: "QCBS" }, { value: "FBS", label: "FBS" }, { value: "LCS", label: "LCS" }, { value: "QBS", label: "QBS" }, { value: "SSS", label: "SSS" }, { value: "IC", label: "IC" }]} />
+            <FormInput label="Technical Weight (%)" type="number" value={torTechW} onChange={(e) => setTorTechW(e.target.value)} />
+            <FormInput label="Financial Weight (%)" type="number" value={torFinW} onChange={(e) => setTorFinW(e.target.value)} />
+            <FormInput label="Shortlisted Firms (max 6)" type="number" min="1" max="6" value={torShortlist} onChange={(e) => setTorShortlist(e.target.value)} />
+            <FormInput label="Final Agreed Fee (BDT)" type="number" min="0" value={torFee} onChange={(e) => setTorFee(e.target.value)} />
+          </div>
+          <FormTextarea label="Negotiation Minutes / TOR Summary *" value={torNotes} onChange={(e) => setTorNotes(e.target.value)} placeholder="Key deliverables, personnel CVs verified, and agreed fee schedule..." />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setTorOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                const tw = Number(torTechW) || 0;
+                const fw = Number(torFinW) || 0;
+                const sl = Number(torShortlist) || 0;
+                if (tw + fw !== 100) { toast.error(`Tech (${tw}%) + Fin (${fw}%) must equal 100%.`); return; }
+                if (sl < 1 || sl > 6) { toast.error("Shortlisted firms must be between 1 and 6 per PPR."); return; }
+                if (!torNotes.trim()) { toast.error("Negotiation minutes / TOR summary is required."); return; }
+                const pkg = db.packages.find((p) => p.id === torPkgId);
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    {
+                      ...curr,
+                      packages: curr.packages.map((p) => (p.id === torPkgId ? { ...p, method: torMethod as AppPackage["method"], awardValueBdt: Math.max(0, Number(torFee) || 0) } : p)),
+                    },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "CONSULTANT_TOR_SAVED",
+                      category: "GENERAL",
+                      entityRef: pkg?.packageCode || torPkgId,
+                      summary: `${torMethod} (${tw}/${fw}), ${sl} shortlisted, agreed fee ৳${(Number(torFee) || 0).toLocaleString()}.`,
+                    },
+                  ),
+                );
+                toast.success("Consultant TOR & negotiation saved.");
+                setTorOpen(false);
+                setTorNotes("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save TOR &amp; Minutes
+            </button>
+          </div>
+        </div>
       </ViewModal>
     </div>
   );
