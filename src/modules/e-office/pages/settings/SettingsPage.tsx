@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { AdvancedFilterCard } from "@/components/shared/filter-card/AdvancedFilterCard";
 import { DataTable } from "@/components/shared/data-table/DataTable";
 import { DataTableRowActions } from "@/components/shared/data-table/DataTableRowActions";
@@ -57,6 +58,7 @@ interface SettingsPageProps {
 
 export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
@@ -176,18 +178,20 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
     toast.success(isBn ? "সিদ্ধান্তবাক্য যোগ হয়েছে।" : "Canned remark added.");
   };
 
-  const handleRemoveRemark = (id: string) => {
+  const handleRemoveRemark = async (id: string) => {
     if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
       toast.error(isBn ? "শুধুমাত্র অ্যাডমিন সিদ্ধান্তবাক্য মুছতে পারবেন।" : "Permission denied: only Admin can modify canned remarks.");
       return;
     }
+    const ok = await confirm({ title: "Delete this canned remark?", confirmLabel: "Yes, Delete", variant: "destructive" });
+    if (!ok) return;
     updateMockDb((curr) => ({
       ...curr,
       cannedRemarks: curr.cannedRemarks.filter((r) => r.id !== id),
     }));
   };
 
-  const handleSaveNumbering = () => {
+  const handleSaveNumbering = async () => {
     if (activeRole !== "SUPER_ADMIN" && activeRole !== "ADMIN") {
       toast.error(isBn ? "শুধুমাত্র অ্যাডমিন নম্বর সেটআপ পরিবর্তন করতে পারবেন।" : "Permission denied: only Admin can update numbering configuration.");
       return;
@@ -204,6 +208,8 @@ export function SettingsPage({ mode, onNavigate }: SettingsPageProps) {
       toast.error(isBn ? "জিও কোড অবশ্যই ৪ সংখ্যার হতে হবে।" : "GEO Code must be exactly 4 digits.");
       return;
     }
+    const ok = await confirm({ title: "Save numbering configuration?", confirmLabel: "Yes, Save" });
+    if (!ok) return;
     if (!/^\d{3}$/.test(numCfg.subOfficeCode.trim())) {
       toast.error(isBn ? "দপ্তর কোড অবশ্যই ৩ সংখ্যার হতে হবে।" : "Sub-Office Code must be exactly 3 digits.");
       return;
