@@ -38,6 +38,20 @@ export function HrmisAcrCompliancePage({ section }: { section: AcrSection }) {
   const [acrCsId, setAcrCsId] = useState(db.employees[2]?.id ?? "");
   const [acrYear, setAcrYear] = useState("2026");
   const [acrScore, setAcrScore] = useState("86");
+  // Multi-criteria breakdown (sum = 100)
+  const [cIntegrity, setCIntegrity] = useState("18");
+  const [cEfficiency, setCEfficiency] = useState("22");
+  const [cPunctuality, setCPunctuality] = useState("17");
+  const [cDiscipline, setCDiscipline] = useState("15");
+  const [cLeadership, setCLeadership] = useState("14");
+  const criteriaTotal = Math.min(
+    100,
+    (Number(cIntegrity) || 0) +
+      (Number(cEfficiency) || 0) +
+      (Number(cPunctuality) || 0) +
+      (Number(cDiscipline) || 0) +
+      (Number(cLeadership) || 0),
+  );
   const [acrIntegrity, setAcrIntegrity] = useState("Satisfactory integrity & punctuality.");
   const [acrAdverse, setAcrAdverse] = useState(false);
 
@@ -57,7 +71,7 @@ export function HrmisAcrCompliancePage({ section }: { section: AcrSection }) {
       toast.error("Select Employee, Reporting Officer, and Countersigning Officer.");
       return;
     }
-    const score = Math.max(0, Math.min(100, Number(acrScore) || 0));
+    const score = Math.max(0, Math.min(100, criteriaTotal || Number(acrScore) || 0));
     const ok = await confirm({
       title: `Submit ACR ${acrYear} for ${emp.fullNameEn}?`,
       description: `Score: ${score}/100 (${scoreToAcrGrade(score)}) • BR-14 distinct RO/CS guard applies.`,
@@ -183,13 +197,25 @@ export function HrmisAcrCompliancePage({ section }: { section: AcrSection }) {
       />
 
       {(section === "cycles" || section === "review" || section === "asset-declaration") && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-2.5 text-xs text-amber-950">
-          <SensitivityBadge level="SENSITIVE" />
-          <span className="font-medium">
-            {section === "asset-declaration"
-              ? "Annual Asset Declarations (সম্পদ বিবরণী) are restricted to HR, Legal, Authority, and Audit roles."
-              : "ACR / APAR scores use canonical 0–100 scale. BR-14 enforces Reporting Officer ≠ Employee ≠ Countersigning Officer."}
-          </span>
+        <div className="space-y-3">
+          {(section === "cycles" || section === "review") && (
+            <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">3-Part ACR / APAR Statutory Workflow</h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 font-bold text-primary">Part 1: Officer Self-Assessment</div>
+                <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 font-bold text-sky-800">Part 2: Reporting Officer (RO) Scoring</div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 font-bold text-emerald-800">Part 3: Countersigning Officer (CS)</div>
+              </div>
+            </div>
+          )}
+          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-2.5 text-xs text-amber-950">
+            <SensitivityBadge level="SENSITIVE" />
+            <span className="font-medium">
+              {section === "asset-declaration"
+                ? "Annual Asset Declarations (সম্পদ বিবরণী) are restricted to HR, Legal, Authority, and Audit roles."
+                : "ACR / APAR scores use canonical 0–100 multi-criteria scale. BR-14 enforces Reporting Officer ≠ Employee ≠ Countersigning Officer."}
+            </span>
+          </div>
         </div>
       )}
 
@@ -222,7 +248,17 @@ export function HrmisAcrCompliancePage({ section }: { section: AcrSection }) {
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <FormInput label="Assessment Year" value={acrYear} onChange={(e) => setAcrYear(e.target.value)} />
-            <FormInput label={`Numeric Score (0–100) → ${scoreToAcrGrade(Number(acrScore) || 0)}`} type="number" value={acrScore} onChange={(e) => setAcrScore(e.target.value)} />
+            <FormInput label={`Total Score (0–100) → ${scoreToAcrGrade(criteriaTotal)}`} type="number" value={String(criteriaTotal)} onChange={(e) => setAcrScore(e.target.value)} />
+          </div>
+          <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
+            <p className="text-[10.5px] font-extrabold uppercase text-primary">Multi-Criteria Breakdown (Max 20/25/20/15/20 = 100)</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <FormInput label="Integrity /20" type="number" value={cIntegrity} onChange={(e) => setCIntegrity(e.target.value)} />
+              <FormInput label="Efficiency /25" type="number" value={cEfficiency} onChange={(e) => setCEfficiency(e.target.value)} />
+              <FormInput label="Punctuality /20" type="number" value={cPunctuality} onChange={(e) => setCPunctuality(e.target.value)} />
+              <FormInput label="Discipline /15" type="number" value={cDiscipline} onChange={(e) => setCDiscipline(e.target.value)} />
+              <FormInput label="Leadership /20" type="number" value={cLeadership} onChange={(e) => setCLeadership(e.target.value)} />
+            </div>
           </div>
           <FormSelect label="Employee Evaluated" value={acrEmpId} onChange={(e) => setAcrEmpId(e.target.value)} options={db.employees.map((e) => ({ value: e.id, label: `${e.employeeCode} — ${e.fullNameEn}` }))} />
           <div className="grid grid-cols-2 gap-3">
