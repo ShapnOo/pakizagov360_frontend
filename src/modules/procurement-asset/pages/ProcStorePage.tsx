@@ -10,7 +10,7 @@ import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
 import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { createGrn, issueStockVoucher } from "../services/procService";
-import type { GrnRecord, StockItem } from "../types/store.types";
+import type { GrnRecord, StockItem, StockVoucher } from "../types/store.types";
 
 interface ProcStorePageProps {
   currentPath: string;
@@ -43,6 +43,8 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
 
   // View / Edit Stock Item modals
   const [viewItem, setViewItem] = useState<StockItem | null>(null);
+  const [viewGrn, setViewGrn] = useState<GrnRecord | null>(null);
+  const [viewVoucher, setViewVoucher] = useState<StockVoucher | null>(null);
   const [editItem, setEditItem] = useState<StockItem | null>(null);
   const [editReorder, setEditReorder] = useState("20");
   const [editCost, setEditCost] = useState("0");
@@ -91,6 +93,15 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
     { key: "qty", label: "Accepted / Ordered", accessor: (g) => g.acceptedQty, render: (g) => <span className="tabular-nums text-xs font-bold">{g.acceptedQty} / {g.orderedQty}</span> },
     { key: "cap", label: "Capitalization", accessor: (g) => (g.autoCapitalized ? "ASSET" : "STOCK"), render: (g) => g.autoCapitalized ? <span className="px-2 py-0.5 rounded-full bg-violet/15 text-violet text-[10px] font-bold">Auto-Capitalized</span> : <span className="text-xs text-muted-foreground">Consumable</span> },
     { key: "date", label: "Date", accessor: (g) => g.receivedAt, render: (g) => <span className="tabular-nums text-xs">{g.receivedAt}</span> },
+    {
+      key: "view",
+      label: "View",
+      render: (g) => (
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewGrn(g); }} className="h-7 px-2 rounded-lg bg-primary/10 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -111,7 +122,7 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
       />
 
       {sub === "grn" ? (
-        <DataTable columns={grnCols} data={db.grns} exportFilename="proc-grns" />
+        <DataTable columns={grnCols} data={db.grns} exportFilename="proc-grns" onRowClick={(g) => setViewGrn(g)} />
       ) : sub === "movements" ? (
         <DataTable
           columns={[
@@ -120,9 +131,19 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
             { key: "item", label: "Item", accessor: (v) => v.itemName, render: (v) => <span className="font-bold text-xs">{v.itemName}</span> },
             { key: "qty", label: "Qty", accessor: (v) => v.qty, render: (v) => <span className="tabular-nums font-bold text-xs">{v.qty}</span> },
             { key: "unit", label: "Target Unit", accessor: (v) => v.targetUnit, render: (v) => <span className="text-xs">{v.targetUnit}</span> },
+            {
+              key: "view",
+              label: "View",
+              render: (v) => (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewVoucher(v); }} className="h-7 px-2 rounded-lg bg-primary/10 text-primary text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
+              ),
+            },
           ]}
           data={db.vouchers}
           exportFilename="proc-stock-vouchers"
+          onRowClick={(v) => setViewVoucher(v)}
         />
       ) : sub === "physical-count" ? (
         <DataTable
@@ -152,6 +173,37 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
             <div><strong>Unit Cost:</strong> ৳{viewItem.unitCostBdt.toLocaleString()}</div>
             <div><strong>Total Value:</strong> <strong className="text-primary">৳{(viewItem.qtyOnHand * viewItem.unitCostBdt).toLocaleString()}</strong></div>
             <div><strong>Last Moved:</strong> {viewItem.lastMovedAt}</div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View GRN Modal */}
+      <ViewModal open={Boolean(viewGrn)} onOpenChange={(o) => !o && setViewGrn(null)} title={viewGrn ? `${viewGrn.grnNo} — Goods Received Note` : "GRN Details"} size="md">
+        {viewGrn && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">GRN No</span><strong className="font-mono text-primary">{viewGrn.grnNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Contract No</span><strong className="font-mono">{viewGrn.contractNo}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Item Summary</span><strong>{viewGrn.itemSummary}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Challan No</span><strong className="font-mono">{viewGrn.challanNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Store</span><strong>{viewGrn.storeName}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Ordered / Accepted</span><strong className="tabular-nums">{viewGrn.orderedQty} / {viewGrn.acceptedQty}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Unit Cost</span><strong className="tabular-nums">৳{viewGrn.unitCostBdt.toLocaleString()}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Capitalization</span><strong>{viewGrn.autoCapitalized ? "Auto-Capitalized Asset" : "Consumable Stock"}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Received Date</span><strong className="tabular-nums">{viewGrn.receivedAt}</strong></div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View Stock Voucher Modal */}
+      <ViewModal open={Boolean(viewVoucher)} onOpenChange={(o) => !o && setViewVoucher(null)} title={viewVoucher ? `${viewVoucher.voucherNo} — Stock Voucher` : "Stock Voucher"} size="md">
+        {viewVoucher && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Voucher No</span><strong className="font-mono text-primary">{viewVoucher.voucherNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Type</span><strong>{viewVoucher.voucherType}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Item</span><strong>{viewVoucher.itemName}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Quantity</span><strong className="tabular-nums">{viewVoucher.qty}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Target Unit</span><strong>{viewVoucher.targetUnit}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Issued On</span><strong className="tabular-nums">{viewVoucher.issuedAt}</strong></div>
           </div>
         )}
       </ViewModal>
