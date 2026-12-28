@@ -3,6 +3,7 @@ import { Eye, Handshake, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
@@ -34,6 +35,7 @@ interface LandLeasePageProps {
 
 export function LandLeasePage({ mode, onNavigate }: LandLeasePageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -124,11 +126,13 @@ export function LandLeasePage({ mode, onNavigate }: LandLeasePageProps) {
     },
   ];
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!lesseeName.trim() || !lesseeNid.trim() || !lesseeMobile.trim()) {
       toast.error("Lessee name, NID/Reg, and mobile are required.");
       return;
     }
+    const ok = await confirm({ title: `Create lease/allotment for "${lesseeName.trim()}"?`, confirmLabel: "Yes, Save Lease" });
+    if (!ok) return;
     const res = createLeaseRecord(
       {
         landId,
