@@ -32,6 +32,7 @@ import { useEOfficeDb } from "@/modules/e-office/hooks/useEOfficeDb";
 import { useCspDb } from "@/modules/citizen-services/hooks/useCspDb";
 import { useLandDb } from "@/modules/land-property/hooks/useLandDb";
 import { LandDashboardPage } from "@/modules/land-property/pages/LandDashboardPage";
+import { MyDeskQueuePage, type LandDeskMode } from "@/modules/land-property/pages/MyDeskQueuePage";
 import { OfficerDashboardPage } from "@/modules/citizen-services/pages/officer/OfficerDashboardPage";
 import {
   ApplicationsListPage,
@@ -421,6 +422,14 @@ export function App() {
     "/citizen-services/settings/integrations": "INTEGRATIONS",
     "/citizen-services/settings/audit-log": "AUDIT_LOG",
   };
+  const landDeskMap: Record<string, LandDeskMode> = {
+    "/land-property/my-desk/inbox": "INBOX",
+    "/land-property/my-desk/awaiting-approval": "AWAITING_APPROVAL",
+    "/land-property/my-desk/returned": "RETURNED",
+    "/land-property/my-desk/field-tasks": "FIELD_TASKS",
+    "/land-property/my-desk/parked": "PARKED",
+  };
+  const activeLandDesk = landDeskMap[cleanPath];
   const activeCspSettings = cspSettingsMap[cleanPath];
   return (
     <AppShell
@@ -667,6 +676,8 @@ export function App() {
       ) : isLandModule ? (
         cleanPath === "/land-property/dashboard" ? (
           <LandDashboardPage onNavigate={handleNavigate} />
+        ) : activeLandDesk ? (
+          <MyDeskQueuePage mode={activeLandDesk} onNavigate={handleNavigate} />
         ) : (
         <div className="space-y-4">
           <div className="rounded-2xl bg-card border border-border/80 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
