@@ -342,44 +342,50 @@ export function MisExecutivePage({ currentPath, onNavigate }: MisExecutivePagePr
 
           {/* Top 6 Executive KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {topKpis.map(({ kpi, snap }) => (
-              <div
-                key={kpi.id}
-                onClick={() => setDrillKpi(kpi)}
-                className="rounded-2xl bg-card border border-border/80 hover:border-primary/40 p-4 shadow-xs space-y-2.5 cursor-pointer transition-colors"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="text-xs font-bold text-muted-foreground">
-                    {isBn ? kpi.nameBn : kpi.nameEn}
+            {topKpis.map(({ kpi, snap }) => {
+              const displayValue =
+                quarter === "Q1" && snap.priorPeriodValue !== undefined
+                  ? snap.priorPeriodValue
+                  : snap.value;
+              return (
+                <div
+                  key={kpi.id}
+                  onClick={() => setDrillKpi(kpi)}
+                  className="rounded-2xl bg-card border border-border/80 hover:border-primary/40 p-4 shadow-xs space-y-2.5 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs font-bold text-muted-foreground">
+                      {isBn ? kpi.nameBn : kpi.nameEn}
+                    </div>
+                    <TrafficLightBadge status={snap.status} language={language} compact />
                   </div>
-                  <TrafficLightBadge status={snap.status} language={language} compact />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="text-2xl font-extrabold text-foreground tabular-nums">
-                    {formatKpiValue(snap.value, kpi.unit, bdtMode)}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-2xl font-extrabold text-foreground tabular-nums">
+                      {formatKpiValue(displayValue, kpi.unit, bdtMode)}
+                    </div>
+                    <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                      {quarter} • Target: {formatKpiValue(kpi.targetValue, kpi.unit, bdtMode)}
+                    </span>
                   </div>
-                  <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                    Target: {formatKpiValue(kpi.targetValue, kpi.unit, bdtMode)}
-                  </span>
+                  <div className="flex items-center justify-between text-[10.5px] text-muted-foreground pt-1 border-t border-border/60">
+                    <span>
+                      n = {snap.denominator.toLocaleString("en-IN")}
+                      {snap.medianValue !== undefined ? ` • Median ${snap.medianValue}d` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspectKpi(kpi);
+                      }}
+                      className="text-primary font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <FileText className="size-3" /> Def
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] text-muted-foreground pt-1 border-t border-border/60">
-                  <span>
-                    n = {snap.denominator.toLocaleString("en-IN")}
-                    {snap.medianValue !== undefined ? ` • Median ${snap.medianValue}d` : ""}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setInspectKpi(kpi);
-                    }}
-                    className="text-primary font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                  >
-                    <FileText className="size-3" /> Def
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Division Comparison Chart */}
