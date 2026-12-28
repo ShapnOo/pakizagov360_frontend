@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, Plus, RotateCcw, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { Building2, Pencil, Plus, RotateCcw, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -54,15 +54,17 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
   const { db } = useLandDb();
   const meta = META[mode];
 
-  // Add Office Modal
+  // Add / Edit Office Modal
   const [officeModalOpen, setOfficeModalOpen] = useState(false);
+  const [editingOffice, setEditingOffice] = useState<OfficeUnit | null>(null);
   const [officeName, setOfficeName] = useState("");
   const [officeLevel, setOfficeLevel] = useState<OfficeUnit["level"]>("DISTRICT");
   const [officeAddress, setOfficeAddress] = useState("");
   const [officeOic, setOfficeOic] = useState("");
 
-  // Add Mouza Modal
+  // Add / Edit Mouza Modal
   const [mouzaModalOpen, setMouzaModalOpen] = useState(false);
+  const [editingMouza, setEditingMouza] = useState<MouzaEntry | null>(null);
   const [mouzaDiv, setMouzaDiv] = useState("Dhaka");
   const [mouzaDist, setMouzaDist] = useState("Dhaka");
   const [mouzaUpa, setMouzaUpa] = useState("");
@@ -93,29 +95,54 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
       toast.error("Office name and Officer-in-Charge are required.");
       return;
     }
-    const newOffice: OfficeUnit = {
-      id: `off-${Date.now()}`,
-      name: officeName.trim(),
-      level: officeLevel,
-      address: officeAddress.trim() || "Bangladesh",
-      officerInCharge: officeOic.trim(),
-      status: "ACTIVE",
-    };
-    updateLandDb((curr) =>
-      appendLandAuditLog(
-        { ...curr, offices: [...curr.offices, newOffice] },
-        {
-          actorName: profile.nameEn,
-          actorRole: activeRole,
-          action: "OFFICE_CREATED",
-          entityType: "SETTINGS",
-          entityRef: newOffice.id,
-          summary: `Added office ${newOffice.name} (${newOffice.level}).`,
-        },
-      ),
-    );
-    toast.success(`Office "${newOffice.name}" added.`);
+    if (editingOffice) {
+      updateLandDb((curr) =>
+        appendLandAuditLog(
+          {
+            ...curr,
+            offices: curr.offices.map((x) =>
+              x.id === editingOffice.id
+                ? { ...x, name: officeName.trim(), level: officeLevel, address: officeAddress.trim() || x.address, officerInCharge: officeOic.trim() }
+                : x,
+            ),
+          },
+          {
+            actorName: profile.nameEn,
+            actorRole: activeRole,
+            action: "OFFICE_UPDATED",
+            entityType: "SETTINGS",
+            entityRef: editingOffice.id,
+            summary: `Updated office ${officeName.trim()} (${officeLevel}).`,
+          },
+        ),
+      );
+      toast.success(`Office "${officeName.trim()}" updated.`);
+    } else {
+      const newOffice: OfficeUnit = {
+        id: `off-${Date.now()}`,
+        name: officeName.trim(),
+        level: officeLevel,
+        address: officeAddress.trim() || "Bangladesh",
+        officerInCharge: officeOic.trim(),
+        status: "ACTIVE",
+      };
+      updateLandDb((curr) =>
+        appendLandAuditLog(
+          { ...curr, offices: [...curr.offices, newOffice] },
+          {
+            actorName: profile.nameEn,
+            actorRole: activeRole,
+            action: "OFFICE_CREATED",
+            entityType: "SETTINGS",
+            entityRef: newOffice.id,
+            summary: `Added office ${newOffice.name} (${newOffice.level}).`,
+          },
+        ),
+      );
+      toast.success(`Office "${newOffice.name}" added.`);
+    }
     setOfficeModalOpen(false);
+    setEditingOffice(null);
     setOfficeName("");
     setOfficeAddress("");
     setOfficeOic("");
@@ -147,32 +174,66 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
       toast.error("Upazila, Mouza name, and JL No are required.");
       return;
     }
-    const entry: MouzaEntry = {
-      id: `mz-${Date.now()}`,
-      division: mouzaDiv.trim(),
-      district: mouzaDist.trim(),
-      upazila: mouzaUpa.trim(),
-      mouzaName: mouzaName.trim(),
-      jlNo: mouzaJl.trim(),
-      latestSurvey: mouzaSurvey,
-      mapSheetCount: Math.max(1, Number(mouzaSheets) || 1),
-      status: "ACTIVE",
-    };
-    updateLandDb((curr) =>
-      appendLandAuditLog(
-        { ...curr, mouzas: [...curr.mouzas, entry] },
-        {
-          actorName: profile.nameEn,
-          actorRole: activeRole,
-          action: "MOUZA_CREATED",
-          entityType: "SETTINGS",
-          entityRef: entry.jlNo,
-          summary: `Added mouza ${entry.mouzaName} (JL ${entry.jlNo}, ${entry.upazila}).`,
-        },
-      ),
-    );
-    toast.success(`Mouza "${entry.mouzaName}" added.`);
+    if (editingMouza) {
+      updateLandDb((curr) =>
+        appendLandAuditLog(
+          {
+            ...curr,
+            mouzas: curr.mouzas.map((x) =>
+              x.id === editingMouza.id
+                ? {
+                    ...x,
+                    division: mouzaDiv.trim(),
+                    district: mouzaDist.trim(),
+                    upazila: mouzaUpa.trim(),
+                    mouzaName: mouzaName.trim(),
+                    jlNo: mouzaJl.trim(),
+                    latestSurvey: mouzaSurvey,
+                    mapSheetCount: Math.max(1, Number(mouzaSheets) || 1),
+                  }
+                : x,
+            ),
+          },
+          {
+            actorName: profile.nameEn,
+            actorRole: activeRole,
+            action: "MOUZA_UPDATED",
+            entityType: "SETTINGS",
+            entityRef: mouzaJl.trim(),
+            summary: `Updated mouza ${mouzaName.trim()} (JL ${mouzaJl.trim()}).`,
+          },
+        ),
+      );
+      toast.success(`Mouza "${mouzaName.trim()}" updated.`);
+    } else {
+      const entry: MouzaEntry = {
+        id: `mz-${Date.now()}`,
+        division: mouzaDiv.trim(),
+        district: mouzaDist.trim(),
+        upazila: mouzaUpa.trim(),
+        mouzaName: mouzaName.trim(),
+        jlNo: mouzaJl.trim(),
+        latestSurvey: mouzaSurvey,
+        mapSheetCount: Math.max(1, Number(mouzaSheets) || 1),
+        status: "ACTIVE",
+      };
+      updateLandDb((curr) =>
+        appendLandAuditLog(
+          { ...curr, mouzas: [...curr.mouzas, entry] },
+          {
+            actorName: profile.nameEn,
+            actorRole: activeRole,
+            action: "MOUZA_CREATED",
+            entityType: "SETTINGS",
+            entityRef: entry.jlNo,
+            summary: `Added mouza ${entry.mouzaName} (JL ${entry.jlNo}, ${entry.upazila}).`,
+          },
+        ),
+      );
+      toast.success(`Mouza "${entry.mouzaName}" added.`);
+    }
     setMouzaModalOpen(false);
+    setEditingMouza(null);
     setMouzaName("");
     setMouzaJl("");
     setMouzaUpa("");
@@ -347,16 +408,33 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
       label: isBn ? "পদক্ষেপ" : "Action",
       render: (o) =>
         canAdmin ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleToggleOfficeStatus(o);
-            }}
-            className="h-7 px-2.5 rounded-lg border border-border hover:bg-muted text-[10.5px] font-bold cursor-pointer"
-          >
-            {o.status === "ACTIVE" ? (isBn ? "নিষ্ক্রিয়" : "Deactivate") : (isBn ? "সক্রিয়" : "Activate")}
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditingOffice(o);
+                setOfficeName(o.name);
+                setOfficeLevel(o.level);
+                setOfficeAddress(o.address);
+                setOfficeOic(o.officerInCharge);
+                setOfficeModalOpen(true);
+              }}
+              className="h-7 px-2 rounded-lg border border-border hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleOfficeStatus(o);
+              }}
+              className="h-7 px-2.5 rounded-lg border border-border hover:bg-muted text-[10.5px] font-bold cursor-pointer"
+            >
+              {o.status === "ACTIVE" ? (isBn ? "নিষ্ক্রিয়" : "Deactivate") : (isBn ? "সক্রিয়" : "Activate")}
+            </button>
+          </div>
         ) : (
           <span className="text-[10px] text-muted-foreground">Read-only</span>
         ),
@@ -407,6 +485,34 @@ export function LandSettingsPage({ mode, onNavigate }: LandSettingsPageProps) {
         </span>
       ),
     },
+    ...(canAdmin
+      ? [
+          {
+            key: "action",
+            label: isBn ? "পদক্ষেপ" : "Action",
+            render: (m: MouzaEntry) => (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingMouza(m);
+                  setMouzaDiv(m.division);
+                  setMouzaDist(m.district);
+                  setMouzaUpa(m.upazila);
+                  setMouzaName(m.mouzaName);
+                  setMouzaJl(m.jlNo);
+                  setMouzaSurvey(m.latestSurvey);
+                  setMouzaSheets(String(m.mapSheetCount));
+                  setMouzaModalOpen(true);
+                }}
+                className="h-7 px-2 rounded-lg border border-border hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Pencil className="size-3" /> Edit
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const auditCols: DataTableColumn<LandAuditLog>[] = [
