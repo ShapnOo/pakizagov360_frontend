@@ -10,7 +10,7 @@ import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
 import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { createGrn, issueStockVoucher } from "../services/procService";
-import type { GrnRecord, StockItem, StockVoucher } from "../types/store.types";
+import type { GrnRecord, PhysicalStockCount, StockItem, StockVoucher } from "../types/store.types";
 
 interface ProcStorePageProps {
   currentPath: string;
@@ -48,6 +48,12 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
   const [editItem, setEditItem] = useState<StockItem | null>(null);
   const [editReorder, setEditReorder] = useState("20");
   const [editCost, setEditCost] = useState("0");
+
+  // Form #16: Physical Stock Count modal
+  const [cntOpen, setCntOpen] = useState(false);
+  const [cntItemId, setCntItemId] = useState(db.stockItems[0]?.id || "");
+  const [cntPhysical, setCntPhysical] = useState("0");
+  const [cntRemarks, setCntRemarks] = useState("");
 
   const stockRows = useMemo(() => {
     if (sub === "alerts") {
@@ -114,10 +120,16 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
         ]}
         primaryAction={
           canWrite && sub === "grn"
-            ? { label: "+ Record GRN (Form #14)", icon: PackageCheck, onClick: () => setGrnOpen(true) }
+            ? { label: "Record GRN (Form #14)", icon: PackageCheck, onClick: () => setGrnOpen(true) }
             : canWrite && sub === "movements"
-              ? { label: "+ Issue / Return Voucher", icon: ArrowRightLeft, onClick: () => setVchOpen(true) }
-              : undefined
+              ? { label: "Issue / Return Voucher", icon: ArrowRightLeft, onClick: () => setVchOpen(true) }
+              : canWrite && sub === "physical-count"
+                ? { label: "Log Stock Count (Form #16)", icon: PackageCheck, onClick: () => {
+                    const found = db.stockItems.find((s) => s.id === cntItemId) || db.stockItems[0];
+                    if (found) setCntPhysical(String(found.qtyOnHand));
+                    setCntOpen(true);
+                  } }
+                : undefined
         }
       />
 
@@ -278,6 +290,70 @@ export function ProcStorePage({ currentPath, onNavigate }: ProcStorePageProps) {
               className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
             >
               Save GRN
+            </button>
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Form #16: Physical Stock Count Modal */}
+      <ViewModal open={cntOpen} onOpenChange={(o) => !o && setCntOpen(false)} title="Physical Stock Count (Form #16)" subtitle="Auto-calculates variance vs book ledger and flags discrepancies">
+        <div className="space-y-3 text-xs">
+          <FormSelect
+            label="Stock Item *"
+            value={cntItemId}
+            onChange={(e) => {
+              setCntItemId(e.target.value);
+              const found = db.stockItems.find((s) => s.id === e.target.value);
+              if (found) setCntPhysical(String(found.qtyOnHand));
+            }}
+            options={db.stockItems.map((s) => ({ value: s.id, label: `${s.sku} — ${s.name} (Book: ${s.qtyOnHand})` }))}
+          />
+          <FormInput label="Physical Counted Qty *" type="number" min="0" value={cntPhysical} onChange={(e) => setCntPhysical(e.target.value)} />
+          <FormInput label="Remarks / Variance Note" value={cntRemarks} onChange={(e) => setCntRemarks(e.target.value)} placeholder="Describe shelf condition or discrepancy reason..." />
+          {(() => {
+            const book = db.stockItems.find((s) => s.id === cntItemId)?.qtyOnHand ?? 0;
+            const variance = (Number(cntPhysical) || 0) - book;
+            return (
+              <div className="rounded-lg bg-muted/40 border border-border px-3 py-2 flex justify-between">
+                <span>Book Qty: <strong>{book}</strong></span>
+                <span className={variance !== 0 ? "text-destructive font-bold" : "text-success font-bold"}>
+                  Variance: {variance > 0 ? `+${variance}` : variance} {variance !== 0 ? "(Investigation Required)" : "(Matched)"}
+                </span>
+              </div>
+            );
+          })()}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCntOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                const item = db.stockItems.find((s) => s.id === cntItemId);
+                if (!item) return;
+                const phys = Math.max(0, Number(cntPhysical) || 0);
+                const rec: PhysicalStockCount = {
+                  id: `psc-${Date.now()}`,
+                  countNo: `CNT-${new Date().getFullYear()}-${String(db.stockCounts.length + 1).padStart(3, "0")}`,
+                  storeName: item.storeName,
+                  countDate: new Date().toISOString().slice(0, 10),
+                  itemName: item.name,
+                  bookQty: item.qtyOnHand,
+                  physicalQty: phys,
+                  variance: phys - item.qtyOnHand,
+                  remarks: cntRemarks.trim() || undefined,
+                };
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    { ...curr, stockCounts: [rec, ...curr.stockCounts] },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "PHYSICAL_COUNT_LOGGED", category: "GENERAL", entityRef: rec.countNo, summary: `${item.sku}: book ${rec.bookQty} vs physical ${rec.physicalQty} (var ${rec.variance}).` },
+                  ),
+                );
+                toast.success(`Logged stock count ${rec.countNo}.`);
+                setCntOpen(false);
+                setCntRemarks("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Count
             </button>
           </div>
         </div>
