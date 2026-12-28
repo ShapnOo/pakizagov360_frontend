@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -33,6 +34,7 @@ interface ProcPlanningPageProps {
 
 export function ProcPlanningPage({ currentPath, onNavigate }: ProcPlanningPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const canWrite = activeRole !== "AUD";
@@ -112,7 +114,9 @@ export function ProcPlanningPage({ currentPath, onNavigate }: ProcPlanningPagePr
     [db.packages, db.requisitions],
   );
 
-  const handleConfirmBudget = (p: AppPackage) => {
+  const handleConfirmBudget = async (p: AppPackage) => {
+    const ok = await confirm({ title: `Confirm budget for ${p.packageCode}?`, description: "Unlocks the Advance NOA gate for this procurement package.", confirmLabel: "Yes, Confirm Budget" });
+    if (!ok) return;
     updateProcDb((curr) =>
       appendProcAuditLog(
         {
