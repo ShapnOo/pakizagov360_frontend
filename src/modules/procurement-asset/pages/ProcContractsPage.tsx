@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Plus, Printer, ReceiptText } from "lucide-react";
+import { CheckCircle2, Eye, Pencil, Plus, Printer, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { NBR_VDS_SCHEDULE, type VdsCategoryCode } from "../constants/procConstants";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { approveVendorBill, createContract, submitVendorBill } from "../services/procService";
 import { calculateVendorBillBreakdown } from "../utils/vdsAitCalc";
 import type { Contract, VendorBill } from "../types/contract.types";
@@ -49,6 +50,24 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
 
   // Mushak-6.6 printable certificate modal
   const [mushakBill, setMushakBill] = useState<VendorBill | null>(null);
+
+  // View & Edit Contract modals
+  const [viewingCnt, setViewingCnt] = useState<Contract | null>(null);
+  const [editingCnt, setEditingCnt] = useState<Contract | null>(null);
+  const [eTitle, setETitle] = useState("");
+  const [eEnd, setEEnd] = useState("");
+  const [eSecExp, setESecExp] = useState("");
+  const [eRetPct, setERetPct] = useState("5");
+  const [eStatus, setEStatus] = useState<Contract["status"]>("ACTIVE");
+
+  const openEditCnt = (c: Contract) => {
+    setEditingCnt(c);
+    setETitle(c.title);
+    setEEnd(c.completionDate);
+    setESecExp(c.perfSecurityExpiry);
+    setERetPct(String(c.retentionPct));
+    setEStatus(c.status);
+  };
 
   const selCnt = db.contracts.find((c) => c.id === billCntId);
   const selVendor = selCnt ? db.vendors.find((v) => v.id === selCnt.vendorId) : null;
@@ -103,6 +122,30 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${c.status === "DELAYED" ? "bg-destructive/15 text-destructive" : c.status === "COMPLETED" ? "bg-success/15 text-success" : "bg-primary/10 text-primary"}`}>
           {c.status}
         </span>
+      ),
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (c) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setViewingCnt(c); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
+          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); openEditCnt(c); }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
+        </div>
       ),
     },
   ];
@@ -293,6 +336,120 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
             <div className="flex justify-end pt-2 print:hidden">
               <button type="button" onClick={() => window.print()} className="h-8 px-3 rounded-lg bg-slate-900 text-white font-bold inline-flex items-center gap-1 cursor-pointer">
                 <Printer className="size-3.5" /> Print Mushak-6.6
+              </button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View Contract Detail Modal */}
+      <ViewModal open={Boolean(viewingCnt)} onOpenChange={(o) => !o && setViewingCnt(null)} title={viewingCnt ? `${viewingCnt.contractNo} — Contract Profile` : "Contract Profile"} size="lg">
+        {viewingCnt && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Contract No</span><strong className="font-mono text-primary">{viewingCnt.contractNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Status</span><span className="font-bold">{viewingCnt.status}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Contract Value</span><strong className="tabular-nums">৳{viewingCnt.contractValueBdt.toLocaleString()}</strong></div>
+              <div className="col-span-2 sm:col-span-3"><span className="text-[10px] text-muted-foreground block">Title</span><strong>{viewingCnt.title}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Vendor</span><strong>{db.vendors.find((v) => v.id === viewingCnt.vendorId)?.vendorName || viewingCnt.vendorId}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Package</span><strong className="font-mono">{db.packages.find((p) => p.id === viewingCnt.packageId)?.packageCode || viewingCnt.packageId}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Accepted Progress</span><strong className="tabular-nums">{Math.round(viewingCnt.acceptedQtyRatio * 100)}%</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Signing Date</span><span className="tabular-nums font-semibold">{viewingCnt.signingDate}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Completion Date</span><span className="tabular-nums font-semibold">{viewingCnt.completionDate}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Defect Liability</span><span className="font-semibold">{viewingCnt.defectLiabilityMonths} months</span></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-border p-3 space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Performance Security</div>
+                <div>Type: <strong>{viewingCnt.perfSecurityType.replace(/_/g, " ")}</strong></div>
+                <div>Amount: <strong className="tabular-nums">৳{viewingCnt.perfSecurityAmountBdt.toLocaleString()}</strong></div>
+                <div>Expiry: <strong className="tabular-nums">{viewingCnt.perfSecurityExpiry}</strong></div>
+              </div>
+              <div className="rounded-xl border border-border p-3 space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">LD &amp; Retention Terms</div>
+                <div>Retention Deduction: <strong className="tabular-nums">{viewingCnt.retentionPct}%</strong></div>
+                <div>LD Daily Rate: <strong className="tabular-nums">{viewingCnt.ldDailyRatePct}% / day</strong></div>
+                <div>LD Maximum Cap: <strong className="tabular-nums">{viewingCnt.ldMaxPct}%</strong></div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingCnt;
+                    setViewingCnt(null);
+                    openEditCnt(target);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Pencil className="size-3" /> Edit Contract
+                </button>
+              )}
+              <button type="button" onClick={() => setViewingCnt(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit Contract Modal */}
+      <ViewModal open={Boolean(editingCnt)} onOpenChange={(o) => !o && setEditingCnt(null)} title={editingCnt ? `Edit Contract — ${editingCnt.contractNo}` : "Edit Contract"}>
+        {editingCnt && (
+          <div className="space-y-3">
+            <FormInput label="Contract Title *" value={eTitle} onChange={(e) => setETitle(e.target.value)} />
+            <div className="grid grid-cols-2 gap-3">
+              <FormInput label="Completion Date" type="date" value={eEnd} onChange={(e) => setEEnd(e.target.value)} />
+              <FormInput label="Perf. Security Expiry" type="date" value={eSecExp} onChange={(e) => setESecExp(e.target.value)} />
+              <FormInput label="Retention (%)" type="number" step="0.5" value={eRetPct} onChange={(e) => setERetPct(e.target.value)} />
+              <FormSelect
+                label="Status"
+                value={eStatus}
+                onChange={(e) => setEStatus(e.target.value as Contract["status"])}
+                options={[
+                  { value: "ACTIVE", label: "ACTIVE" },
+                  { value: "DELAYED", label: "DELAYED" },
+                  { value: "COMPLETED", label: "COMPLETED" },
+                  { value: "CLOSED", label: "CLOSED" },
+                  { value: "TERMINATED", label: "TERMINATED" },
+                ]}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingCnt(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateProcDb((d) => {
+                    const next = {
+                      ...d,
+                      contracts: d.contracts.map((c) =>
+                        c.id === editingCnt.id
+                          ? {
+                              ...c,
+                              title: eTitle.trim() || c.title,
+                              completionDate: eEnd,
+                              perfSecurityExpiry: eSecExp,
+                              retentionPct: Math.max(0, Number(eRetPct) || 0),
+                              status: eStatus,
+                            }
+                          : c,
+                      ),
+                    };
+                    return appendProcAuditLog(next, {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "CONTRACT_UPDATED",
+                      category: "GENERAL",
+                      entityRef: editingCnt.contractNo,
+                      summary: `Updated contract ${editingCnt.contractNo} (${eStatus})`,
+                    });
+                  });
+                  toast.success(`Updated contract ${editingCnt.contractNo}.`);
+                  setEditingCnt(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
               </button>
             </div>
           </div>
