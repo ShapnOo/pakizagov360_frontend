@@ -240,7 +240,7 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
 
       {/* Floating Glass Header */}
       <header className="sticky top-0 z-20 border-b border-border/60 bg-card/75 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
+        <div className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="size-9 rounded-xl bg-gradient-to-br from-[#006A4E] to-[#1D4ED8] text-white flex items-center justify-center shadow-sm font-black text-sm tracking-tight">
               PG
@@ -303,7 +303,7 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 max-w-6xl mx-auto px-5 pt-10 pb-16 space-y-10">
+      <main className="relative z-10 w-full px-5 sm:px-8 lg:px-10 pt-8 pb-14 space-y-9">
         {/* Executive Hero Card */}
         <section className="rounded-3xl bg-card/85 backdrop-blur-md border border-border/70 p-6 sm:p-8 shadow-[0_8px_40px_rgba(15,23,42,0.05)] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
@@ -371,7 +371,7 @@ export function ModuleSelectionPage({ onSelectModule, onLogout }: ModuleSelectio
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {activeModules.map((mod) => {
               const Icon = mod.icon;
               return (
