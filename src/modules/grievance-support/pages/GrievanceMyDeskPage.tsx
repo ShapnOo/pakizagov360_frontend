@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { SensitivityBadge } from "@/components/shared/feedback/SensitivityBadge";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { useAppStore } from "@/stores/useAppStore";
@@ -45,6 +46,7 @@ const SECTION_TITLES: Record<MyDeskSection, { en: string; bn: string; sub: strin
 export function GrievanceMyDeskPage({ section }: { section: MyDeskSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const meta = SECTION_TITLES[section];
 
@@ -71,7 +73,13 @@ export function GrievanceMyDeskPage({ section }: { section: MyDeskSection }) {
     [db.resolutions],
   );
 
-  const handleInterimReply = (c: ComplaintRecord) => {
+  const handleInterimReply = async (c: ComplaintRecord) => {
+    const ok = await confirm({
+      title: `Send Interim Reply for ${c.trackingNo}?`,
+      description: "This logs an official SLA delay notice to the citizen and records an audit entry.",
+      confirmLabel: "Yes, Send Interim Reply",
+    });
+    if (!ok) return;
     addCorrespondence({
       complaintId: c.id,
       trackingNo: c.trackingNo,
@@ -86,7 +94,17 @@ export function GrievanceMyDeskPage({ section }: { section: MyDeskSection }) {
     toast.success(`Interim Reply logged for ${c.trackingNo}`);
   };
 
-  const handleApproval = (r: ResolutionDraft, action: "APPROVE" | "RETURN") => {
+  const handleApproval = async (r: ResolutionDraft, action: "APPROVE" | "RETURN") => {
+    const ok = await confirm({
+      title: action === "APPROVE" ? `Approve resolution for ${r.trackingNo}?` : `Return resolution for ${r.trackingNo}?`,
+      description:
+        action === "APPROVE"
+          ? "This advances the approval chain toward final disposal."
+          : "This returns the draft resolution for revision.",
+      confirmLabel: action === "APPROVE" ? "Yes, Approve" : "Yes, Return",
+      variant: action === "RETURN" ? "destructive" : "default",
+    });
+    if (!ok) return;
     const res = actOnResolutionApproval(
       r.id,
       action,
