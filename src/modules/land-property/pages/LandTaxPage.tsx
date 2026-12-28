@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Receipt } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -9,8 +9,9 @@ import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useLandDb } from "../hooks/useLandDb";
 import { payTaxRecord, recordLdTaxAssessment } from "../services/landService";
+import { appendLandAuditLog, updateLandDb } from "../services/mockLandDb";
 import { calculateLdTax, getCurrentBdFiscalYear } from "../utils/ldTaxCalc";
-import type { TaxRecord } from "../types/landTypes";
+import type { MaintenanceRecord, TaxRecord, ValuationRecord } from "../types/landTypes";
 
 export type LandTaxMode =
   | "LD_TAX"
@@ -52,6 +53,26 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
   // Record Payment modal
   const [payTarget, setPayTarget] = useState<TaxRecord | null>(null);
   const [dakhilaNo, setDakhilaNo] = useState("");
+
+  // Form #15: Valuation modal
+  const [valOpen, setValOpen] = useState(false);
+  const [valLandId, setValLandId] = useState(db.lands[0]?.id || "");
+  const [valPurpose, setValPurpose] = useState<ValuationRecord["purpose"]>("ACCOUNTING");
+  const [valOrg, setValOrg] = useState("PWD Valuation Circle, Dhaka");
+  const [valLandAmt, setValLandAmt] = useState("15000000");
+  const [valBldAmt, setValBldAmt] = useState("0");
+  const [valDate, setValDate] = useState(new Date().toISOString().slice(0, 10));
+  const [valUntil, setValUntil] = useState(new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10));
+
+  // Form #21: Maintenance & Inspection modal
+  const [mntOpen, setMntOpen] = useState(false);
+  const [mntAssetId, setMntAssetId] = useState(db.buildings[0]?.id || db.lands[0]?.id || "");
+  const [mntDate, setMntDate] = useState(new Date().toISOString().slice(0, 10));
+  const [mntInspector, setMntInspector] = useState(profile.nameEn);
+  const [mntCond, setMntCond] = useState<MaintenanceRecord["condition"]>("NEEDS_REPAIR");
+  const [mntDesc, setMntDesc] = useState("");
+  const [mntCost, setMntCost] = useState("50000");
+  const [mntNextDate, setMntNextDate] = useState(new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10));
 
   const selectedLand = db.lands.find((l) => l.id === landId);
   const liveCalc = useMemo(
@@ -143,7 +164,11 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
         primaryAction={
           canWrite && (mode === "LD_TAX" || mode === "DUES_NOTICES")
             ? { label: "+ Assess LD Tax", icon: Receipt, onClick: () => setAssessOpen(true) }
-            : undefined
+            : canWrite && mode === "VALUATION"
+              ? { label: "+ Add Valuation (Form #15)", icon: Plus, onClick: () => setValOpen(true) }
+              : canWrite && mode === "MAINTENANCE"
+                ? { label: "+ Log Inspection (Form #21)", icon: Plus, onClick: () => setMntOpen(true) }
+                : undefined
         }
       />
 
@@ -275,6 +300,172 @@ export function LandTaxPage({ mode, onNavigate }: LandTaxPageProps) {
         }
       >
         <FormInput label="e-Dakhila Receipt No" required value={dakhilaNo} onChange={(e) => setDakhilaNo(e.target.value)} placeholder="e.g. DKL-2026-2044" />
+      </ViewModal>
+
+      {/* Form #15: Valuation Modal */}
+      <ViewModal
+        open={valOpen}
+        onOpenChange={(o) => !o && setValOpen(false)}
+        title="Add Asset Valuation (Form #15)"
+        subtitle="Used by Accounting, Lease, Acquisition, and Disposal (Form #16) guards"
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setValOpen(false)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!valOrg.trim()) {
+                  toast.error("Valuer organization is required.");
+                  return;
+                }
+                const landV = Math.max(0, Number(valLandAmt) || 0);
+                const bldV = Math.max(0, Number(valBldAmt) || 0);
+                const rec: ValuationRecord = {
+                  id: `val-${Date.now()}`,
+                  landId: valLandId,
+                  purpose: valPurpose,
+                  valuerOrg: valOrg.trim(),
+                  landValueBdt: landV,
+                  buildingValueBdt: bldV,
+                  totalValueBdt: landV + bldV,
+                  valuationDate: valDate,
+                  validUntil: valUntil,
+                };
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    { ...curr, valuations: [rec, ...curr.valuations] },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "VALUATION_ADDED",
+                      entityType: "VALUATION",
+                      entityRef: valLandId,
+                      summary: `Valued at ৳${rec.totalValueBdt.toLocaleString()} (${rec.purpose}, valid until ${rec.validUntil}).`,
+                    },
+                  ),
+                );
+                toast.success(`Valuation saved (৳${rec.totalValueBdt.toLocaleString()}).`);
+                setValOpen(false);
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Valuation
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormSelect
+              label="Land Plot"
+              value={valLandId}
+              onChange={(e) => setValLandId(e.target.value)}
+              options={db.lands.map((l) => ({ value: l.id, label: `${l.propertyNo} — ${l.name}` }))}
+            />
+            <FormSelect
+              label="Purpose"
+              value={valPurpose}
+              onChange={(e) => setValPurpose(e.target.value as ValuationRecord["purpose"])}
+              options={[
+                { value: "ACCOUNTING", label: "Accounting / Asset Register" },
+                { value: "LEASE", label: "Lease Rent Basis" },
+                { value: "DISPOSAL", label: "Disposal / Transfer" },
+                { value: "ACQUISITION", label: "Acquisition Assessment" },
+              ]}
+            />
+            <FormInput label="Valuer Organization" required value={valOrg} onChange={(e) => setValOrg(e.target.value)} />
+            <FormInput label="Valuation Date" type="date" value={valDate} onChange={(e) => setValDate(e.target.value)} />
+            <FormInput label="Land Value (BDT)" type="number" value={valLandAmt} onChange={(e) => setValLandAmt(e.target.value)} />
+            <FormInput label="Building Value (BDT)" type="number" value={valBldAmt} onChange={(e) => setValBldAmt(e.target.value)} />
+            <FormInput label="Valid Until" type="date" value={valUntil} onChange={(e) => setValUntil(e.target.value)} />
+          </div>
+          <div className="rounded-xl bg-primary/5 border border-primary/25 px-3 py-2 text-xs font-bold text-primary">
+            Total Assessed Value: ৳{((Number(valLandAmt) || 0) + (Number(valBldAmt) || 0)).toLocaleString()}
+          </div>
+        </div>
+      </ViewModal>
+
+      {/* Form #21: Maintenance & Inspection Modal */}
+      <ViewModal
+        open={mntOpen}
+        onOpenChange={(o) => !o && setMntOpen(false)}
+        title="Log Maintenance & Inspection (Form #21)"
+        subtitle="Track structural condition, repair estimates, and next inspection date"
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setMntOpen(false)} className="h-9 px-4 rounded-lg border border-border bg-card text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!mntDesc.trim()) {
+                  toast.error("Work description is required.");
+                  return;
+                }
+                const rec: MaintenanceRecord = {
+                  id: `mnt-${Date.now()}`,
+                  landOrBuildingId: mntAssetId,
+                  inspectionDate: mntDate,
+                  inspectorName: mntInspector.trim() || profile.nameEn,
+                  condition: mntCond,
+                  workDescription: mntDesc.trim(),
+                  estimatedCostBdt: Math.max(0, Number(mntCost) || 0),
+                  nextInspectionDate: mntNextDate,
+                  status: "OPEN",
+                };
+                updateLandDb((curr) =>
+                  appendLandAuditLog(
+                    { ...curr, maintenance: [rec, ...curr.maintenance] },
+                    {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "MAINTENANCE_LOGGED",
+                      entityType: "MAINTENANCE",
+                      entityRef: rec.landOrBuildingId,
+                      summary: `${rec.condition}: ${rec.workDescription} (est. ৳${rec.estimatedCostBdt.toLocaleString()}).`,
+                    },
+                  ),
+                );
+                toast.success("Maintenance inspection logged.");
+                setMntOpen(false);
+                setMntDesc("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Save Inspection
+            </button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <FormSelect
+            label="Asset (Building or Land)"
+            value={mntAssetId}
+            onChange={(e) => setMntAssetId(e.target.value)}
+            options={[
+              ...db.buildings.map((b) => ({ value: b.id, label: `${b.buildingNo} — ${b.buildingName}` })),
+              ...db.lands.map((l) => ({ value: l.id, label: `${l.propertyNo} — ${l.name}` })),
+            ]}
+          />
+          <FormSelect
+            label="Condition"
+            value={mntCond}
+            onChange={(e) => setMntCond(e.target.value as MaintenanceRecord["condition"])}
+            options={[
+              { value: "GOOD", label: "Good" },
+              { value: "NEEDS_REPAIR", label: "Needs Repair" },
+              { value: "RISKY", label: "Risky / Urgent" },
+            ]}
+          />
+          <FormInput label="Inspection Date" type="date" value={mntDate} onChange={(e) => setMntDate(e.target.value)} />
+          <FormInput label="Inspector Name" value={mntInspector} onChange={(e) => setMntInspector(e.target.value)} />
+          <FormInput label="Estimated Cost (BDT)" type="number" value={mntCost} onChange={(e) => setMntCost(e.target.value)} />
+          <FormInput label="Next Inspection Date" type="date" value={mntNextDate} onChange={(e) => setMntNextDate(e.target.value)} />
+          <div className="sm:col-span-2">
+            <FormInput label="Work Description" required value={mntDesc} onChange={(e) => setMntDesc(e.target.value)} placeholder="Describe boundary wall, roof, drainage, or structural work..." />
+          </div>
+        </div>
       </ViewModal>
     </div>
   );
