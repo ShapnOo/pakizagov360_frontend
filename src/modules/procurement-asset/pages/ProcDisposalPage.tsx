@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Eye, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -7,6 +7,7 @@ import { FormInput } from "@/components/shared/form/FormInput";
 import { PageHeader } from "@/components/shared/page-header/PageHeader";
 import { DEMO_ROLE_PROFILES, useAppStore } from "@/stores/useAppStore";
 import { useProcDb } from "../hooks/useProcDb";
+import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { closeDisposalWithTreasury } from "../services/procService";
 import type { DisposalAuction } from "../types/asset.types";
 
@@ -28,6 +29,18 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
   const [bidAmt, setBidAmt] = useState("130000");
   const [challan, setChallan] = useState("");
 
+  // View & Edit Disposal modals
+  const [viewing, setViewing] = useState<DisposalAuction | null>(null);
+  const [editing, setEditing] = useState<DisposalAuction | null>(null);
+  const [eReserve, setEReserve] = useState("");
+  const [eAuctionDate, setEAuctionDate] = useState("");
+
+  const openEdit = (d: DisposalAuction) => {
+    setEditing(d);
+    setEReserve(String(d.reservePriceBdt));
+    setEAuctionDate(d.auctionDate || "");
+  };
+
   const cols: DataTableColumn<DisposalAuction>[] = [
     { key: "no", label: "Case No", accessor: (d) => d.caseNo, render: (d) => <span className="font-mono font-bold text-primary text-xs">{d.caseNo}</span> },
     { key: "summary", label: "Condemned Lot", accessor: (d) => d.assetSummary, render: (d) => <span className="font-bold text-xs">{d.assetSummary}</span> },
@@ -37,16 +50,35 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
       key: "status",
       label: "Status / Gate",
       accessor: (d) => d.status,
-      render: (d) =>
-        d.status === "CLOSED" ? (
-          <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Closed (Deposited)</span>
-        ) : canWrite ? (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setCloseTarget(d); setBidAmt(String(d.reservePriceBdt)); }} className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-            <CheckCircle2 className="size-3" /> Record Treasury Deposit
+      render: (d) => (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setViewing(d); }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Eye className="size-3" /> View
           </button>
-        ) : (
-          <span className="text-xs font-bold">{d.status}</span>
-        ),
+          {canWrite && d.status !== "CLOSED" && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); openEdit(d); }}
+              className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Pencil className="size-3" /> Edit
+            </button>
+          )}
+          {d.status === "CLOSED" ? (
+            <span className="px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold">Closed (Deposited)</span>
+          ) : canWrite ? (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setCloseTarget(d); setBidAmt(String(d.reservePriceBdt)); }} className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <CheckCircle2 className="size-3" /> Record Deposit
+            </button>
+          ) : (
+            <span className="text-xs font-bold">{d.status}</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -92,6 +124,78 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
             </button>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Disposal Detail Modal */}
+      <ViewModal open={Boolean(viewing)} onOpenChange={(o) => !o && setViewing(null)} title={viewing ? `${viewing.caseNo} — Disposal Case Details` : "Disposal Case Details"}>
+        {viewing && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Case No</span><strong className="font-mono text-primary">{viewing.caseNo}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Status</span><span className="font-bold">{viewing.status}</span></div>
+              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Condemned Lot Summary</span><strong>{viewing.assetSummary}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Total Book Value</span><strong className="tabular-nums">৳{viewing.bookValueTotalBdt.toLocaleString()}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Reserve Price</span><strong className="tabular-nums">৳{viewing.reservePriceBdt.toLocaleString()}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Auction Date</span><span className="tabular-nums font-semibold">{viewing.auctionDate || "Not scheduled"}</span></div>
+              <div><span className="text-[10px] text-muted-foreground block">Treasury Challan</span><span className="font-mono font-semibold">{viewing.treasuryChallanNo || "Pending"}</span></div>
+              {viewing.winningBidder && (
+                <>
+                  <div><span className="text-[10px] text-muted-foreground block">Winning Bidder</span><strong>{viewing.winningBidder}</strong></div>
+                  <div><span className="text-[10px] text-muted-foreground block">Winning Bid</span><strong className="tabular-nums text-emerald-700">৳{(viewing.winningBidBdt || 0).toLocaleString()}</strong></div>
+                </>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              {canWrite && viewing.status !== "CLOSED" && (
+                <button type="button" onClick={() => { const t = viewing; setViewing(null); openEdit(t); }} className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Pencil className="size-3" /> Edit Lot
+                </button>
+              )}
+              <button type="button" onClick={() => setViewing(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* Edit Disposal Reserve / Auction Date Modal */}
+      <ViewModal open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={editing ? `Edit Disposal — ${editing.caseNo}` : "Edit Disposal"}>
+        {editing && (
+          <div className="space-y-3">
+            <FormInput label="Reserve Price (BDT)" type="number" value={eReserve} onChange={(e) => setEReserve(e.target.value)} />
+            <FormInput label="Auction Date" type="date" value={eAuctionDate} onChange={(e) => setEAuctionDate(e.target.value)} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateProcDb((d) => {
+                    const next = {
+                      ...d,
+                      disposals: d.disposals.map((x) =>
+                        x.id === editing.id
+                          ? { ...x, reservePriceBdt: Math.max(0, Number(eReserve) || 0), auctionDate: eAuctionDate || undefined }
+                          : x,
+                      ),
+                    };
+                    return appendProcAuditLog(next, {
+                      actorName: profile.nameEn,
+                      actorRole: activeRole,
+                      action: "DISPOSAL_UPDATED",
+                      category: "GENERAL",
+                      entityRef: editing.caseNo,
+                      summary: `Updated reserve/auction date for ${editing.caseNo}`,
+                    });
+                  });
+                  toast.success(`Updated disposal case ${editing.caseNo}.`);
+                  setEditing(null);
+                }}
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        )}
       </ViewModal>
     </div>
   );
