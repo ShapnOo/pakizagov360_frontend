@@ -16,8 +16,8 @@ export const MOCK_POST_HOLDERS: PostHolder[] = [
   {
     userId: "u-super",
     postId: "post-super",
-    nameBn: "মোঃ তারিকুল ইসলাম",
-    nameEn: "Md. Tariqul Islam",
+    nameBn: "তাহমিদ আফসার স্বপ্ন",
+    nameEn: "Tahmid Afsar Shapno",
     designationBn: "সুপার অ্যাডমিনিস্ট্রেটর (সর্বোচ্চ ক্ষমতা)",
     designationEn: "Cabinet Super Administrator",
     sectionId: "sec-ict",
