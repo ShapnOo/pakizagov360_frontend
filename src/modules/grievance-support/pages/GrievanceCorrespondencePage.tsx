@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -26,6 +27,7 @@ const META: Record<CorrespondenceSection, { en: string; bn: string; type: Corres
 export function GrievanceCorrespondencePage({ section }: { section: CorrespondenceSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const meta = META[section];
 
@@ -44,12 +46,14 @@ export function GrievanceCorrespondencePage({ section }: { section: Corresponden
     return db.correspondence.filter((c) => c.type === meta.type);
   }, [db.correspondence, section, meta.type]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const c = db.complaints.find((x) => x.id === complaintId);
     if (!c || !subject.trim() || !body.trim()) {
       toast.error("Complaint, subject, and body are required.");
       return;
     }
+    const ok = await confirm({ title: `Send & log "${meta.en}" for ${c.trackingNo}?`, confirmLabel: "Yes, Send" });
+    if (!ok) return;
     addCorrespondence({
       complaintId: c.id,
       trackingNo: c.trackingNo,
