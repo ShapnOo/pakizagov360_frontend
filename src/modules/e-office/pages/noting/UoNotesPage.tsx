@@ -12,6 +12,7 @@ import { DataTableRowActions } from "@/components/shared/data-table/DataTableRow
 import { PriorityBadge, type PriorityLevel } from "@/components/shared/feedback/PriorityBadge";
 import { StatusPill } from "@/components/shared/feedback/StatusPill";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -28,6 +29,7 @@ interface UoNotesPageProps {
 
 export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
   const { activeRole, language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
   const profile = DEMO_ROLE_PROFILES[activeRole];
   const { db } = useEOfficeDb();
@@ -152,7 +154,7 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
     activeRole === "ADMIN" ||
     uo.toPostId === profile.postId;
 
-  const handleReplyAction = (status: "COMPLETED" | "RETURNED") => {
+  const handleReplyAction = async (status: "COMPLETED" | "RETURNED") => {
     if (!viewingUo) return;
     if (!canActOnUo(viewingUo)) {
       toast.error(
@@ -170,6 +172,12 @@ export function UoNotesPage({ onNavigate }: UoNotesPageProps) {
       );
       return;
     }
+    const ok = await confirm({
+      title: status === "COMPLETED" ? "Complete & reply to this UO Note?" : "Return this UO Note?",
+      confirmLabel: status === "COMPLETED" ? "Yes, Complete" : "Yes, Return",
+      variant: status === "RETURNED" ? "destructive" : "default",
+    });
+    if (!ok) return;
     const updated: UoNoteItem = {
       ...viewingUo,
       replyText: replyText.trim(),
