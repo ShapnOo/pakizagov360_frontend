@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, Plus } from "lucide-react";
+import { CheckCircle2, Eye, Lock, Pencil, Plus, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
@@ -37,9 +37,12 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
   const sub = currentPath.split("/").pop() || "kpi-catalogue";
 
   const [inspectKpi, setInspectKpi] = useState<KpiDefinition | null>(null);
+  const [viewingRec, setViewingRec] = useState<ReconciliationItem | null>(null);
+  const [q2Locked, setQ2Locked] = useState(false);
 
-  // Form #1: KPI Dictionary modal
+  // Form #1: KPI Dictionary Add / Edit modal (edit auto-bumps version!)
   const [kpiOpen, setKpiOpen] = useState(false);
+  const [editingKpi, setEditingKpi] = useState<KpiDefinition | null>(null);
   const [kCode, setKCode] = useState(`KPI-NEW-${db.kpis.length + 1}`);
   const [kNameEn, setKNameEn] = useState("");
   const [kNameBn, setKNameBn] = useState("");
@@ -76,7 +79,33 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "name", label: "Indicator", accessor: (k) => `${k.nameEn} ${k.sourceModule}`, render: (k) => <div><div className="font-bold text-xs">{isBn ? k.nameBn : k.nameEn}</div><div className="text-[10.5px] text-muted-foreground">{k.sourceModule} • {k.ownerUnit}</div></div> },
     { key: "target", label: "Target", accessor: (k) => k.targetValue, render: (k) => <span className="tabular-nums font-bold text-xs">{k.targetValue} ({k.unit})</span> },
     { key: "cls", label: "Classification", accessor: (k) => k.classification, render: (k) => <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${CLASSIFICATION_META[k.classification].className}`}>{k.classification}</span> },
-    { key: "view", label: "View", render: (k) => <button type="button" onClick={(e) => { e.stopPropagation(); setInspectKpi(k); }} className="h-7 px-2 rounded-lg bg-primary/10 text-primary text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Eye className="size-3" /> Def</button> },
+    { key: "view", label: "Actions", render: (k) => (
+      <div className="inline-flex items-center gap-1">
+        <button type="button" onClick={(e) => { e.stopPropagation(); setInspectKpi(k); }} className="h-7 px-2 rounded-lg bg-primary/10 text-primary text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Eye className="size-3" /> Def</button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingKpi(k);
+              setKCode(k.kpiCode);
+              setKNameEn(k.nameEn);
+              setKNameBn(k.nameBn);
+              setKDef(k.definition);
+              setKFormula(k.formulaExpression);
+              setKUnit(k.unit);
+              setKSource(k.sourceModule);
+              setKCls(k.classification);
+              setKTarget(String(k.targetValue));
+              setKpiOpen(true);
+            }}
+            className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Pencil className="size-3" /> Edit
+          </button>
+        )}
+      </div>
+    ) },
   ];
 
   const srcCols: DataTableColumn<DataSourceRecord>[] = [
@@ -90,7 +119,29 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "no", label: "Issue No", accessor: (q) => q.issueNo, render: (q) => <span className="font-mono font-bold text-primary text-xs">{q.issueNo}</span> },
     { key: "type", label: "Type / Office", accessor: (q) => `${q.issueType} ${q.affectedOffice}`, render: (q) => <div><div className="font-bold text-xs">{q.issueType.replace(/_/g, " ")}</div><div className="text-[10.5px] text-muted-foreground">{q.affectedOffice}</div></div> },
     { key: "desc", label: "Description", accessor: (q) => q.description, render: (q) => <span className="text-xs">{q.description}</span> },
-    { key: "status", label: "Status", accessor: (q) => q.status, render: (q) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${q.status === "RESOLVED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{q.status}</span> },
+    { key: "status", label: "Status / Action", accessor: (q) => q.status, render: (q) => (
+      <div className="inline-flex items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${q.status === "RESOLVED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{q.status}</span>
+        {canWrite && q.status !== "RESOLVED" && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              updateMisDb((curr) =>
+                appendMisAuditLog(
+                  { ...curr, qualityIssues: curr.qualityIssues.map((x) => (x.id === q.id ? { ...x, status: "RESOLVED", resolutionNote: `Resolved by ${profile.nameEn}` } : x)) },
+                  { actorName: profile.nameEn, actorRole: activeRole, action: "QUALITY_ISSUE_RESOLVED", category: "GOVERNANCE", entityRef: q.issueNo, summary: `Resolved ${q.issueNo} (${q.affectedOffice}).` },
+                ),
+              );
+              toast.success(`Resolved ${q.issueNo}.`);
+            }}
+            className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <CheckCircle2 className="size-3" /> Resolve
+          </button>
+        )}
+      </div>
+    ) },
   ];
 
   const recCols: DataTableColumn<ReconciliationItem>[] = [
@@ -98,7 +149,14 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
     { key: "metric", label: "Metric", accessor: (r) => r.metricName, render: (r) => <span className="text-xs font-semibold">{r.metricName}</span> },
     { key: "vals", label: "Gov360 vs Ext", accessor: (r) => r.gov360Value, render: (r) => <span className="tabular-nums text-xs"><strong>{r.gov360Value}</strong> vs {r.externalValue}</span> },
     { key: "var", label: "Variance", accessor: (r) => r.variance, render: (r) => <span className={`tabular-nums font-bold text-xs ${r.variance !== 0 ? "text-amber-700" : "text-success"}`}>{r.variance} ({r.variancePct}%)</span> },
-    { key: "status", label: "Status", accessor: (r) => r.status, render: (r) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === "MATCHED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{r.status.replace(/_/g, " ")}</span> },
+    { key: "status", label: "Status / View", accessor: (r) => r.status, render: (r) => (
+      <div className="inline-flex items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === "MATCHED" ? "bg-success/15 text-success" : "bg-amber-500/15 text-amber-800"}`}>{r.status.replace(/_/g, " ")}</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewingRec(r); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+          <Eye className="size-3" /> View
+        </button>
+      </div>
+    ) },
   ];
 
   const audCols: DataTableColumn<MisAuditLog>[] = [
@@ -139,14 +197,51 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
       ) : sub === "audit" ? (
         <DataTable columns={audCols} data={db.auditLogs} exportFilename="mis-audit-trail" />
       ) : sub === "data-submission-import" ? (
-        <div className="rounded-2xl bg-card border border-border/80 p-5 text-xs space-y-2">
-          <div className="font-extrabold text-sm">Data Submission &amp; Import Status</div>
-          <p className="text-muted-foreground">60 of 64 District offices reported complete Q2 FY 2026–27 data. Use Data Quality Issues to follow up with Bandarban, Panchagarh, and Netrokona.</p>
-        </div>
+        <DataTable
+          columns={[
+            { key: "name", label: "Division / District", accessor: (r) => r.nameEn, render: (r) => <div><div className="font-bold text-xs">{r.nameEn}</div><div className="text-[10px] text-muted-foreground font-mono">BBS {r.bbsGeoCode}</div></div> },
+            { key: "off", label: "Offices Reported", accessor: (r) => r.reportedOffices, render: (r) => <span className="tabular-nums font-bold text-xs">{r.reportedOffices} / {r.totalOffices}</span> },
+            { key: "n", label: "Records (n)", accessor: (r) => r.denominator, render: (r) => <span className="tabular-nums text-xs">{r.denominator.toLocaleString("en-IN")}</span> },
+            { key: "fresh", label: "Submission Health", accessor: (r) => r.freshness, render: (r) => <DataFreshnessPill state={r.freshness} language={language} /> },
+          ]}
+          data={db.gisRegions}
+          exportFilename="mis-data-submissions"
+        />
       ) : sub === "period-close-restatement" ? (
-        <div className="rounded-2xl bg-card border border-border/80 p-5 text-xs space-y-2">
-          <div className="font-extrabold text-sm">Period Close &amp; Restatement Ledger</div>
-          <p className="text-muted-foreground">FY 2026–27 Q1 is <strong>LOCKED</strong> (closed 2026-10-18). Q2 is currently <strong>OPEN</strong> for steward reconciliation prior to Secretary sign-off.</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-2xl bg-card border border-border/80 p-5 space-y-2 shadow-xs">
+            <div className="flex items-center justify-between">
+              <strong className="text-sm">FY 2026–27 Q1 (Jul–Sep 2026)</strong>
+              <span className="px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-700 font-bold text-[10px] inline-flex items-center gap-1"><Lock className="size-3" /> LOCKED</span>
+            </div>
+            <p className="text-muted-foreground">Closed on 2026-10-18 after iBAS++ &amp; D-Nothi reconciliation.</p>
+          </div>
+          <div className="rounded-2xl bg-card border border-border/80 p-5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <strong className="text-sm">FY 2026–27 Q2 (Oct–Dec 2026)</strong>
+              <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] inline-flex items-center gap-1 ${q2Locked ? "bg-slate-500/15 text-slate-700" : "bg-emerald-500/15 text-emerald-700"}`}>
+                {q2Locked ? <Lock className="size-3" /> : <Unlock className="size-3" />} {q2Locked ? "LOCKED" : "OPEN"}
+              </span>
+            </div>
+            <p className="text-muted-foreground">Reconcile remaining variances before locking Q2 for Secretary sign-off.</p>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !q2Locked;
+                  setQ2Locked(next);
+                  updateMisDb((curr) =>
+                    appendMisAuditLog(curr, { actorName: profile.nameEn, actorRole: activeRole, action: next ? "PERIOD_LOCKED" : "PERIOD_REOPENED", category: "GOVERNANCE", entityRef: "FY2026-27-Q2", summary: `${next ? "Locked" : "Reopened"} FY 2026-27 Q2 reporting period.` }),
+                  );
+                  toast.success(`FY 2026–27 Q2 ${next ? "locked" : "reopened"}.`);
+                }}
+                className="h-8 px-3 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {q2Locked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
+                {q2Locked ? "Reopen Q2 Period" : "Lock Q2 Period"}
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <DataTable columns={kpiCols} data={db.kpis} exportFilename="mis-kpi-dictionary" onRowClick={(k) => setInspectKpi(k)} />
@@ -154,8 +249,8 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
 
       <KpiDefinitionModal kpi={inspectKpi} snapshot={inspectKpi ? db.snapshots.find((s) => s.kpiId === inspectKpi.id) : null} onClose={() => setInspectKpi(null)} />
 
-      {/* Form #1: KPI Definition */}
-      <ViewModal open={kpiOpen} onOpenChange={(o) => !o && setKpiOpen(false)} title="Add KPI Dictionary Entry (Form #1)" size="lg">
+      {/* Form #1: KPI Definition (Add or Edit with auto version bump) */}
+      <ViewModal open={kpiOpen} onOpenChange={(o) => { if (!o) { setKpiOpen(false); setEditingKpi(null); } }} title={editingKpi ? `Edit KPI ${editingKpi.kpiCode} (bumps v${editingKpi.version} → v${editingKpi.version + 1})` : "Add KPI Dictionary Entry (Form #1)"} size="lg">
         <div className="space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <FormInput label="KPI Code *" value={kCode} onChange={(e) => setKCode(e.target.value)} />
@@ -175,6 +270,26 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
               onClick={() => {
                 if (!kNameEn.trim() || !kFormula.trim() || kDef.trim().length < 15) { toast.error("Name, formula, and definition (min 15 chars) are required."); return; }
                 const target = Number(kTarget) || 0;
+                if (editingKpi) {
+                  const nextVer = editingKpi.version + 1;
+                  updateMisDb((curr) =>
+                    appendMisAuditLog(
+                      {
+                        ...curr,
+                        kpis: curr.kpis.map((x) =>
+                          x.id === editingKpi.id
+                            ? { ...x, version: nextVer, nameEn: kNameEn.trim(), nameBn: kNameBn.trim() || kNameEn.trim(), definition: kDef.trim(), formulaExpression: kFormula.trim(), unit: kUnit, sourceModule: kSource, classification: kCls, targetValue: target, amberThreshold: Math.round(target * 0.9), redThreshold: Math.round(target * 0.75) }
+                            : x,
+                        ),
+                      },
+                      { actorName: profile.nameEn, actorRole: activeRole, action: "KPI_DEFINITION_VERSIONED", category: "DEFINITION", entityRef: `${editingKpi.kpiCode} v${nextVer}`, summary: `Edited definition & bumped ${editingKpi.kpiCode} to v${nextVer}.` },
+                    ),
+                  );
+                  toast.success(`Updated ${editingKpi.kpiCode} to v${nextVer}.`);
+                  setEditingKpi(null);
+                  setKpiOpen(false);
+                  return;
+                }
                 const kpi: KpiDefinition = {
                   id: `kpi-${Date.now()}`, kpiCode: kCode.trim(), version: 1, nameEn: kNameEn.trim(), nameBn: kNameBn.trim() || kNameEn.trim(),
                   definition: kDef.trim(), formulaExpression: kFormula.trim(), unit: kUnit, statMethod: "RATIO", sourceModule: kSource,
@@ -279,6 +394,47 @@ export function MisGovernancePage({ currentPath, onNavigate }: MisGovernancePage
             </button>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Reconciliation Details Modal */}
+      <ViewModal open={Boolean(viewingRec)} onOpenChange={(o) => !o && setViewingRec(null)} title={viewingRec ? `${viewingRec.externalSystem} — Reconciliation Details` : "Reconciliation"} size="md">
+        {viewingRec && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4">
+              <div><span className="text-[10px] text-muted-foreground block">Gov360 Source</span><strong>{viewingRec.gov360Source}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">External System</span><strong>{viewingRec.externalSystem}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Metric</span><strong>{viewingRec.metricName}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Period</span><strong>{viewingRec.period}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Gov360 Value</span><strong className="tabular-nums">{viewingRec.gov360Value}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">External Value</span><strong className="tabular-nums">{viewingRec.externalValue}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Variance</span><strong className="tabular-nums">{viewingRec.variance} ({viewingRec.variancePct}%)</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Authoritative Figure</span><strong>{viewingRec.authoritativeFigure}</strong></div>
+              {viewingRec.varianceExplanation && (
+                <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Explanation</span><p>{viewingRec.varianceExplanation}</p></div>
+              )}
+            </div>
+            {canWrite && viewingRec.status === "PENDING_REVIEW" && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateMisDb((curr) =>
+                      appendMisAuditLog(
+                        { ...curr, reconciliations: curr.reconciliations.map((x) => (x.id === viewingRec.id ? { ...x, status: "VARIANCE_EXPLAINED", approvedBy: profile.nameEn } : x)) },
+                        { actorName: profile.nameEn, actorRole: activeRole, action: "RECONCILIATION_APPROVED", category: "GOVERNANCE", entityRef: viewingRec.externalSystem, summary: `Approved reconciliation for ${viewingRec.metricName}.` },
+                      ),
+                    );
+                    toast.success("Reconciliation approved.");
+                    setViewingRec(null);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <CheckCircle2 className="size-3.5" /> Approve Reconciliation
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </ViewModal>
     </div>
   );
