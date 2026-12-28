@@ -154,6 +154,42 @@ export function MisDomainFinancePage({ currentPath, onNavigate }: MisDomainFinan
         </div>
       )}
 
+      {sub !== "budget-adp" && (
+        <div className="rounded-2xl bg-card border border-border/80 p-5 shadow-xs space-y-3">
+          <div className="text-sm font-extrabold text-foreground">
+            Division-wise {isBn ? meta.titleBn : meta.titleEn} Breakdown
+          </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={db.gisRegions
+                  .filter((r) => r.level === "DIVISION")
+                  .map((r) => ({
+                    name: r.nameEn,
+                    metric:
+                      sub === "hrmis"
+                        ? r.vacancyRatePct ?? 0
+                        : sub === "procurement-asset"
+                          ? r.adpProgressPct ?? 0
+                          : r.charterCompliancePct ?? 0,
+                  }))}
+              >
+                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Bar
+                  dataKey="metric"
+                  name={sub === "hrmis" ? "Vacancy Rate %" : sub === "procurement-asset" ? "Execution %" : "Collection %"}
+                  fill={sub === "hrmis" ? "#dc2626" : "#0f766e"}
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
       <KpiDefinitionModal
         kpi={inspectKpi}
         snapshot={inspectKpi ? db.snapshots.find((s) => s.kpiId === inspectKpi.id) : null}
