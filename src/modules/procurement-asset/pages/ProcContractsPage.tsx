@@ -12,7 +12,7 @@ import { useProcDb } from "../hooks/useProcDb";
 import { appendProcAuditLog, updateProcDb } from "../services/mockProcDb";
 import { approveVendorBill, createContract, submitVendorBill } from "../services/procService";
 import { calculateVendorBillBreakdown } from "../utils/vdsAitCalc";
-import type { Contract, VendorBill } from "../types/contract.types";
+import type { Contract, ContractVariation, VendorBill } from "../types/contract.types";
 
 interface ProcContractsPageProps {
   currentPath: string;
@@ -50,6 +50,7 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
 
   // Mushak-6.6 printable certificate modal
   const [mushakBill, setMushakBill] = useState<VendorBill | null>(null);
+  const [viewingVar, setViewingVar] = useState<ContractVariation | null>(null);
 
   // View & Edit Contract modals
   const [viewingCnt, setViewingCnt] = useState<Contract | null>(null);
@@ -204,9 +205,19 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
             { key: "desc", label: "Justification", accessor: (v) => v.description, render: (v) => <span className="text-xs">{v.description}</span> },
             { key: "ext", label: "Extended Date", accessor: (v) => v.extendedDate || "—", render: (v) => <span className="tabular-nums text-xs">{v.extendedDate || "—"}</span> },
             { key: "status", label: "Status", accessor: (v) => v.status, render: (v) => <span className="px-2 py-0.5 rounded-full bg-warning/15 text-amber-800 text-[10px] font-bold">{v.status}</span> },
+            {
+              key: "view",
+              label: "Action",
+              render: (v) => (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewingVar(v); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
+              ),
+            },
           ]}
           data={db.variations}
           exportFilename="proc-variations"
+          onRowClick={(v) => setViewingVar(v)}
         />
       ) : (
         <DataTable
@@ -387,6 +398,24 @@ export function ProcContractsPage({ currentPath, onNavigate }: ProcContractsPage
                 </button>
               )}
               <button type="button" onClick={() => setViewingCnt(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          </div>
+        )}
+      </ViewModal>
+
+      {/* View Variation / Time Extension Modal */}
+      <ViewModal open={Boolean(viewingVar)} onOpenChange={(o) => !o && setViewingVar(null)} title="Contract Variation / Time Extension" size="md">
+        {viewingVar && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div><span className="text-[10px] text-muted-foreground block">Contract</span><strong className="font-mono text-primary">{db.contracts.find((c) => c.id === viewingVar.contractId)?.contractNo || viewingVar.contractId}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Type</span><strong>{viewingVar.entryType}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Status</span><strong>{viewingVar.status}</strong></div>
+              <div><span className="text-[10px] text-muted-foreground block">Extended Date</span><strong className="tabular-nums">{viewingVar.extendedDate || "—"}</strong></div>
+              <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Justification</span><p className="text-foreground leading-relaxed">{viewingVar.description}</p></div>
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setViewingVar(null)} className="h-8 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Close</button>
             </div>
           </div>
         )}
