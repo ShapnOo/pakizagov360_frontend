@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Eye, Pencil } from "lucide-react";
+import { CheckCircle2, Eye, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
@@ -34,6 +34,13 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
   const [editing, setEditing] = useState<DisposalAuction | null>(null);
   const [eReserve, setEReserve] = useState("");
   const [eAuctionDate, setEAuctionDate] = useState("");
+
+  // Create Condemnation Lot modal
+  const [newOpen, setNewOpen] = useState(false);
+  const [newSummary, setNewSummary] = useState("");
+  const [newBookVal, setNewBookVal] = useState("250000");
+  const [newReserve, setNewReserve] = useState("150000");
+  const [newAuctionDate, setNewAuctionDate] = useState("");
 
   const openEdit = (d: DisposalAuction) => {
     setEditing(d);
@@ -90,9 +97,56 @@ export function ProcDisposalPage({ currentPath, onNavigate }: ProcDisposalPagePr
           { label: isBn ? "নিষ্পত্তি ও নিলাম" : "Disposal & Auction" },
           { label: sub.replace(/-/g, " ").toUpperCase() },
         ]}
+        primaryAction={
+          canWrite ? { label: "New Condemnation Lot", icon: Plus, onClick: () => setNewOpen(true) } : undefined
+        }
       />
 
       <DataTable columns={cols} data={db.disposals} exportFilename={`proc-disposal-${sub}`} />
+
+      {/* Create New Condemnation Lot Modal */}
+      <ViewModal open={newOpen} onOpenChange={(o) => !o && setNewOpen(false)} title="Create Condemnation / Auction Lot (Form #20)">
+        <div className="space-y-3 text-xs">
+          <FormInput label="Condemned Lot Summary *" value={newSummary} onChange={(e) => setNewSummary(e.target.value)} placeholder="e.g. Lot of 8 Unserviceable Desktops & Printers" />
+          <div className="grid grid-cols-2 gap-3">
+            <FormInput label="Total Book Value (BDT)" type="number" min="0" value={newBookVal} onChange={(e) => setNewBookVal(e.target.value)} />
+            <FormInput label="Reserve Price (BDT) *" type="number" min="1" value={newReserve} onChange={(e) => setNewReserve(e.target.value)} />
+          </div>
+          <FormInput label="Planned Auction Date" type="date" value={newAuctionDate} onChange={(e) => setNewAuctionDate(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setNewOpen(false)} className="h-9 px-3 rounded-lg border border-border text-xs font-bold cursor-pointer">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!newSummary.trim() || (Number(newReserve) || 0) <= 0) { toast.error("Summary and Reserve Price (> 0) are required."); return; }
+                const caseNo = `DSP-2026-${String(db.disposals.length + 1).padStart(3, "0")}`;
+                const lot: DisposalAuction = {
+                  id: `dsp-${Date.now()}`,
+                  caseNo,
+                  assetIds: [],
+                  assetSummary: newSummary.trim(),
+                  bookValueTotalBdt: Math.max(0, Number(newBookVal) || 0),
+                  reservePriceBdt: Math.max(1, Number(newReserve) || 1),
+                  auctionDate: newAuctionDate || undefined,
+                  status: "CONDEMNED",
+                };
+                updateProcDb((curr) =>
+                  appendProcAuditLog(
+                    { ...curr, disposals: [lot, ...curr.disposals] },
+                    { actorName: profile.nameEn, actorRole: activeRole, action: "DISPOSAL_CREATED", category: "GENERAL", entityRef: caseNo, summary: `Created condemnation lot ${caseNo} (reserve ৳${lot.reservePriceBdt.toLocaleString()}).` },
+                  ),
+                );
+                toast.success(`Created condemnation lot ${caseNo}.`);
+                setNewOpen(false);
+                setNewSummary("");
+              }}
+              className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+            >
+              Create Lot
+            </button>
+          </div>
+        </div>
+      </ViewModal>
 
       {/* Form #20: Treasury Deposit Closure Gate */}
       <ViewModal open={Boolean(closeTarget)} onOpenChange={(o) => !o && setCloseTarget(null)} title="Close Auction Disposal — Treasury Deposit Gate (Form #20)">
