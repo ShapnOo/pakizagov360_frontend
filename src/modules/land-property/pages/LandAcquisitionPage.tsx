@@ -54,6 +54,7 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
   const [cropVal, setCropVal] = useState("0");
   const [sevVal, setSevVal] = useState("0");
   const [viewingAcq, setViewingAcq] = useState<AcquisitionCase | null>(null);
+  const [viewingHo, setViewingHo] = useState<HandoverRecord | null>(null);
 
   // Form #13 & #16: Handover / Takeover / Disposal modal
   const [handoverOpen, setHandoverOpen] = useState(false);
@@ -192,9 +193,19 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
             { key: "cp", label: "Counterparty Office", accessor: (h) => h.counterpartyOffice, render: (h) => <span className="font-bold text-xs">{h.counterpartyOffice}</span> },
             { key: "date", label: "Joint Inspection", accessor: (h) => h.jointInspectionDate, render: (h) => <span className="text-xs tabular-nums">{h.jointInspectionDate}</span> },
             { key: "status", label: "Status", accessor: (h) => h.status, render: (h) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${h.status === "COMPLETED" ? "bg-success/15 text-success" : "bg-warning/15 text-amber-800"}`}>{h.status}</span> },
+            {
+              key: "view",
+              label: "View",
+              render: (h) => (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setViewingHo(h); }} className="h-7 px-2 rounded-lg border border-border bg-card hover:bg-muted text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Eye className="size-3" /> View
+                </button>
+              ),
+            },
           ]}
           data={handoverRows}
           exportFilename={`land-${mode.toLowerCase()}`}
+          onRowClick={(h) => setViewingHo(h)}
         />
       ) : (
         <DataTable columns={acqCols} data={acqRows} exportFilename={`land-acq-${mode.toLowerCase()}`} />
@@ -337,6 +348,23 @@ export function LandAcquisitionPage({ mode, onNavigate }: LandAcquisitionPagePro
             <div><span className="text-muted-foreground block text-[10px]">Sec 28 Deadline (+45d)</span><strong className="tabular-nums">{liveCalc.sec28ArbitratorDeadline}</strong></div>
           </div>
         </div>
+      </ViewModal>
+
+      {/* View Handover / Transfer Details Modal */}
+      <ViewModal open={Boolean(viewingHo)} onOpenChange={(o) => !o && setViewingHo(null)} title={viewingHo ? `${viewingHo.orderNo} — Handover / Transfer Record` : "Handover Details"} size="md">
+        {viewingHo && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 border border-border p-4 text-xs">
+            <div><span className="text-[10px] text-muted-foreground block">Order No</span><strong className="font-mono text-primary">{viewingHo.orderNo}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Direction</span><strong>{viewingHo.direction}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Linked Plot</span><strong>{db.lands.find((l) => l.id === viewingHo.landId)?.propertyNo || viewingHo.landId}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Status</span><strong>{viewingHo.status}</strong></div>
+            <div className="col-span-2"><span className="text-[10px] text-muted-foreground block">Counterparty Office</span><strong>{viewingHo.counterpartyOffice}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Order Date</span><strong className="tabular-nums">{viewingHo.orderDate}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Joint Inspection</span><strong className="tabular-nums">{viewingHo.jointInspectionDate}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Party A Signatory</span><strong>{viewingHo.partyASignatory}</strong></div>
+            <div><span className="text-[10px] text-muted-foreground block">Party B Signatory</span><strong>{viewingHo.partyBSignatory}</strong></div>
+          </div>
+        )}
       </ViewModal>
 
       {/* View Acquisition Case Breakdown Modal */}
