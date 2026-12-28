@@ -15,8 +15,8 @@ export function completedAgeYears(dobIso: string, asOfIso = new Date().toISOStri
 export function computeRetirementDate(
   dobIso: string,
   isFreedomFighter: boolean,
-  generalAge = PAYROLL_STATUTORY_DEFAULTS.RETIREMENT_AGE_GENERAL,
-  ffAge = PAYROLL_STATUTORY_DEFAULTS.RETIREMENT_AGE_FF,
+  generalAge: number = PAYROLL_STATUTORY_DEFAULTS.RETIREMENT_AGE_GENERAL,
+  ffAge: number = PAYROLL_STATUTORY_DEFAULTS.RETIREMENT_AGE_FF,
 ): string {
   const dob = new Date(`${dobIso.slice(0, 10)}T00:00:00Z`);
   const age = isFreedomFighter ? ffAge : generalAge;
