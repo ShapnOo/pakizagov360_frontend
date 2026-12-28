@@ -1,7 +1,6 @@
-import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { TrafficLightBadge } from "@/components/shared/feedback/TrafficLightBadge";
 import { DataFreshnessPill } from "@/components/shared/feedback/DataFreshnessPill";
-import { CLASSIFICATION_META } from "../constants/misConstants";
 import { formatKpiValue } from "../utils/statEngine";
 import type { KpiDefinition, KpiSnapshot } from "../types/kpi.types";
 
@@ -21,96 +20,93 @@ export function KpiDefinitionModal({
   onClose,
 }: KpiDefinitionModalProps) {
   return (
-    <ViewModal
+    <GovRecordViewModal
       open={Boolean(kpi)}
-      onOpenChange={(o) => !o && onClose()}
-      title={kpi ? `${kpi.kpiCode} — ${language === "bn" ? kpi.nameBn : kpi.nameEn}` : "KPI Definition"}
-      subtitle={kpi ? `Version v${kpi.version} • Effective ${kpi.effectiveFrom} • ${kpi.ownerUnit}` : undefined}
-      size="lg"
-    >
-      {kpi && (
-        <div className="space-y-4 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${CLASSIFICATION_META[kpi.classification].className}`}>
-              {CLASSIFICATION_META[kpi.classification].labelEn}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-muted text-[10px] font-bold">
-              Source: {kpi.sourceModule}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-muted text-[10px] font-bold">
-              Refresh: {kpi.refreshFrequency}
-            </span>
-            {kpi.sdgTargetCode && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 text-[10px] font-bold">
-                {kpi.sdgTargetCode}
+      onClose={onClose}
+      title={kpi ? `${kpi.kpiCode} — Official KPI Specification` : "KPI Specification"}
+      formTitle="কেপিআই নির্দেশিকা / Official KPI Definition Sheet (Form #1)"
+      refNo={kpi ? `${kpi.kpiCode} (v${kpi.version})` : "—"}
+      date={kpi?.effectiveFrom}
+      classification={kpi?.classification || "INTERNAL"}
+      wingName={`${kpi?.ownerUnit || "MIS & Planning Cell"} • Pakiza Gov360 ERP`}
+      banner={
+        snapshot ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <TrafficLightBadge status={snapshot.status} language={language} />
+              <DataFreshnessPill state={snapshot.freshness} language={language} />
+            </div>
+            <div className="text-[11px] font-bold">
+              Latest Value:{" "}
+              <span className="text-sm font-extrabold text-emerald-800 tabular-nums">
+                {formatKpiValue(snapshot.value, kpi?.unit || "COUNT", bdtMode)}
               </span>
-            )}
-            {snapshot && <TrafficLightBadge status={snapshot.status} language={language} />}
-            {snapshot && <DataFreshnessPill state={snapshot.freshness} language={language} />}
-          </div>
-
-          <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Official Definition</div>
-            <p className="text-foreground leading-relaxed">{kpi.definition}</p>
-          </div>
-
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-primary">Formula Expression</div>
-            <code className="font-mono font-bold text-foreground block">{kpi.formulaExpression}</code>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="rounded-lg border border-border p-2.5">
-              <span className="text-[10px] text-muted-foreground block">Target</span>
-              <strong className="text-emerald-700 tabular-nums">{formatKpiValue(kpi.targetValue, kpi.unit, bdtMode)}</strong>
-            </div>
-            <div className="rounded-lg border border-border p-2.5">
-              <span className="text-[10px] text-muted-foreground block">Amber Threshold</span>
-              <strong className="text-amber-700 tabular-nums">{formatKpiValue(kpi.amberThreshold, kpi.unit, bdtMode)}</strong>
-            </div>
-            <div className="rounded-lg border border-border p-2.5">
-              <span className="text-[10px] text-muted-foreground block">Red Threshold</span>
-              <strong className="text-destructive tabular-nums">{formatKpiValue(kpi.redThreshold, kpi.unit, bdtMode)}</strong>
-            </div>
-            <div className="rounded-lg border border-border p-2.5">
-              <span className="text-[10px] text-muted-foreground block">Polarity</span>
-              <strong>{kpi.polarity === "HIGHER_BETTER" ? "Higher Better ↑" : "Lower Better ↓"}</strong>
+              {" • "}n = <span className="tabular-nums">{snapshot.denominator.toLocaleString("en-IN")}</span>
             </div>
           </div>
-
-          {snapshot && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-xl border border-border bg-card p-3">
-              <div>
-                <span className="text-[10px] text-muted-foreground block">Latest Value</span>
-                <strong className="text-sm text-primary tabular-nums">{formatKpiValue(snapshot.value, kpi.unit, bdtMode)}</strong>
-              </div>
-              <div>
-                <span className="text-[10px] text-muted-foreground block">Denominator (n)</span>
-                <strong className="tabular-nums">{snapshot.denominator.toLocaleString("en-IN")}</strong>
-              </div>
-              {snapshot.medianValue !== undefined && (
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Median / Mean</span>
-                  <strong className="tabular-nums">{snapshot.medianValue} / {snapshot.meanValue ?? "—"}</strong>
-                </div>
-              )}
-              {snapshot.oldestPendingDays !== undefined && (
-                <div>
-                  <span className="text-[10px] text-muted-foreground block">Oldest Pending</span>
-                  <strong className="text-destructive tabular-nums">{snapshot.oldestPendingDays}d</strong>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-1 border-t border-border">
-            <div>Dimensions: <strong className="text-foreground">{kpi.dimensions.join(", ")}</strong></div>
-            {kpi.benchmarkValue !== undefined && (
-              <div>Benchmark: <strong className="text-foreground">{formatKpiValue(kpi.benchmarkValue, kpi.unit, bdtMode)}</strong> ({kpi.benchmarkSource})</div>
-            )}
-          </div>
-        </div>
-      )}
-    </ViewModal>
+        ) : undefined
+      }
+      sections={
+        kpi
+          ? [
+              {
+                title: "1. Indicator Identity & Governance",
+                fields: [
+                  { label: "Indicator Name (English)", value: kpi.nameEn },
+                  { label: "সূচকের নাম (বাংলা)", value: kpi.nameBn },
+                  { label: "Source Module", value: kpi.sourceModule },
+                  { label: "Refresh Cadence", value: kpi.refreshFrequency },
+                  { label: "Statistical Method", value: kpi.statMethod },
+                  { label: "SDG Alignment", value: kpi.sdgTargetCode || "N/A" },
+                  { label: "Formula Expression", value: kpi.formulaExpression, fullWidth: true, mono: true },
+                  { label: "Disaggregation Dimensions", value: kpi.dimensions.join(", "), fullWidth: true },
+                ],
+              },
+              {
+                title: "2. Targets, Thresholds & Statistical Honesty",
+                fields: [
+                  { label: "Polarity", value: kpi.polarity === "HIGHER_BETTER" ? "Higher Better ↑" : "Lower Better ↓" },
+                  { label: "Target Value", value: formatKpiValue(kpi.targetValue, kpi.unit, bdtMode) },
+                  { label: "Amber Threshold", value: formatKpiValue(kpi.amberThreshold, kpi.unit, bdtMode) },
+                  { label: "Red Threshold", value: formatKpiValue(kpi.redThreshold, kpi.unit, bdtMode) },
+                  {
+                    label: "Benchmark",
+                    value: kpi.benchmarkValue !== undefined
+                      ? `${formatKpiValue(kpi.benchmarkValue, kpi.unit, bdtMode)} (${kpi.benchmarkSource || "National"})`
+                      : "Not configured",
+                    fullWidth: true,
+                  },
+                ],
+              },
+              ...(snapshot
+                ? [
+                    {
+                      title: "3. Latest Reporting Snapshot",
+                      fields: [
+                        { label: "Fiscal Year / Period", value: `FY ${snapshot.fiscalYear} • ${snapshot.periodLabel}` },
+                        { label: "Prior Period Value", value: formatKpiValue(snapshot.priorPeriodValue ?? null, kpi.unit, bdtMode) },
+                        {
+                          label: "Median / Mean",
+                          value: snapshot.medianValue !== undefined
+                            ? `${snapshot.medianValue} / ${snapshot.meanValue ?? "—"}`
+                            : "N/A",
+                        },
+                        {
+                          label: "Oldest Pending Age",
+                          value: snapshot.oldestPendingDays !== undefined ? `${snapshot.oldestPendingDays} days` : "N/A",
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ]
+          : []
+      }
+      notesTitle="Official Definition & Scope (Included / Excluded)"
+      notes={kpi?.definition}
+      preparedBy="MIS Analyst"
+      verifiedBy="Data Steward"
+      approvedBy="Secretary / Head"
+    />
   );
 }
