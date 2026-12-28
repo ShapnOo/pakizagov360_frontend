@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { GovRecordViewModal } from "@/components/shared/feedback/GovRecordViewModal";
 import { ViewModal } from "@/components/shared/feedback/ViewModal";
+import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
 import { FormInput } from "@/components/shared/form/FormInput";
 import { FormSelect } from "@/components/shared/form/FormSelect";
 import { FormTextarea } from "@/components/shared/form/FormTextarea";
@@ -28,6 +29,7 @@ const META: Record<AppealSection, { en: string; bn: string }> = {
 export function GrievanceAppealPage({ section }: { section: AppealSection }) {
   const db = useGrievanceDb();
   const { language } = useAppStore();
+  const confirm = useConfirm();
   const isBn = language === "bn";
 
   const [fileOpen, setFileOpen] = useState(false);
@@ -59,11 +61,13 @@ export function GrievanceAppealPage({ section }: { section: AppealSection }) {
     [db.complaints, db.holidays],
   );
 
-  const handleFileAppeal = () => {
+  const handleFileAppeal = async () => {
     if (!reason.trim()) {
       toast.error("Appeal grounds are required.");
       return;
     }
+    const ok = await confirm({ title: "Submit this appeal officially?", confirmLabel: "Yes, Submit Appeal" });
+    if (!ok) return;
     const res = fileAppeal(complaintId, reason, relief || "Re-examination of decision", appellantName || "Citizen");
     if (res.ok) {
       toast.success(`Appeal ${res.data?.appealNo} filed.`);
@@ -74,11 +78,13 @@ export function GrievanceAppealPage({ section }: { section: AppealSection }) {
     }
   };
 
-  const handleDecide = () => {
+  const handleDecide = async () => {
     if (!decideTarget || !decisionOrder.trim()) {
       toast.error("Decision order is required.");
       return;
     }
+    const ok = await confirm({ title: `Record appellate decision for ${decideTarget.appealNo}?`, confirmLabel: "Yes, Record Decision" });
+    if (!ok) return;
     decideAppeal(decideTarget.id, decision, decisionOrder, escalateCabinet);
     toast.success(`Decision recorded for ${decideTarget.appealNo}.`);
     setDecideTarget(null);
