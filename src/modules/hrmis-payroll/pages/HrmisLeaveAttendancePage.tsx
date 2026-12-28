@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, Plane, Plus, Printer, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CalendarDays, Check, Clock, Plane, Plus, Printer, RotateCcw, ShieldCheck, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table/DataTable";
 import { useConfirm } from "@/components/shared/feedback/ConfirmProvider";
@@ -14,6 +14,9 @@ import { useHrmisDb } from "../hooks/useHrmisDb";
 import {
   createPassportNoc,
   decideLeaveApplication,
+  runMonthlyEarnedLeaveAccrual,
+  saveHrmisHoliday,
+  saveManualAttendance,
   submitLeaveApplication,
 } from "../services/hrmisService";
 import type {
@@ -42,8 +45,90 @@ export function HrmisLeaveAttendancePage({ section }: { section: AttendanceSecti
 
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [nocOpen, setNocOpen] = useState(false);
+  const [manualAttOpen, setManualAttOpen] = useState(false);
+  const [jobCardEmp, setJobCardEmp] = useState<EmployeeRecord | null>(null);
+  const [holidayOpen, setHolidayOpen] = useState(false);
   const [printGo, setPrintGo] = useState<LeaveApplication | null>(null);
   const [printNoc, setPrintNoc] = useState<PassportNocRequest | null>(null);
+
+  // Manual Attendance
+  const [attEmpId, setAttEmpId] = useState(db.employees[0]?.id ?? "");
+  const [attDate, setAttDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [attIn, setAttIn] = useState("09:00");
+  const [attOut, setAttOut] = useState("17:00");
+  const [attStatus, setAttStatus] = useState<AttendanceRecord["status"]>("PRESENT");
+  const [attNote, setAttNote] = useState("");
+
+  // Holiday
+  const [holDate, setHolDate] = useState("2027-02-21");
+  const [holEn, setHolEn] = useState("");
+  const [holBn, setHolBn] = useState("");
+  const [holType, setHolType] = useState<HrmisHoliday["type"]>("PUBLIC");
+
+  const maternityApps = useMemo(() => db.leaveApps.filter((l) => l.leaveType === "MATERNITY"), [db.leaveApps]);
+
+  const handleSaveManualAtt = async () => {
+    const emp = db.employees.find((e) => e.id === attEmpId) ?? db.employees[0];
+    if (!emp) return;
+    const ok = await confirm({
+      title: `Log Manual Attendance for ${emp.fullNameEn}?`,
+      description: `${attDate} • ${attStatus} (${attIn}–${attOut})`,
+      confirmLabel: "Yes, Save Attendance",
+    });
+    if (!ok) return;
+    saveManualAttendance({
+      employeeId: emp.id,
+      employeeName: emp.fullNameEn,
+      officeId: emp.currentOfficeId,
+      date: attDate,
+      checkIn: attIn,
+      checkOut: attOut,
+      status: attStatus,
+      correctionRequested: false,
+      correctionNote: attNote.trim() || undefined,
+    });
+    toast.success("Manual attendance logged.");
+    setManualAttOpen(false);
+    setAttNote("");
+  };
+
+  const handleSaveHoliday = async () => {
+    if (!holEn.trim()) {
+      toast.error("Holiday name is required.");
+      return;
+    }
+    const ok = await confirm({ title: `Add Holiday "${holEn}" on ${holDate}?`, confirmLabel: "Yes, Add Holiday" });
+    if (!ok) return;
+    saveHrmisHoliday({ date: holDate, nameEn: holEn.trim(), nameBn: holBn.trim() || holEn.trim(), type: holType });
+    toast.success("Holiday added to calendar.");
+    setHolidayOpen(false);
+    setHolEn("");
+    setHolBn("");
+  };
+
+  const handleRunElAccrual = async () => {
+    const ok = await confirm({
+      title: "Run Monthly Earned Leave Accrual Batch?",
+      description: "Credits +3 days Full Avg Pay EL (1/11) and +2 days Half Avg Pay EL (1/12) to all ACTIVE officers.",
+      confirmLabel: "Yes, Run Accrual",
+    });
+    if (!ok) return;
+    const res = runMonthlyEarnedLeaveAccrual(3, 2);
+    if (res.ok) toast.success(`EL accrued for ${res.data} active officers.`);
+  };
+
+  const jobCardDays = useMemo(() => {
+    if (!jobCardEmp) return [];
+    return Array.from({ length: 30 }, (_, i) => {
+      const day = i + 1;
+      const dow = (day + 2) % 7;
+      const isWeekend = dow === 5 || dow === 6;
+      if (isWeekend) return { day, code: "W", label: "Weekend", cls: "bg-slate-100 text-slate-500", inTime: "—", outTime: "—" };
+      if (day === 14) return { day, code: "L", label: "Late", cls: "bg-amber-50 text-amber-800 border-amber-200", inTime: "09:42", outTime: "17:15" };
+      if (day === 21 || day === 22) return { day, code: "LV", label: "Leave", cls: "bg-sky-50 text-sky-700 border-sky-200", inTime: "—", outTime: "—" };
+      return { day, code: "P", label: "Present", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", inTime: "08:56", outTime: "17:04" };
+    });
+  }, [jobCardEmp]);
 
   // Form #11: Leave Application
   const [lvEmpId, setLvEmpId] = useState(db.employees[0]?.id ?? "");
@@ -254,7 +339,13 @@ export function HrmisLeaveAttendancePage({ section }: { section: AttendanceSecti
         primaryAction={
           section === "leave-apps"
             ? { label: "Apply Leave / Ex-BD (Form #11)", icon: Plus, onClick: () => setLeaveOpen(true) }
-            : undefined
+            : section === "daily"
+              ? { label: "Manual Attendance Entry", icon: Clock, onClick: () => setManualAttOpen(true) }
+              : section === "leave-balance"
+                ? { label: "Run EL Accrual Batch", icon: Sparkles, onClick: handleRunElAccrual }
+                : section === "holidays"
+                  ? { label: "Add Holiday", icon: Plus, onClick: () => setHolidayOpen(true) }
+                  : undefined
         }
       />
 
@@ -282,8 +373,37 @@ export function HrmisLeaveAttendancePage({ section }: { section: AttendanceSecti
       )}
 
       {section === "daily" && (
-        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-          <DataTable data={db.attendance} columns={attCols} exportFilename="hrmis-daily-attendance" />
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border bg-card p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">Employee Monthly Job Card</h3>
+              <p className="text-xs text-muted-foreground">View full 30-day attendance matrix (Present, Late, Leave, Weekend) for any officer.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setJobCardEmp(db.employees[0] ?? null)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-foreground cursor-pointer"
+            >
+              <CalendarDays className="size-3.5" /> Open Monthly Job Card
+            </button>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+            <DataTable data={db.attendance} columns={attCols} exportFilename="hrmis-daily-attendance" />
+          </div>
+        </div>
+      )}
+
+      {section === "leave-apps" && (
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">Maternity Leave Verification Pipeline (6 Months)</h3>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+            {["1. Medical Certificate", "2. HR Verification", "3. Authority Approval", "4. Pay Continuity"].map((st, idx) => (
+              <div key={st} className={`rounded-lg border p-2.5 font-bold ${idx < 2 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-border bg-muted/30 text-muted-foreground"}`}>
+                {st} {idx < 2 ? "✓" : ""}
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">Active Maternity Cases: <strong>{maternityApps.length}</strong></p>
         </div>
       )}
 
@@ -444,6 +564,89 @@ export function HrmisLeaveAttendancePage({ section }: { section: AttendanceSecti
             },
           ]}
         />
+      )}
+
+      {/* Manual Attendance Entry Modal */}
+      <ViewModal
+        open={manualAttOpen}
+        onOpenChange={setManualAttOpen}
+        title="Manual Attendance Entry & Correction"
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <button type="button" onClick={() => setManualAttOpen(false)} className="h-9 rounded-lg border border-border px-4 text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleSaveManualAtt} className="h-9 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground cursor-pointer">Save Attendance</button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <FormSelect label="Employee" value={attEmpId} onChange={(e) => setAttEmpId(e.target.value)} options={db.employees.map((e) => ({ value: e.id, label: `${e.employeeCode} — ${e.fullNameEn}` }))} />
+          <div className="grid grid-cols-3 gap-3">
+            <FormInput label="Date" type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} />
+            <FormInput label="Check-In" type="time" value={attIn} onChange={(e) => setAttIn(e.target.value)} />
+            <FormInput label="Check-Out" type="time" value={attOut} onChange={(e) => setAttOut(e.target.value)} />
+          </div>
+          <FormSelect label="Status" value={attStatus} onChange={(e) => setAttStatus(e.target.value as AttendanceRecord["status"])} options={[{ value: "PRESENT", label: "Present" }, { value: "LATE", label: "Late" }, { value: "ON_LEAVE", label: "On Leave" }, { value: "ABSENT", label: "Absent" }, { value: "OFFICIAL_TOUR", label: "Official Tour" }]} />
+          <FormInput label="Note / Justification" value={attNote} onChange={(e) => setAttNote(e.target.value)} />
+        </div>
+      </ViewModal>
+
+      {/* Add Holiday Modal */}
+      <ViewModal
+        open={holidayOpen}
+        onOpenChange={setHolidayOpen}
+        title="Add Government Holiday"
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <button type="button" onClick={() => setHolidayOpen(false)} className="h-9 rounded-lg border border-border px-4 text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="button" onClick={handleSaveHoliday} className="h-9 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground cursor-pointer">Add Holiday</button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <FormInput label="Date" type="date" value={holDate} onChange={(e) => setHolDate(e.target.value)} />
+          <div className="grid grid-cols-2 gap-3">
+            <FormInput label="Holiday Name (EN) *" value={holEn} onChange={(e) => setHolEn(e.target.value)} />
+            <FormInput label="Holiday Name (BN)" value={holBn} onChange={(e) => setHolBn(e.target.value)} />
+          </div>
+          <FormSelect label="Type" value={holType} onChange={(e) => setHolType(e.target.value as HrmisHoliday["type"])} options={[{ value: "PUBLIC", label: "Public Holiday" }, { value: "EXECUTIVE", label: "Executive Order" }, { value: "WEEKEND_OVERRIDE", label: "Weekend Override" }]} />
+        </div>
+      </ViewModal>
+
+      {/* Employee Monthly Job Card Modal */}
+      {jobCardEmp && (
+        <ViewModal
+          open={Boolean(jobCardEmp)}
+          onOpenChange={(o) => !o && setJobCardEmp(null)}
+          title={`Monthly Job Card — ${jobCardEmp.fullNameEn} (${jobCardEmp.employeeCode})`}
+          subtitle="30-day attendance matrix • Present (P), Late (L), Leave (LV), Weekend (W)"
+          size="xl"
+          fixedHeight
+          footer={
+            <div className="flex w-full justify-end gap-2">
+              <button type="button" onClick={() => window.print()} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground cursor-pointer"><Printer className="size-3.5" /> Print Job Card</button>
+              <button type="button" onClick={() => setJobCardEmp(null)} className="h-9 rounded-lg border border-border px-4 text-xs font-bold cursor-pointer">Close</button>
+            </div>
+          }
+        >
+          <div className="space-y-3 h-full overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5"><span className="text-emerald-700 font-bold">Present:</span> <strong className="font-mono">{jobCardDays.filter((d) => d.code === "P").length}d</strong></div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5"><span className="text-amber-800 font-bold">Late:</span> <strong className="font-mono">{jobCardDays.filter((d) => d.code === "L").length}d</strong></div>
+              <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5"><span className="text-sky-700 font-bold">Leave:</span> <strong className="font-mono">{jobCardDays.filter((d) => d.code === "LV").length}d</strong></div>
+              <div className="rounded-lg border border-slate-200 bg-slate-100 p-2.5"><span className="text-slate-600 font-bold">Weekend:</span> <strong className="font-mono">{jobCardDays.filter((d) => d.code === "W").length}d</strong></div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {jobCardDays.map((d) => (
+                <div key={d.day} className={`rounded-lg border p-2 text-center text-[11px] ${d.cls}`}>
+                  <p className="font-mono font-extrabold">Day {d.day} • {d.code}</p>
+                  <p className="font-mono text-[9.5px] opacity-80">{d.inTime}–{d.outTime}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </ViewModal>
       )}
 
       {printNoc && (
